@@ -177,6 +177,7 @@ internal class MapScene(private val ctx: Context, net: Network) {
     fun screen(lat: Double, lon: Double): FloatArray? { val a = mapX(lon); val b = mapZ(lat); return cam.project(a, ground(a, b, .012f), b) }
 
     private fun norm(a: FloatArray): FloatArray { val l = sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); return floatArrayOf(a[0] / l, a[1] / l, a[2] / l) }
+    @android.annotation.SuppressLint("HalfFloat")
     private fun textures() {
         if (mapGen != Ctx.gen) {
             glGenTextures(2, maps, 0); val b = ctx.assets.open("scene/map.bin").use { it.readBytes() }; var o = 0; val small = ShortArray(256) { Half.toHalf(it / 255f) }

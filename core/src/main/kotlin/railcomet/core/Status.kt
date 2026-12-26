@@ -1,0 +1,103 @@
+package railcomet.core
+
+import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.time.LocalDate
+
+// What the server sends. See docs/contracts.md, section 3.
+@Serializable data class LiveStop(val code: String, val schArr: String? = null, val schDep: String? = null, val expArr: String? = null, val expDep: String? = null, val delayMin: Int? = null, val platform: String? = null, val platformConfirmed: Boolean = false, val done: Boolean = false)
+@Serializable data class Live(val trainNo: String, val trainName: String? = null, val startDate: String? = null, val state: String = "unknown", val delayMin: Int? = null, val lastStation: String? = null, val lastStationTime: String? = null, val nextStation: String? = null, val lat: Double? = null, val lon: Double? = null, val reportedAt: String? = null, val stops: List<LiveStop> = emptyList()) { fun stop(c: String) = stops.firstOrNull { it.code == c } }
+@Serializable data class BoardRow(val trainNo: String, val trainName: String? = null, val from: String? = null, val to: String? = null, val schArr: String? = null, val schDep: String? = null, val expArr: String? = null, val expDep: String? = null, val delayMin: Int? = null, val platform: String? = null, val platformConfirmed: Boolean = false, val state: String? = null)
+@Serializable data class Board(val station: String, val rows: List<BoardRow> = emptyList())
+@Serializable data class Rake(val trainNo: String, val coaches: List<String> = emptyList(), val confirmed: Boolean = false)
+@Serializable data class PnrRider(val booking: String? = null, val current: String? = null, val coach: String? = null, val berth: String? = null)
+@Serializable data class Pnr(val trainNo: String? = null, val trainName: String? = null, val date: String? = null, val from: String? = null, val to: String? = null, @kotlinx.serialization.SerialName("class") val cls: String? = null, val chart: Boolean? = null, val passengers: List<PnrRider> = emptyList())
+@Serializable data class Leg(val no: String, val name: String, val type: String? = null, val from: String, val to: String, val dep: Int? = null, val arr: Int? = null, val days: String? = null, val classes: List<String>? = null)
+@Serializable data class Legs(val trains: List<Leg> = emptyList())
+@Serializable data class SeatDay(val date: String, val status: String, val count: Int? = null)
+@Serializable data class Seats(val days: List<SeatDay> = emptyList())
+@Serializable data class FarePart(val name: String, val amount: Double)
+@Serializable data class Fare(val total: Double, val parts: List<FarePart> = emptyList())
+@Serializable data class Quota(val period: String? = null, val used: Int? = null, val limit: Int? = null, val resetAt: String? = null, val today: Int? = null, val todayLimit: Int? = null)
+@Serializable data class Health(val id: String, val name: String, val label: Label = Label.THIRD_PARTY, val state: String = "unknown", val message: String? = null, val lastSuccess: String? = null, val lastErrorAt: String? = null, val quota: Quota? = null)
+@Serializable data class Healths(val sources: List<Health> = emptyList())
+
+/** Something fetched, with who said it and when. Nothing is shown without these two. */
+@Serializable data class Kept<T>(val data: T, val source: Source, val at: String) { val time: Instant get() = instant(at) ?: Instant.EPOCH }
+
+enum class Tone { OK, LATE, BAD, NEW, NONE }
+enum class Phase { WAIT, ON, DONE, OFF }
+
+/** What may honestly be said about a train right now. */
+data class Status(
+    val train: Train, val start: LocalDate, val phase: Phase, val tone: Tone, val word: String, val km: Double, val delay: Int?, val fresh: Fresh?, val said: Kept<Live>?,
+    /** True when the place comes from a report. False when it is only where the timetable puts it. */
+    val real: Boolean, val last: String?, val next: String?,
+) {
+    val share get() = (train.stops.lastOrNull()?.km ?: 0.0).let { if (it <= 0) 0f else (km / it).toFloat().coerceIn(0f, 1f) }
+    fun time(s: Stop): Instant? = s.at?.let { start.atStartOfDay(IST).toInstant().plusSeconds(it * 60L) }
+    /** Expected time at a stop, or null when only the timetable is known. */
+    fun expected(code: String): Instant? { if (fresh == null || fresh == Fresh.OLD) return null; val l = said?.data?.stop(code); return instant(l?.expArr ?: l?.expDep) ?: delay?.let { d -> train.stop(code)?.arr?.let { m -> start.atStartOfDay(IST).toInstant().plusSeconds((m + d) * 60L) } } }
+
+    companion object {
+        /** The run that matters now: the one on its way, or else the next one to leave. */
+        fun run(t: Train, now: Instant): LocalDate {
+            val today = now.ist().toLocalDate(); val end = t.stops.lastOrNull()?.arr ?: 0; val m = { d: LocalDate -> (now.epochSecond - d.atStartOfDay(IST).toEpochSecond()) / 60 }
+            for (back in 4L downTo 0L) { val d = today.minusDays(back); if (Timetable.runs(t, d) && m(d) <= end + 120 && (back == 0L || m(d) >= (t.stops.firstOrNull()?.at ?: 0) - 60)) return d }
+            for (f in 1L..14L) if (Timetable.runs(t, today.plusDays(f))) return today.plusDays(f)
+            return today
+        }
+        fun of(t: Train, start: LocalDate, live: Kept<Live>?, now: Instant, gone: Boolean = false): Status {
+            val zero = start.atStartOfDay(IST).toInstant(); val min = (now.epochSecond - zero.epochSecond) / 60.0; val said = live?.takeIf { it.data.startDate == null || it.data.startDate == start.toString() }
+            val a = t.stops.firstOrNull()?.at ?: 0; val z = t.stops.lastOrNull()?.arr ?: 0; val fresh = said?.let { Age.of(instant(it.data.reportedAt)?.takeIf { r -> it.data.state == "running" && r.isBefore(it.time) } ?: it.time, now) }
+            val l = said?.data; val late = l?.delayMin?.takeIf { fresh != Fresh.OLD }
+            if (gone || (l?.state == "cancelled" && fresh != Fresh.OLD)) return Status(t, start, Phase.OFF, Tone.BAD, t("Cancelled", "ரத்து"), 0.0, null, fresh, said, false, null, t.stops.firstOrNull()?.c)
+            fun kmAt(m: Double): Double { val s = t.stops.filter { it.km != null && it.at != null }; if (s.size < 2) return 0.0; val i = s.indexOfLast { (it.arr ?: 0) <= m }; if (i < 0) return s[0].km!!; if (i >= s.lastIndex) return s.last().km!!; val p = s[i]; val n = s[i + 1]; val from = maxOf(p.at!!, p.arr!!).toDouble(); return if (m <= from || n.arr!! <= from) p.km!! else p.km!! + (n.km!! - p.km) * ((m - from) / (n.arr!! - from)).coerceIn(0.0, 1.0) }
+            if (l?.state == "arrived") return Status(t, start, Phase.DONE, Tone.NONE, t("Arrived", "வந்துவிட்டது"), t.stops.lastOrNull()?.km ?: 0.0, late, fresh, said, true, t.stops.lastOrNull()?.c, null)
+            if (l?.state == "running") {
+                val base = t.stop(l.lastStation ?: "")?.km; val next = l.nextStation?.let { t.stop(it) }
+                // Move on from the last report only while it is still fresh enough to be called current.
+                val km = if (fresh == Fresh.OLD || base == null) base ?: kmAt(min - (l.delayMin ?: 0)) else maxOf(base, minOf(kmAt(min - (l.delayMin ?: 0)), next?.km ?: Double.MAX_VALUE))
+                if (fresh == Fresh.OLD) return Status(t, start, Phase.ON, Tone.NONE, t("No recent data", "சமீபத்திய தகவல் இல்லை"), km, null, fresh, said, true, l.lastStation, l.nextStation)
+                val d = l.delayMin; return Status(t, start, Phase.ON, if (d == null) Tone.NONE else if (d >= 5) Tone.LATE else Tone.OK, if (d == null) t("Running", "ஓடுகிறது") else if (d >= 5) t("$d min late", "$d நிமிடம் தாமதம்") else t("On time", "சரியான நேரம்"), km, d, fresh, said, true, l.lastStation, l.nextStation)
+            }
+            if (min < a) { val d = late?.takeIf { it >= 5 }; return Status(t, start, Phase.WAIT, if (d != null) Tone.LATE else Tone.NONE, if (d != null) t("Leaves $d min late", "$d நிமிடம் தாமதமாகப் புறப்படும்") else t("Not started", "புறப்படவில்லை"), 0.0, d, fresh, said, false, null, t.stops.firstOrNull()?.c) }
+            // Silence never means on time.
+            if (min > z) return Status(t, start, Phase.DONE, Tone.NONE, t("Should have arrived", "வந்திருக்க வேண்டும்"), t.stops.lastOrNull()?.km ?: 0.0, null, fresh, said, false, t.stops.lastOrNull()?.c, null)
+            val i = t.stops.indexOfLast { (it.at ?: Int.MAX_VALUE) <= min }
+            return Status(t, start, Phase.ON, Tone.NONE, t("Timetable only", "அட்டவணை மட்டும்"), kmAt(min), null, fresh, said, false, t.stops.getOrNull(i)?.c, t.stops.getOrNull(i + 1)?.c)
+        }
+    }
+}
+
+/** Turns a live answer into the same kind of event a notice makes, so lateness goes through the same rules. */
+object LiveEvents {
+    fun of(k: Kept<Live>): RailEvent? {
+        val l = k.data; val day = listOfNotNull(l.startDate); val at = instant(l.reportedAt) ?: k.time
+        return when {
+            l.state == "cancelled" -> NoticeParser.event(Kind.CANCELLED, l.trainNo, l.trainName, day, "${k.source.name}: cancelled", k.source, at, k.time)
+            (l.state == "running" || l.state == "not_started") && (l.delayMin ?: 0) > 0 -> NoticeParser.event(Kind.DELAYED, l.trainNo, l.trainName, day, "${k.source.name}: ${l.delayMin} min late" + (l.lastStation?.let { " after $it" } ?: ""), k.source, at, k.time, null, null, emptyList(), l.delayMin, null)
+            else -> null
+        }
+    }
+    /** A station board gives many trains in one request. The starting day comes from the timetable. */
+    fun of(k: Kept<Board>, tt: Timetable): List<RailEvent> = k.data.rows.mapNotNull { r ->
+        val here = instant(r.schDep ?: r.schArr)?.ist()?.toLocalDate() ?: return@mapNotNull null; val off = tt.train(r.trainNo)?.stop(k.data.station)?.let { (it.at ?: 0) / 1440 } ?: return@mapNotNull null; val day = listOf(here.minusDays(off.toLong()).toString())
+        if (r.state == "cancelled") NoticeParser.event(Kind.CANCELLED, r.trainNo, r.trainName, day, "${k.source.name}: cancelled", k.source, k.time, k.time)
+        else if ((r.delayMin ?: 0) > 0) NoticeParser.event(Kind.DELAYED, r.trainNo, r.trainName, day, "${k.source.name}: ${r.delayMin} min late at ${k.data.station}", k.source, k.time, k.time, null, null, emptyList(), r.delayMin, null) else null
+    }
+}
+
+/** News is read on the phone and is always called unconfirmed. */
+@Serializable data class NewsItem(val id: String, val title: String, val paper: String, val url: String, val at: String)
+object News {
+    private val special = Regex("(?i)\\b(special|additional|extra)\\b.{0,60}\\btrains?\\b|\\btrains?\\b.{0,60}\\bspecials?\\b|சிறப்பு ரயில்")
+    private val old = Regex("(?i)cancel|withdrawn|extended|extension")
+    private val area = Regex("(?i)southern railway|tamil ?nadu|chennai|egmore|tambaram|madurai|coimbatore|tiruchi|trichy|tirunelveli|nagercoil|salem|erode|rameswaram|thanjavur|velankanni|villupuram|thoothukudi|kanniyakumari|kanyakumari|puducherry|sengottai|tenkasi|podanur|mettupalayam|katpadi|arakkonam|தெற்கு ரயில்வே|சென்னை|மதுரை")
+    fun isSpecial(title: String) = special.containsMatchIn(title) && area.containsMatchIn(title) && !old.containsMatchIn(title)
+    fun isLocal(title: String) = area.containsMatchIn(title)
+    private fun words(s: String) = Fuzzy.norm(s).split(' ').filter { it.length > 3 }.map { Fuzzy.sound(it) }.toSet()
+    /** Several papers carry the same story. */
+    fun same(a: String, b: String): Boolean { val x = words(a); val y = words(b); if (x.isEmpty() || y.isEmpty()) return a == b; return x.intersect(y).size.toDouble() / minOf(x.size, y.size) >= .6 }
+    fun event(n: NewsItem): RailEvent = NoticeParser.event(if (isSpecial(n.title)) Kind.SPECIAL else Kind.NOTICE, null, n.title, emptyList(), n.title, Source("news", n.paper, Label.UNCONFIRMED, n.url), instant(n.at), instant(n.at) ?: Instant.EPOCH).copy(id = n.id)
+}

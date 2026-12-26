@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import java.time.Instant
 import java.time.LocalDate
 
-@Serializable enum class WatchType { TRAIN, STATION, ROUTE }
+@Serializable enum class WatchType { TRAIN, STATION, ROUTE, SPECIALS }
 /** What the owner asked to be told about. It never leaves the phone. */
 @Serializable data class Watch(
     val id: String, val type: WatchType, val train: String? = null, val station: String? = null, val from: String? = null, val to: String? = null,
@@ -39,6 +39,7 @@ class Matcher(private val tt: Timetable) {
             return Match(w, okDays, code, lost)
         }
         return when (w.type) {
+            WatchType.SPECIALS -> if (e.kind == Kind.SPECIAL) Match(w, days, null) else null
             WatchType.TRAIN -> if (e.trainNo != null && e.trainNo == w.train) at(w.station) else null
             WatchType.STATION -> if (e.kind == Kind.BLOCK) Match(w, days, w.station).takeIf { e.original.contains(tt.stations[w.station]?.name ?: "\u0000", true) }
                 else if (tr != null) at(w.station) else if (e.kind == Kind.SPECIAL && mentions(e, w.station)) Match(w, days, w.station) else null
@@ -68,11 +69,14 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         // The phone was off, or the notice is about days that are over.
         if (hit.days.isNotEmpty() && hit.days.all { it.isBefore(today) }) return null
         if (e.kind in listOf(Kind.DELAYED, Kind.PLATFORM, Kind.REGULATED) && now.epochSecond - e.at.epochSecond > 6 * 3600) return null
-        if (known.any { e.id in it.events }) return null
+        known.firstOrNull { e.id in it.events }?.let { o ->
+            // The same news again, now from a better source.
+            return if (rank(e.source.label) > rank(o.source.label) && says(e) == says(o)) Decision(o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt), false, false, "better source") else null
+        }
         val old = known.firstOrNull { related(it, e) }
         if (old == null && e.kind == Kind.RESTORED) return null
         if (old == null && e.kind == Kind.DELAYED && (e.delayMin ?: 0) < hit.watch.delayMin) return null
-        val key = old?.key ?: listOf(e.trainNo ?: e.source.id, group(e.kind), if (e.kind == Kind.DELAYED) e.dates.firstOrNull() else e.dates.firstOrNull()).joinToString("|")
+        val key = old?.key ?: listOf(e.trainNo ?: e.id, group(e.kind), e.dates.firstOrNull()).joinToString("|")
         val title = title(e, hit); val made = Alert(
             key, old?.notif ?: (key.hashCode() and 0x7fffffff), e.kind, e.trainNo, name(e), title, body(e, hit), e.source, e.at.toString(), e.fetchedAt, e.dates, hit.days.map { it.toString() }, e.delayMin, e.newTime, e.from, e.to, e.skips,
             (old?.events ?: emptyList()) + e.id, if (e.kind == Kind.RESTORED) AlertState.RESTORED else if (old != null) AlertState.UPDATED else AlertState.ACTIVE, null, false, e.original, hit.lost, now.epochSecond - e.at.epochSecond > 3600)
@@ -118,7 +122,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         return when (e.kind) {
             Kind.CANCELLED -> t("$n cancelled", "$n ரத்து"); Kind.PARTLY -> t("$n runs only part of the way", "$n பகுதி தூரம் மட்டுமே ஓடும்")
             Kind.DELAYED -> t("$n is ${e.delayMin} min late", "$n ${e.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> if (e.newTime != null) t("$n now leaves at ${e.newTime}", "$n புறப்பாடு ${e.newTime}") else t("$n leaves ${e.delayMin} min later", "$n ${e.delayMin} நிமிடம் தாமதமாகப் புறப்படும்")
-            Kind.DIVERTED -> t("$n is diverted", "$n வேறு பாதையில்"); Kind.SPECIAL -> t("New special: $n", "புதிய சிறப்பு ரயில்: $n"); Kind.REGULATED -> t("$n will be held on the way", "$n வழியில் நிறுத்தப்படும்")
+            Kind.DIVERTED -> t("$n is diverted", "$n வேறு பாதையில்"); Kind.SPECIAL -> if (e.trainNo == null) e.trainName ?: e.text else t("New special: $n", "புதிய சிறப்பு ரயில்: $n"); Kind.REGULATED -> t("$n will be held on the way", "$n வழியில் நிறுத்தப்படும்")
             Kind.PLATFORM -> t("$n: platform ${e.newTime}", "$n: நடைமேடை ${e.newTime}"); Kind.RESTORED -> t("$n runs again", "$n மீண்டும் ஓடும்"); Kind.BLOCK -> t("Work on the line near $st", "$st அருகே பாதைப் பணி"); Kind.NOTICE -> n
         }
     }
