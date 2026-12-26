@@ -41,6 +41,7 @@ work = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 glance = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
 messaging = { module = "com.google.firebase:firebase-messaging", version.ref = "messaging" }
+scanner = { module = "com.google.android.gms:play-services-code-scanner", version = "16.1.0" }
 serialization = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

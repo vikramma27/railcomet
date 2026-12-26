@@ -63,6 +63,7 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.glance)
     implementation(libs.messaging)
+    implementation(libs.scanner)
     implementation(libs.serialization)
     implementation(libs.coroutines)
     implementation(libs.pdfbox)
