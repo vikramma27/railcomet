@@ -1,0 +1,65 @@
+# Edge cases and the tests that cover them
+
+Every situation in the product document has a designed state and a test. Tests ending in *(phone)* run on GitHub's Android phone, *(rules)* on the shared rules in `core`, and *(server)* on the server. All of them run on every change, and an installer is only published when all pass.
+
+## Alerts and sources
+
+| Situation | What Railcomet does | Test |
+| --- | --- | --- |
+| Source down, blocked or limited | Waits longer after each failure, says so in plain words | `everyKindOfFailureIsExplained` (phone), `breaker: three failures…`, `Retry-After is obeyed` (server) |
+| Source changes its format | Refuses the answer and reports it in source health | `junk is dropped…`, `a list with too many broken rows…`, `health notices silence` (server) |
+| Free checks used up | Checks only the most important watches and says so | `usedUpAllowanceSaysSo` (phone), `the month runs out in plain words…` (server) |
+| Sources disagree | The official one wins and the conflict is shown | `sourcesThatDisagreeShowBoth` (phone), `officialWinsAndTheConflictShows` (rules) |
+| Cancellation reversed, or a time revised again | Updates the same notification | `cancellationReversedUpdatesTheSameNotification`, `revisedTimeUpdatesTheSameNotification` (phone) |
+| Same notice twice | One alert | `sameNoticeTwiceIsOneAlertWithSourceAndTime` (phone), `sameNoticeSameId` (rules) |
+| Overnight train | Followed by the day it leaves its first station | `overnightTrainUsesTheDayAtTheWatchedStation`, `overnightRunBelongsToItsStartingDay` (rules) |
+| Weekly, special or renumbered train | Running days and valid dates are kept | `weeklyAndEffectiveDates`, `twoVersionsOfANumber` (rules) |
+| Holiday or temporary timetable | Used only on its own dates | `holidayTimetableOnlyOnItsDates` (rules) |
+| Delay recovers or grows | A new alert only when it really changes | `delayAlertsOnlyOnARealChange` (rules) |
+| Cut short or diverted past your station | Names the stop that is lost | `partCancelledPastMyStationSaysWhatIsLost` (phone), `cutTrainNamesTheStopItReallyMisses`, `divertedPastTheWatchedStation` (rules) |
+| Unclear date or text | Shows the original words and does not guess | `aNoticeNobodyCanReadKeepsItsWords` (phone), `impossibleDateIsNotRead`, `openEndedDateIsNotRead`, `noDateNoAlert` (rules) |
+| Tamil, Hindi, picture or scanned notice | Keeps the original with its link, marked as not read | `tamilAndHindiStayAsTheyAre`, `aScanWithNoText` (rules) |
+| Cyclone with many cancellations | One summary instead of a flood | `cycloneMakesOneSummary` (phone), `a flood is taken in parts…` (server) |
+| Phone offline for hours | Fetches what is true now and drops what is over | `offlineForHoursThenBack` (phone) |
+| Late message | Shows when it happened and marks it as old | `lateNewsIsMarkedOldAndPastDaysStaySilent` (phone) |
+| Nothing heard | Never shown as "on time" | `silenceIsNeverOnTime` (rules), `longSilenceFromTheServerShows` (phone) |
+| Notifications refused or a channel muted | A clear warning in the app | `refusalsAreExplained`, `channelsSayWhenTheyAreOff` (phone) |
+| Battery saver, or app closed by the phone | Steps for Samsung, Oppo and Poco, and a test alert | `pageStateSurvivesTheSystemClosingTheScreen`, `ringsInDeepSleepAndLightsTheScreen` (phone) |
+| Restart or app update | Watches, tickets, checks and alarms are put back | `everythingIsBack` after a real restart (phone) |
+| Server off, or a new message address | Shows the last contact and registers the new address | `longSilenceFromTheServerShows` (phone), `phones: register, refresh…` (server) |
+| Wrong clock or another time zone | Uses the server's time and Indian time everywhere | `wrongClockUsesTheServersTime` (phone), `indianTimeAnywhere` (rules) |
+| Large letters, screen reader, dark mode | Nothing is cut, every button has a name and is big enough, status always has a word | `b_day`, `c_night`, `d_tamil`, `e_largeLetters`, `f_largeTamil` on every page (phone) |
+
+## Journey and alarm
+
+| Situation | What Railcomet does | Test |
+| --- | --- | --- |
+| Weak GPS in a coach or tunnel | Uses phone masts, then the timetable, and shows which | `mastsTakeOverInATunnelAndTheTimetableAfterThat` (phone), `gpsFirstThenMastsThenTimetable` (rules) |
+| Unknown mast, or no SIM | Ignores it and uses GPS or the timetable | `masts`, `nothingAtAllRingsEarlyOnTheTimetable` (rules) |
+| Mast record that is far off or has moved | Refuses jumps that do not fit the line or the speed | `aFarMastIsRejected`, `mastsFarFromTheLineAreRejected` (rules), `farAwayFixesAreIgnoredAndTheWrongLineIsSaid` (phone) |
+| GPS and masts both lost near your stop | Rings early on the timetable and says why | `lostSignalNearTheStopRingsEarly` (phone), `signalLostNearTheStopStillRings` (rules) |
+| Another line, a diversion or the wrong train | Says that the position does not match | `wrongTrainIsNoticed`, `oneBadFixIsNotAWrongTrain` (rules) |
+| Silent mode, Do Not Disturb, no data, another app open | Rings on the alarm channel, with a Stop button on top | `ringsFromTheTimetableWithSilentModeNoDataAndAnotherAppOpen` (phone) |
+| Phone asleep and locked | Rings and lights the screen | `ringsInDeepSleepAndLightsTheScreen` (phone) |
+| Low battery on the way | Warns once, unless it is charging | `aLowBatteryOnTheWayIsSaidOnce` (phone) |
+| Late train | The alarm moves with it | `aLateTrainMovesTheAlarm` (phone) |
+| Coach order changed or reversed | Marked as expected until confirmed | `coach order` (server), the platform page in every look test (phone) |
+
+## Tickets and documents
+
+| Situation | What Railcomet does | Test |
+| --- | --- | --- |
+| Unreadable or old message | Opens a form to type it in | `unreadableMessageOpensTheForm` (phone), `unreadableGivesNothing` (rules) |
+| Same ticket twice | Joined into one | `sharedMessageBecomesATicketOnce` (phone), `duplicatesMerge` (rules) |
+| Cancelled or changed after import | Shows when it was imported, and never as the status now | `cancelledTicketIsShownAsCancelled` (phone) |
+| SMS permission refused | Sharing and files still work, because the app itself never reads SMS | `sharedMessageBecomesATicketOnce`, `ticketPdfIsReadAndKeptEncrypted` (phone) |
+| No fingerprint, or it changed | The phone's PIN opens them | `phonePinOpensTicketsWhenThereIsNoFingerprint` (phone) |
+| Lost or new phone | An encrypted backup file you keep | `backupBringsEverythingBack`, `damagedAndForeignFilesAreRefused` (phone) |
+| Private details | Encrypted, never logged, sent only when you ask for the status | `databaseAndSettingsAreNotReadable` (phone), `a PNR is never logged…` (server) |
+| Official page not working | Offers 139 and copies the details | `pnrCheckUpdatesAndFailsPolitely` (phone) |
+
+## What a test phone cannot prove
+
+- Real masts along the line, real GPS inside a coach, and how loud each phone's alarm is.
+- How Samsung, Oppo and Poco treat apps in the background. The page "Will alerts reach me?" gives the steps for each brand and sends a test alert.
+- How soon a real notice arrives. That is what the trial week measures.

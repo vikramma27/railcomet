@@ -20,4 +20,4 @@ A personal Android app that warns its owner about train cancellations, delays, c
 | `site` | Landing page |
 | `docs` | Contracts, setup guide, maintenance guide and decision log |
 
-**[Website](https://vikramma27.github.io/railcomet/)** · **[Download](https://github.com/vikramma27/railcomet/releases/latest)** · [Setup guide](docs/setup.md) · [Maintenance guide](docs/maintenance.md) · [Decision log](docs/decision-log.md) · [Data credits](docs/credits.md)
+**[Website](https://vikramma27.github.io/railcomet/)** · **[Download](https://github.com/vikramma27/railcomet/releases/latest)** · [Setup guide](docs/setup.md) · [Maintenance guide](docs/maintenance.md) · [Edge cases and tests](docs/edge-cases.md) · [Decision log](docs/decision-log.md) · [Data credits](docs/credits.md)

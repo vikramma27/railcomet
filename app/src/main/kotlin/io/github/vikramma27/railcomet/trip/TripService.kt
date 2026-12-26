@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
@@ -78,7 +79,7 @@ class TripService : Service(), LocationListener {
         if (Repo.settings.value.towers && (g == null || now.epochSecond - g.at.epochSecond > 90)) heard { c -> scope.launch { Masts.fix(Repo.masts(c.map { it.first }), Repo.now())?.let { k.add(it) }; show() } } else show()
     }
     private fun show() {
-        val t0 = trip ?: return; val k = tracker ?: return; val now = Repo.now(); val w = k.now(now); val c = WakeRule.check(k, t0.plan, now); val near = k.route.stops.lastOrNull { it.second <= w.km + 1 }?.first; val b = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 1..100 }
+        val t0 = trip ?: return; val k = tracker ?: return; val now = Repo.now(); val w = k.now(now); val c = WakeRule.check(k, t0.plan, now); val near = k.route.stops.lastOrNull { it.second <= w.km + 1 }?.first; val b = battery()
         Journeys.now.value = Now(t0, w, c, speed.takeIf { w.guide == Guide.GPS }, k.eta(t0.plan.stop), near, b)
         val to = Journeys.place(t0.plan.stop); val text = (if (c.kmLeft < 1) t("Arriving at $to", "$to வந்துகொண்டிருக்கிறது") else t("${c.kmLeft.toInt()} km to $to", "$to வரை ${c.kmLeft.toInt()} கி.மீ.")) + ". " + (w.warn ?: c.why)
         Notify.post(this, Notify.TRIP_ID, Notify.base(this, Notify.TRIP).setContentTitle(Repo.tt.train(t0.train)?.name ?: t0.train).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Notify.open(this, "alarm:${t0.train}")).setProgress(1000, (w.km / k.route.length.coerceAtLeast(1.0) * 1000).toInt(), false).build())
@@ -89,6 +90,8 @@ class TripService : Service(), LocationListener {
         if (System.currentTimeMillis() - saved > 60_000) { saved = System.currentTimeMillis(); trip = trip!!.copy(delay = k.delayMin, lastKm = w.km, lastAt = w.at.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.saveTrip(s); Journeys.arm(this@TripService, s) } }
         val eta = k.eta(t0.plan.stop); if (trip!!.rang && (c.kmLeft < .3 || (eta != null && now.isAfter(eta.plusSeconds(3600))))) { val done = trip!!; trip = null; Repo.scope.launch { Repo.saveTrip(done.copy(tracking = false)) }; stopSelf() }
     }
+    /** How full the battery is, or null while it is charging, when there is nothing to warn about. */
+    private fun battery(): Int? { val i = ContextCompat.registerReceiver(this, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED) ?: return null; if (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return null; val of = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100); val at = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); return if (at < 0 || of <= 0) null else (at * 100 / of).coerceIn(1, 100) }
     override fun onDestroy() { runCatching { lm.removeUpdates(this) }; scope.cancel(); super.onDestroy() }
     companion object {
         fun start(c: Context, trip: String): Boolean = runCatching { ContextCompat.startForegroundService(c, Intent(c, TripService::class.java).putExtra("trip", trip)) }.isSuccess

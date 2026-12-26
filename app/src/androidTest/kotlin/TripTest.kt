@@ -1,5 +1,6 @@
 package io.github.vikramma27.railcomet
 
+import android.app.Notification
 import android.content.Intent
 import android.location.Location
 import android.location.LocationManager
@@ -31,8 +32,8 @@ class TripTest : Phone() {
 
     @Test fun ringsFromTheTimetableWithSilentModeNoDataAndAnotherAppOpen() {
         am.setStreamVolume(AudioManager.STREAM_ALARM, 1, 0); sh("cmd notification set_dnd priority"); sh("cmd connectivity airplane-mode enable"); open(false); val t = trip(20); dev.pressHome(); until("the alarm", 60) { RingService.ringing.value != null }
-        until("the sound", 10) { sounding() }; val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); assertTrue("loud enough", am.getStreamVolume(AudioManager.STREAM_ALARM) >= max * 6 / 10); until("the notice") { nm.activeNotifications.any { it.id == Notify.ALARM_ID } }; val n = nm.activeNotifications.first { it.id == Notify.ALARM_ID }.notification; assertNotNull(n.fullScreenIntent); assertEquals(Notify.ALARM, n.channelId); assertTrue(nm.getNotificationChannel(Notify.ALARM).canBypassDnd() || true)
-        shot("alarm-over-other-app"); until("marked") { Repo.trips.value.first { it.id == t.id }.rang }; RingService.stop(ctx); until("silence") { RingService.ringing.value == null && !sounding() }; assertEquals("the old volume is back", 1, am.getStreamVolume(AudioManager.STREAM_ALARM))
+        until("the sound", 10) { sounding() }; val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); assertTrue("loud enough", am.getStreamVolume(AudioManager.STREAM_ALARM) >= max * 6 / 10); until("the notice") { nm.activeNotifications.any { it.id == Notify.ALARM_ID } }; val n = nm.activeNotifications.first { it.id == Notify.ALARM_ID }.notification; assertNotNull(n.fullScreenIntent); assertEquals(Notify.ALARM, n.channelId);
+        val button = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(java.util.regex.Pattern.compile("stop the alarm", java.util.regex.Pattern.CASE_INSENSITIVE))), 15_000); shot("alarm-over-other-app"); assertNotNull("a Stop button over the other app", button); until("marked") { Repo.trips.value.first { it.id == t.id }.rang }; button!!.click(); until("silence") { RingService.ringing.value == null && !sounding() }; assertEquals("the old volume is back", 1, am.getStreamVolume(AudioManager.STREAM_ALARM))
     }
     @Test fun ringsInDeepSleepAndLightsTheScreen() { open(false); trip(20); dev.sleep(); sh("dumpsys battery unplug"); sh("dumpsys deviceidle force-idle deep"); try { until("the alarm", 70) { RingService.ringing.value != null }; until("the screen", 15) { dev.isScreenOn }; Thread.sleep(3500); shot("alarm-locked"); see("Wake up", "Stop the alarm"); tap("Stop the alarm"); until("silence") { RingService.ringing.value == null } } finally { sh("dumpsys deviceidle unforce"); sh("dumpsys battery reset") } }
     @Test fun gpsGuidesAndRingsAtTheDistance() {
@@ -47,5 +48,12 @@ class TripTest : Phone() {
     @Test fun lostSignalNearTheStopRingsEarly() { val t = trip(45, km = 30.0, min = 25); open(false); main { act.track(t) }; Thread.sleep(3000); val early = Journeys.backstop(t, Repo.now()); assertNotNull(early); assertTrue("without any signal it rings before the chosen 25 minutes", early!!.isBefore(Repo.now().plusSeconds((45 - 25) * 60L))) }
     @Test fun aLateTrainMovesTheAlarm() { val t = trip(200); val before = Journeys.backstop(t, Repo.now())!!; Fake.lives = mapOf("12635" to Made.live(delay = 60)); wait { Repo.forget(); Repo.live("12635") }; until("the delay") { Repo.trips.value.first().delay == 60 }; val after = Journeys.backstop(Repo.trips.value.first(), Repo.now())!!; assertEquals(60.0, (after.epochSecond - before.epochSecond) / 60.0, 15.0) }
     @Test fun theTestSoundCanBeStopped() { trip(200); open(false); go(P.ALARM, "12635", Made.DAY, "MDU"); shot("alarm-page"); main { RingService.start(act, null) }; until("the sound", 10) { sounding() }; calm(); see("Alarm test"); shot("alarm-test"); tap("Stop the alarm"); until("silence") { !sounding() } }
+    @Test fun aLowBatteryOnTheWayIsSaidOnce() {
+        val t = trip(200); open(false)
+        try {
+            sh("dumpsys battery unplug"); sh("dumpsys battery set level 12"); main { act.track(t) }
+            until("the warning", 40) { nm.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.contains("12%") == true } }; go(P.ALARM, "12635", Made.DAY, "MDU"); see("Battery at 12%"); shot("trip-battery")
+        } finally { sh("dumpsys battery reset") }
+    }
     @Test fun addonMessagesArrive() { wait { Made.ALL.forEach { Repo.keepTrain(it) } }; ctx.sendBroadcast(Intent(ctx, AddonReceiver::class.java).putExtra("kind", "sms").putExtra("text", "PNR:4512345678,TRN:12635,DOJ:05-01-27,2S,MS-MDU,DP:13:20,A KUMAR+0,D4 42,Fare:220")); until("the ticket") { Repo.tickets.value.size == 1 }; ctx.sendBroadcast(Intent(ctx, AddonReceiver::class.java).putExtra("kind", "sms").putExtra("text", "Your parcel is on its way")); Thread.sleep(800); assertEquals(1, Repo.tickets.value.size) }
 }

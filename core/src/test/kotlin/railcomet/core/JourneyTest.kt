@@ -22,7 +22,7 @@ class JourneyTest {
     @Test fun signalLostNearTheStopStillRings() { val k = tracker(); k.add(gps(end - 55, 1235)); val rang = (1236..1290).first { WakeRule.check(k, plan.copy(minutes = 10), t(it)).ring }; assertTrue("rang at $rang", rang < 1270) }
     @Test fun aRealPositionCorrectsTheDelay() { val k = tracker(); k.add(gps(route.km("TPJ")!!, 1150)); assertEquals(47.5, k.delayMin.toDouble(), 4.0); assertEquals(t(1270 + k.delayMin), k.eta("MDU")) }
     @Test fun aFarMastIsRejected() { val k = tracker(); k.add(gps(100.0, 900)); assertFalse(k.add(mast(400.0, 905))); assertEquals(100.0, k.now(t(900)).km, 2.0); assertTrue(k.add(mast(106.0, 906))) }
-    @Test fun masksFarFromTheLineAreRejected() = assertFalse(tracker().add(Fix(13.6, 79.4, 3000.0, t(900), null, Guide.TOWER)))
+    @Test fun mastsFarFromTheLineAreRejected() = assertFalse(tracker().add(Fix(13.6, 79.4, 3000.0, t(900), null, Guide.TOWER)))
     @Test fun wrongTrainIsNoticed() { val k = tracker(); k.add(gps(100.0, 900)); for (i in 1..3) k.add(Fix(12.3, 78.5 - i * .05, 20.0, t(900 + i), 25.0)); assertTrue(k.now(t(904)).offRoute); assertNotNull(k.now(t(904)).warn); k.add(gps(106.0, 906)); assertFalse(k.offRoute) }
     @Test fun oneBadFixIsNotAWrongTrain() { val k = tracker(); k.add(gps(100.0, 900)); k.add(Fix(12.3, 78.5, 20.0, t(901), 25.0)); assertFalse(k.offRoute) }
     @Test fun aSwitchedOffAlarmStaysQuiet() { val k = tracker(); k.add(gps(end - 5, 1265)); assertFalse(WakeRule.check(k, plan.copy(on = false), t(1265)).ring) }
