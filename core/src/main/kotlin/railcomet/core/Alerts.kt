@@ -11,7 +11,7 @@ import java.time.LocalDate
     val days: String = "1111111", val fromMin: Int? = null, val toMin: Int? = null, val delayMin: Int = 10, val muted: Boolean = false, val pinned: Boolean = false,
 )
 /** Days are the days at the watched station, not the day the train started. */
-data class Match(val watch: Watch, val days: List<LocalDate>, val station: String?, val lost: Boolean = false)
+data class Match(val watch: Watch, val days: List<LocalDate>, val station: String?, val lost: Boolean = false, /** The watched stop the train no longer reaches. */ val gone: String? = station)
 
 class Matcher(private val tt: Timetable, /** A shorter stand-in for a train whose full timetable is not on the phone. */ private val spare: (String) -> Train? = { null }) {
     /** Stops the train does not serve because of this event. Ends of the running part still count as served. */
@@ -43,7 +43,7 @@ class Matcher(private val tt: Timetable, /** A shorter stand-in for a train whos
             WatchType.TRAIN -> if (e.trainNo != null && e.trainNo == w.train) at(w.station) else null
             WatchType.STATION -> if (e.kind == Kind.BLOCK) Match(w, days, w.station).takeIf { e.original.contains(tt.stations[w.station]?.name ?: "\u0000", true) }
                 else if (tr != null) at(w.station) else if (e.kind == Kind.SPECIAL && mentions(e, w.station)) Match(w, days, w.station) else null
-            WatchType.ROUTE -> if (tr != null) { if (tr.index(w.from ?: "") in 0 until tr.index(w.to ?: "")) { val a = at(w.from); val l = lost(e, tr); a?.copy(lost = w.from in l || w.to in l) } else null }
+            WatchType.ROUTE -> if (tr != null) { if (tr.index(w.from ?: "") in 0 until tr.index(w.to ?: "")) { val a = at(w.from); val l = lost(e, tr); a?.copy(lost = w.from in l || w.to in l, gone = if (w.to in l && w.from !in l) w.to else w.from) } else null }
                 else if (e.kind == Kind.SPECIAL && mentions(e, w.from) && mentions(e, w.to)) Match(w, days, w.from) else null
         }
     }
@@ -63,6 +63,8 @@ data class Decision(val alert: Alert, val notify: Boolean, val sound: Boolean, v
 /** Turns events into as few notifications as possible: one per train and matter, updated in place. */
 class AlertEngine(private val matcher: Matcher, private val stations: StationIndex, private val trainName: (String?) -> String?) {
     fun decide(e: RailEvent, watches: List<Watch>, known: Collection<Alert>, now: Instant, quiet: Quiet): Decision? {
+        // Muting one train wins over every route or station it also runs on.
+        if (e.trainNo != null && watches.any { it.muted && it.type == WatchType.TRAIN && it.train == e.trainNo }) return null
         val hits = watches.mapNotNull { matcher.match(e, it) }; if (hits.isEmpty()) return null
         val hit = hits.firstOrNull { it.lost } ?: hits.first()
         val today = now.ist().toLocalDate()
@@ -118,7 +120,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
     private fun name(e: RailEvent) = trainName(e.trainNo) ?: e.trainName
     private fun title(e: RailEvent, m: Match): String {
         val n = name(e) ?: e.trainNo ?: t("Railway notice", "ரயில்வே அறிவிப்பு"); val st = stations.name(m.station)
-        if (m.lost) return t("$n no longer stops at $st", "$n இனி $st இல் நிற்காது")
+        if (m.lost) { val g = stations.name(m.gone); return t("$n no longer stops at $g", "$n இனி $g இல் நிற்காது") }
         return when (e.kind) {
             Kind.CANCELLED -> t("$n cancelled", "$n ரத்து"); Kind.PARTLY -> t("$n runs only part of the way", "$n பகுதி தூரம் மட்டுமே ஓடும்")
             Kind.DELAYED -> t("$n is ${e.delayMin} min late", "$n ${e.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> if (e.newTime != null) t("$n now leaves at ${e.newTime}", "$n புறப்பாடு ${e.newTime}") else t("$n leaves ${e.delayMin} min later", "$n ${e.delayMin} நிமிடம் தாமதமாகப் புறப்படும்")

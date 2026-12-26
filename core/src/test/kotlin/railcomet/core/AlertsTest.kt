@@ -14,6 +14,7 @@ class AlertsTest {
             val x = d(e); assertNotNull(e.kind.name, x); assertTrue(x!!.notify); assertTrue(x.alert.source.name.isNotEmpty()); assertNotNull(instant(x.alert.eventAt)); assertTrue(x.alert.title.isNotBlank())
         }
     }
+    @Test fun mutingATrainWinsOverItsRoute() { val route = Watch("r", WatchType.ROUTE, from = "MS", to = "MDU"); assertNotNull(d(ev(Kind.CANCELLED, "12635"), listOf(route))); assertNull(d(ev(Kind.CANCELLED, "12635"), listOf(route, train.copy(muted = true)))); assertNotNull(d(ev(Kind.CANCELLED, "12637"), listOf(route, train.copy(muted = true)))) }
     @Test fun sameNoticeTwiceIsOneAlert() { val e = ev(Kind.CANCELLED, "12635"); val a = d(e)!!.alert; assertNull(d(e, known = listOf(a))); assertFalse(d(ev(Kind.CANCELLED, "12635", src = RR), known = listOf(a))!!.notify) }
     @Test fun cancellationReversedUpdatesTheSameNotification() { val a = d(ev(Kind.CANCELLED, "12635"))!!.alert; val b = d(ev(Kind.RESTORED, "12635", pub = "2027-01-04T11:50:00+05:30"), known = listOf(a))!!; assertEquals(a.notif, b.alert.notif); assertTrue(b.notify); assertEquals(AlertState.RESTORED, b.alert.state) }
     @Test fun restoredWithoutACancellationSaysNothing() = assertNull(d(ev(Kind.RESTORED, "12635")))
@@ -38,6 +39,7 @@ class AlertsTest {
         val e = ev(Kind.PARTLY, "12635", from = "TPJ", to = "MDU"); assertTrue(d(e, listOf(Watch("d", WatchType.STATION, station = "DG")))!!.alert.title.contains("no longer stops at Dindigul"))
         assertNull("Villupuram is still served", d(e, listOf(Watch("e", WatchType.STATION, station = "VM")))); assertNull("so is the last stop it reaches", d(e, listOf(Watch("f", WatchType.STATION, station = "TPJ"))))
     }
+    @Test fun cutTrainNamesTheStopItReallyMisses() { val route = Watch("r", WatchType.ROUTE, from = "MS", to = "MDU"); val x = d(ev(Kind.PARTLY, "12635", from = "TPJ", to = "MDU"), listOf(route))!!.alert; assertTrue(x.title, x.title.contains("Madurai") && !x.title.contains("Egmore")); val y = d(ev(Kind.PARTLY, "12635", from = "MS", to = "TBM"), listOf(route))!!.alert; assertTrue(y.title, y.title.contains("Egmore")) }
     @Test fun divertedPastTheWatchedStation() { val e = ev(Kind.DIVERTED, "12635", skips = listOf("DG")); assertTrue(d(e, listOf(Watch("g", WatchType.STATION, station = "DG")))!!.alert.lost); assertNull(d(e, listOf(Watch("h", WatchType.STATION, station = "TPJ")))) }
     @Test fun routeAndTimeWindow() { val e = ev(Kind.CANCELLED, "12635"); assertNotNull(d(e, listOf(Watch("i", WatchType.ROUTE, from = "MS", to = "MDU", fromMin = 720, toMin = 900)))); assertNull(d(e, listOf(Watch("j", WatchType.ROUTE, from = "MS", to = "MDU", fromMin = 300, toMin = 600)))); assertNull(d(e, listOf(Watch("k", WatchType.ROUTE, from = "MDU", to = "MS")))) }
     @Test fun expiredAndLateNews() { assertNull("the day is over", d(ev(Kind.CANCELLED, "12635", listOf("2027-01-02")))); assertNull("an old delay", d(ev(Kind.DELAYED, "12635", listOf("2027-01-04"), RR, 40, pub = "2027-01-04T03:00:00+05:30"))); assertTrue(d(ev(Kind.CANCELLED, "12635", pub = "2027-01-04T06:00:00+05:30"))!!.alert.late) }
