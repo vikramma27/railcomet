@@ -2,7 +2,9 @@ name: Build and test
 on:
   push: { branches: ['**'], paths-ignore: ['docs/**', '**.md', 'design/**', 'site/**'] }
   workflow_dispatch:
-concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 permissions: { contents: read }
 jobs:
   build:

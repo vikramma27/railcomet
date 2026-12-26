@@ -2,7 +2,9 @@ name: Phone tests
 on:
   push: { branches: [main], paths: ['app/**', 'core/**', 'gradle/**', '*.kts', '.github/workflows/phone.yml'] }
   workflow_dispatch:
-concurrency: { group: phone-${{ github.ref }}, cancel-in-progress: true }
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
 permissions: { contents: read }
 jobs:
   phone:
@@ -33,4 +35,4 @@ jobs:
           script: bash .github/phone-tests.sh
       - uses: actions/upload-artifact@v7.0.2
         if: always()
-        with: { name: phone-${{ matrix.api }}, path: 'phone-out/**', if-no-files-found: ignore, retention-days: 14 }
+        with: { name: 'phone-${{ matrix.api }}', path: 'phone-out/**', if-no-files-found: ignore, retention-days: 14 }
