@@ -17,7 +17,7 @@ class DeniedTest : Phone() {
     @Test fun refusalsAreExplained() { assumeTrue(!Notify.allowed(ctx)); wait { Repo.saveTicket(Made.TICKET) }; open(); shot("denied-home"); go(P.CHECKS); see("Notifications are off"); shot("denied-checks"); go(P.ALARM, "12635", Made.DAY, "MDU"); see("Notifications are off"); go(P.NEARBY); see("needs your location"); shot("denied-nearby"); go(P.ALERTS); shot("denied-alerts") }
 }
 class BeforeRestart : Phone() {
-    @Test fun leaveAJourneyRunning() { wait { Made.ALL.forEach { Repo.keepTrain(it) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")); val t = Journeys.save("12635", LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU"), "D4")!!; Repo.saveTrip(t.copy(tracking = true)); Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.trips.value.any { it.tracking } }; assertNotNull(ctx.getSystemService(AlarmManager::class.java).nextAlarmClock); Thread.sleep(1500) }
+    @Test fun leaveAJourneyRunning() { open(); wait { Made.ALL.forEach { Repo.keepTrain(it) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")); val t = Journeys.save("12635", LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU"), "D4")!!; Repo.saveTrip(t.copy(tracking = true)); Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.trips.value.any { it.tracking } }; assertNotNull(ctx.getSystemService(AlarmManager::class.java).nextAlarmClock); Thread.sleep(1500) }
 }
 class AfterRestart {
     private val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext

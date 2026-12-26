@@ -15,7 +15,7 @@ run() {
   { grep -q "^OK (" "$f" && ! grep -qE "Process crashed|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|^FAILURES" "$f"; } || { echo "PROBLEM in $1"; BAD=1; }; rm -f "$f.now"
 }
 P=io.github.vikramma27.railcomet
-clock; adb shell wm dismiss-keyguard
+clock; adb shell wm dismiss-keyguard; adb shell settings put global hide_error_dialogs 1
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk && adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 adb logcat -G 8M; adb logcat -c
 # look-1 and look-2 are the two halves of one set of tests, shared out by Android itself.
@@ -27,7 +27,9 @@ case "${PART:-look}" in
   restart)
     # A real restart with a journey running
     run before $P.BeforeRestart
-    adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 25; clock; adb shell wm dismiss-keyguard; sleep 5
+    adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; clock; adb shell wm dismiss-keyguard
+    # Android tells apps about the restart one after another, and this phone is slow.
+    for i in $(seq 1 60); do adb shell dumpsys alarm | grep -q "$PKG" && break; sleep 3; done; echo "alarm seen after about $((i*3)) s"; sleep 12
     adb shell dumpsys alarm | grep -A3 "$PKG" | head -20 > $OUT/alarms-after-restart.txt; adb shell dumpsys notification --noredact | grep -c "Continue your journey" | sed 's/^/asked to continue: /' | tee -a $OUT/alarms-after-restart.txt
     grep -q "$PKG" $OUT/alarms-after-restart.txt || { echo "PROBLEM: no alarm after the restart, before anyone opened the app"; BAD=1; }
     run after $P.AfterRestart
