@@ -15,3 +15,6 @@ service-account*.json
 data/cache/
 __pycache__/
 *.pyc
+
+# Official train timings: the publisher forbids reproducing them, so they never go into the repository
+app/src/main/assets/rail/trains.json

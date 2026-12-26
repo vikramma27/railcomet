@@ -6,6 +6,8 @@ All times of day are Indian Standard Time. Instants are ISO 8601 with an offset 
 
 ## 1. Offline data (`app/src/main/assets/rail/`)
 
+`trains.json` is optional and is never committed: the official timetable forbids reproducing its timings. The app works without it, using `/v1/schedule` and `/v1/between` and keeping the answers on the phone.
+
 `stations.json`: array of
 ```json
 {"code":"MS","name":"Chennai Egmore","ta":"சென்னை எழும்பூர்","lat":13.0783,"lon":80.2609,"state":"TN","src":"osm"}
@@ -73,6 +75,8 @@ Every route needs `Authorization: Bearer <APP_TOKEN>`. Without it the answer is 
 | `GET /v1/board/:station` | Live arrivals and departures |
 | `GET /v1/coach/:train` | Coach order |
 | `POST /v1/pnr` `{"pnr"}` | PNR status. Never logged or stored |
+| `GET /v1/schedule/:train` | One train's timetable, in the `trains.json` shape. Cached 7 days |
+| `GET /v1/between?from=&to=&date=` | Trains between two stations on a date. Cached 7 days |
 | `GET /v1/seats?train=&from=&to=&date=&class=&quota=` | Seat availability |
 | `GET /v1/fare?train=&from=&to=&class=&quota=` | Fare |
 
@@ -84,6 +88,8 @@ Failure: `{"ok":false,"serverTime":"...","error":"quota|down|not_found|not_confi
 - board: `{"station","rows":[{"trainNo","trainName","from","to","schArr","schDep","expArr","expDep","delayMin","platform","state"}]}`
 - coach: `{"trainNo","coaches":["ENG","GS","D1"],"confirmed":false}`
 - pnr: `{"trainNo","trainName","date","from","to","class","chart":true,"passengers":[{"booking","current","coach","berth"}]}`
+- schedule: one train object as in `trains.json`
+- between: `{"trains":[{"no","name","type","from","to","dep","arr","days","classes"}]}`; `dep` is minutes after midnight of the travel date at `from`, `arr` counts from the same midnight, `days` is for leaving `from`
 - seats: `{"days":[{"date","status","count"}]}`; fare: `{"total":0,"parts":[{"name","amount"}]}`
 
 Push messages are data-only and high priority: `{"type":"events","cursor":"...","count":"3"}` or `{"type":"test"}`. The phone then calls `/v1/events` and matches its own watchlist, which never leaves the phone.

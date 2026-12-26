@@ -1,0 +1,4 @@
+-keepattributes *Annotation*, InnerClasses
+-dontwarn com.gemalto.jp2.**
+-dontwarn org.bouncycastle.**
+-keep class net.zetetic.database.** { *; }

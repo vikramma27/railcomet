@@ -1,0 +1,76 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+}
+
+val build = providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("1")
+val storePath = providers.environmentVariable("SIGNING_STORE")
+
+android {
+    namespace = "io.github.vikramma27.railcomet"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "io.github.vikramma27.railcomet"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = build.get().toInt()
+        versionName = "1.0.${build.get()}"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
+    signingConfigs {
+        if (storePath.isPresent) create("release") {
+            storeFile = file(storePath.get())
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "railcomet"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.findByName("release")
+        }
+    }
+    buildFeatures { compose = true; buildConfig = true }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES") }
+    lint { abortOnError = true; warningsAsErrors = false; disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }
+}
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+dependencies {
+    implementation(project(":core"))
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.activity.compose)
+    implementation(libs.core.ktx)
+    implementation(libs.lifecycle.compose)
+    implementation(libs.lifecycle.service)
+    implementation(libs.room.runtime)
+    implementation(libs.room.ktx)
+    ksp(libs.room.compiler)
+    implementation(libs.sqlite)
+    implementation(libs.sqlcipher)
+    implementation(libs.work)
+    implementation(libs.biometric)
+    implementation(libs.glance)
+    implementation(libs.messaging)
+    implementation(libs.serialization)
+    implementation(libs.coroutines)
+    implementation(libs.pdfbox)
+    testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.ext)
+    androidTestImplementation(libs.uiautomator)
+    debugImplementation(libs.compose.ui.test.manifest)
+}

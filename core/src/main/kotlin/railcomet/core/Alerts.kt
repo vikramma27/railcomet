@@ -1,0 +1,144 @@
+package railcomet.core
+
+import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.time.LocalDate
+
+@Serializable enum class WatchType { TRAIN, STATION, ROUTE }
+/** What the owner asked to be told about. It never leaves the phone. */
+@Serializable data class Watch(
+    val id: String, val type: WatchType, val train: String? = null, val station: String? = null, val from: String? = null, val to: String? = null,
+    val days: String = "1111111", val fromMin: Int? = null, val toMin: Int? = null, val delayMin: Int = 10, val muted: Boolean = false, val pinned: Boolean = false,
+)
+/** Days are the days at the watched station, not the day the train started. */
+data class Match(val watch: Watch, val days: List<LocalDate>, val station: String?, val lost: Boolean = false)
+
+class Matcher(private val tt: Timetable) {
+    /** Stops the train does not serve because of this event. Ends of the running part still count as served. */
+    fun lost(e: RailEvent, t: Train?): List<String> {
+        if (e.kind == Kind.DIVERTED) return e.skips
+        if (e.kind != Kind.PARTLY || t == null || e.from == null || e.to == null) return emptyList()
+        val a = t.index(e.from); val b = t.index(e.to); if (a < 0 || b < 0) return emptyList()
+        val lo = minOf(a, b); val hi = maxOf(a, b)
+        return t.stops.subList(if (lo == 0) 0 else lo + 1, if (hi == t.stops.lastIndex) hi + 1 else hi).map { it.c }
+    }
+    fun match(e: RailEvent, w: Watch): Match? {
+        if (w.muted || !e.parsed) return null
+        if (e.kind == Kind.DELAYED && (e.delayMin ?: 0) < w.delayMin) return null
+        val days = e.days; val tr = tt.train(e.trainNo, days.firstOrNull())
+        fun at(code: String?): Match? {
+            val s = code?.let { tr?.stop(it) }; if (code != null && tr != null && s == null) return null
+            val off = (s?.dayOffset ?: 0).toLong(); val here = days.map { it.plusDays(off) }
+            val okDays = here.filter { w.days.getOrNull(it.dayOfWeek.value - 1) != '0' }
+            if (days.isNotEmpty() && okDays.isEmpty()) return null
+            val m = s?.at?.let { it % 1440 }
+            if (m != null && w.fromMin != null && w.toMin != null && !within(m, w.fromMin, w.toMin)) return null
+            val lost = code != null && code in lost(e, tr)
+            // A cut or diversion elsewhere on the way does not touch this stop.
+            if (code != null && !lost && tr != null && (e.kind == Kind.PARTLY || (e.kind == Kind.DIVERTED && e.skips.isNotEmpty())) && w.type == WatchType.STATION) return null
+            return Match(w, okDays, code, lost)
+        }
+        return when (w.type) {
+            WatchType.TRAIN -> if (e.trainNo != null && e.trainNo == w.train) at(w.station) else null
+            WatchType.STATION -> if (e.kind == Kind.BLOCK) Match(w, days, w.station).takeIf { e.original.contains(tt.stations[w.station]?.name ?: "\u0000", true) }
+                else if (tr != null) at(w.station) else if (e.kind == Kind.SPECIAL && mentions(e, w.station)) Match(w, days, w.station) else null
+            WatchType.ROUTE -> if (tr != null) { if (tr.index(w.from ?: "") in 0 until tr.index(w.to ?: "")) { val a = at(w.from); val l = lost(e, tr); a?.copy(lost = w.from in l || w.to in l) } else null }
+                else if (e.kind == Kind.SPECIAL && mentions(e, w.from) && mentions(e, w.to)) Match(w, days, w.from) else null
+        }
+    }
+    private fun mentions(e: RailEvent, code: String?): Boolean { val s = tt.stations[code] ?: return false; val o = " " + Fuzzy.norm(e.original + " " + (e.trainName ?: "")) + " "; val key = Fuzzy.sound(s.name); return key.length >= 4 && (Fuzzy.sound(o).contains(key) || o.contains(" " + Fuzzy.norm(s.name) + " ")) }
+    companion object { fun within(m: Int, a: Int, b: Int) = if (a <= b) m in a..b else m >= a || m <= b }
+}
+
+@Serializable enum class AlertState { ACTIVE, RESTORED, UPDATED }
+@Serializable data class Alert(
+    val key: String, val notif: Int, val kind: Kind, val train: String?, val name: String?, val title: String, val body: String, val source: Source, val eventAt: String, val fetchedAt: String,
+    val dates: List<String> = emptyList(), val days: List<String> = emptyList(), val delayMin: Int? = null, val newTime: String? = null, val from: String? = null, val to: String? = null, val skips: List<String> = emptyList(),
+    val events: List<String> = emptyList(), val state: AlertState = AlertState.ACTIVE, val conflict: String? = null, val read: Boolean = false, val original: String = "", val lost: Boolean = false, val late: Boolean = false,
+)
+data class Decision(val alert: Alert, val notify: Boolean, val sound: Boolean, val why: String)
+@Serializable data class Quiet(val on: Boolean = true, val from: Int = 22 * 60, val to: Int = 6 * 60)
+
+/** Turns events into as few notifications as possible: one per train and matter, updated in place. */
+class AlertEngine(private val matcher: Matcher, private val stations: StationIndex, private val trainName: (String?) -> String?) {
+    fun decide(e: RailEvent, watches: List<Watch>, known: Collection<Alert>, now: Instant, quiet: Quiet): Decision? {
+        val hits = watches.mapNotNull { matcher.match(e, it) }; if (hits.isEmpty()) return null
+        val hit = hits.firstOrNull { it.lost } ?: hits.first()
+        val today = now.ist().toLocalDate()
+        // The phone was off, or the notice is about days that are over.
+        if (hit.days.isNotEmpty() && hit.days.all { it.isBefore(today) }) return null
+        if (e.kind in listOf(Kind.DELAYED, Kind.PLATFORM, Kind.REGULATED) && now.epochSecond - e.at.epochSecond > 6 * 3600) return null
+        if (known.any { e.id in it.events }) return null
+        val old = known.firstOrNull { related(it, e) }
+        if (old == null && e.kind == Kind.RESTORED) return null
+        if (old == null && e.kind == Kind.DELAYED && (e.delayMin ?: 0) < hit.watch.delayMin) return null
+        val key = old?.key ?: listOf(e.trainNo ?: e.source.id, group(e.kind), if (e.kind == Kind.DELAYED) e.dates.firstOrNull() else e.dates.firstOrNull()).joinToString("|")
+        val title = title(e, hit); val made = Alert(
+            key, old?.notif ?: (key.hashCode() and 0x7fffffff), e.kind, e.trainNo, name(e), title, body(e, hit), e.source, e.at.toString(), e.fetchedAt, e.dates, hit.days.map { it.toString() }, e.delayMin, e.newTime, e.from, e.to, e.skips,
+            (old?.events ?: emptyList()) + e.id, if (e.kind == Kind.RESTORED) AlertState.RESTORED else if (old != null) AlertState.UPDATED else AlertState.ACTIVE, null, false, e.original, hit.lost, now.epochSecond - e.at.epochSecond > 3600)
+        val hush = quiet.on && Matcher.within(now.ist().let { it.hour * 60 + it.minute }, quiet.from, quiet.to) && !e.kind.urgent
+        if (old == null) return Decision(made, true, !hush, "new")
+        val rankNew = rank(e.source.label); val rankOld = rank(old.source.label)
+        // Sources disagree: the official word stays on top and the other one is shown beside it.
+        if (rankNew < rankOld && says(e) != says(old)) return Decision(old.copy(events = old.events + e.id, conflict = "${e.source.name}: $title"), false, false, "conflict")
+        if (rankNew < rankOld || (rankNew == rankOld && e.at.isBefore(instant(old.eventAt)))) return Decision(old.copy(events = old.events + e.id), false, false, "older")
+        val merged = made.copy(conflict = if (rankNew > rankOld && says(e) != says(old)) "${old.source.name}: ${old.title}" else null)
+        val same = says(e) == says(old) && e.dates == old.dates
+        if (same) return Decision(old.copy(events = old.events + e.id, source = if (rankNew > rankOld) e.source else old.source, fetchedAt = e.fetchedAt, eventAt = if (rankNew > rankOld) made.eventAt else old.eventAt), false, false, "same")
+        if (e.kind == Kind.DELAYED && old.kind == Kind.DELAYED) {
+            val a = old.delayMin ?: 0; val b = e.delayMin ?: 0; val step = maxOf(10, a / 4)
+            if (kotlin.math.abs(a - b) < step) return Decision(old.copy(events = old.events + e.id, fetchedAt = e.fetchedAt), false, false, "small change")
+        }
+        return Decision(merged, true, !hush, "changed")
+    }
+
+    /** During a cyclone or a big block, one summary instead of a flood. */
+    fun summary(list: List<Decision>): String? {
+        val n = list.filter { it.notify }; if (n.size < 5) return null
+        val c = n.count { it.alert.kind == Kind.CANCELLED || it.alert.kind == Kind.PARTLY }
+        return if (c > 0) t("${n.size} of your trains are affected, $c cancelled", "உங்கள் ${n.size} ரயில்கள் பாதிப்பு, $c ரத்து") else t("${n.size} of your trains are affected", "உங்கள் ${n.size} ரயில்கள் பாதிப்பு")
+    }
+
+    private fun related(a: Alert, e: RailEvent): Boolean {
+        if (e.replaces != null && e.replaces in a.events) return true
+        if (a.train == null || a.train != e.trainNo) return false
+        if (e.kind == Kind.RESTORED) return a.state != AlertState.RESTORED && a.kind != Kind.SPECIAL && (e.dates.isEmpty() || a.dates.any { it in e.dates })
+        val ga = if (a.kind == Kind.RESTORED) "run" else group(a.kind)
+        return ga == group(e.kind) && (a.dates.any { it in e.dates } || (a.dates.isEmpty() && e.dates.isEmpty()))
+    }
+    /** Whether it runs, when it runs, and extras are three separate matters. */
+    private fun group(k: Kind) = when (k) { Kind.CANCELLED, Kind.PARTLY, Kind.DIVERTED, Kind.RESTORED -> "run"; Kind.DELAYED, Kind.RESCHEDULED, Kind.REGULATED -> "time"; else -> k.name }
+    private fun rank(l: Label) = when (l) { Label.OFFICIAL -> 2; Label.THIRD_PARTY -> 1; Label.UNCONFIRMED -> 0 }
+    private fun says(e: RailEvent) = listOf(e.kind, e.from, e.to, e.skips, e.newTime, e.delayMin)
+    private fun says(a: Alert) = listOf(a.kind, a.from, a.to, a.skips, a.newTime, a.delayMin)
+    private fun name(e: RailEvent) = trainName(e.trainNo) ?: e.trainName
+    private fun title(e: RailEvent, m: Match): String {
+        val n = name(e) ?: e.trainNo ?: t("Railway notice", "ரயில்வே அறிவிப்பு"); val st = stations.name(m.station)
+        if (m.lost) return t("$n no longer stops at $st", "$n இனி $st இல் நிற்காது")
+        return when (e.kind) {
+            Kind.CANCELLED -> t("$n cancelled", "$n ரத்து"); Kind.PARTLY -> t("$n runs only part of the way", "$n பகுதி தூரம் மட்டுமே ஓடும்")
+            Kind.DELAYED -> t("$n is ${e.delayMin} min late", "$n ${e.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> if (e.newTime != null) t("$n now leaves at ${e.newTime}", "$n புறப்பாடு ${e.newTime}") else t("$n leaves ${e.delayMin} min later", "$n ${e.delayMin} நிமிடம் தாமதமாகப் புறப்படும்")
+            Kind.DIVERTED -> t("$n is diverted", "$n வேறு பாதையில்"); Kind.SPECIAL -> t("New special: $n", "புதிய சிறப்பு ரயில்: $n"); Kind.REGULATED -> t("$n will be held on the way", "$n வழியில் நிறுத்தப்படும்")
+            Kind.PLATFORM -> t("$n: platform ${e.newTime}", "$n: நடைமேடை ${e.newTime}"); Kind.RESTORED -> t("$n runs again", "$n மீண்டும் ஓடும்"); Kind.BLOCK -> t("Work on the line near $st", "$st அருகே பாதைப் பணி"); Kind.NOTICE -> n
+        }
+    }
+    private fun body(e: RailEvent, m: Match): String {
+        val d = if (m.days.isEmpty()) t("Dates are not in the notice", "அறிவிப்பில் தேதி இல்லை") else span(m.days); val at = m.station?.let { stations.name(it) }
+        val head = listOfNotNull(e.trainNo, d).joinToString(", ") + if (at != null && m.days.isNotEmpty() && m.watch.station != null && m.days != e.days) t(" at $at", ", $at") else ""
+        return when (e.kind) { Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED -> "$head. ${e.text}"; Kind.RESCHEDULED, Kind.SPECIAL -> head + (e.newTime?.let { t(". Leaves at $it", ". புறப்பாடு $it") } ?: ""); else -> head }
+    }
+}
+
+/** How old information is, in words, and whether it may still be shown as current. */
+enum class Fresh { LIVE, STALE, OLD }
+object Age {
+    fun of(at: Instant?, now: Instant): Fresh { if (at == null) return Fresh.OLD; val s = now.epochSecond - at.epochSecond; return if (s <= 5 * 60) Fresh.LIVE else if (s <= 15 * 60) Fresh.STALE else Fresh.OLD }
+    fun text(at: Instant?, now: Instant): String {
+        if (at == null) return t("time not known", "நேரம் தெரியவில்லை"); val m = (now.epochSecond - at.epochSecond) / 60
+        return when { m < 1 -> t("just now", "இப்போது"); m < 60 -> t("$m min ago", "$m நிமிடம் முன்"); m < 24 * 60 -> t("${m / 60} h ${m % 60} min ago", "${m / 60} மணி ${m % 60} நிமிடம் முன்"); else -> t("on ", "") + day(at.ist().toLocalDate(), true) }
+    }
+    fun label(l: Label) = when (l) { Label.OFFICIAL -> t("Official", "அதிகாரப்பூர்வம்"); Label.THIRD_PARTY -> t("Third-party", "மூன்றாம் தரப்பு"); Label.UNCONFIRMED -> t("Unconfirmed", "உறுதியாகவில்லை") }
+    fun source(s: Source, at: Instant?, now: Instant) = "${label(s.label)}, ${s.name}. " + text(at, now).replaceFirstChar { it.uppercase() }
+    /** A wrong phone clock must not make old data look new. */
+    fun skew(server: Instant, phone: Instant): Long? = (server.epochSecond - phone.epochSecond).takeIf { kotlin.math.abs(it) > 120 }
+}

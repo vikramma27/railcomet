@@ -1,0 +1,21 @@
+package railcomet.core
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.time.LocalDate
+
+class TimetableTest {
+    private val mon = LocalDate.of(2027, 1, 4)
+    @Test fun misspeltStations() { for ((q, c) in listOf("trichy" to "TPJ", "Thiruchirapalli" to "TPJ", "tirunelvelli" to "TEN", "villipuram" to "VM", "chenglpattu" to "CGL", "egmore" to "MS", "madras egmore" to "MS", "dindugal" to "DG", "மதுரை" to "MDU", "tuticorin" to "TN", "mdu" to "MDU")) assertEquals(q, c, STN.search(q).firstOrNull()?.code) }
+    @Test fun noticeNames() { for ((q, c) in listOf("Dr MGR Chennai Central" to "MAS", "KSR Bengaluru" to "SBC", "Tiruchchirappalli" to "TPJ", "Villupuram Jn" to "VM", "Chennai Egmore" to "MS")) assertEquals(q, c, STN.resolve(q)); assertNull(STN.resolve("Nowhere Town")) }
+    @Test fun trainsByNumberAndName() { assertEquals("12635", TT.search("vaigi").first().no); assertEquals("12635", TT.search("126").first().no); assertEquals("12637", TT.search("pandiyan").first().no); assertTrue(TT.search("zzzz").isEmpty()) }
+    @Test fun betweenStations() { assertEquals(listOf("12635", "12637"), TT.between("MS", "MDU", mon).map { it.train.no }); assertEquals(listOf("12637"), TT.between("MS", "MDU", mon, "SL").map { it.train.no }); assertEquals(listOf("12635"), TT.between("MS", "MDU", mon, null, 720..900).map { it.train.no }); assertTrue(TT.between("MDU", "MS", mon).isEmpty()) }
+    @Test fun afterMidnightBelongsToTheNextDay() { val h = TT.between("TPJ", "MDU", mon).first { it.train.no == "12637" }; assertEquals(mon.minusDays(1), h.start); assertEquals("02:35", hm(h.dep)) }
+    @Test fun weeklyAndEffectiveDates() { assertTrue(TT.between("MAS", "SBC", LocalDate.of(2027, 1, 9)).any { it.train.no == "22365" }); assertFalse(TT.between("MAS", "SBC", mon).any { it.train.no == "22365" }); assertFalse("the timetable has ended", TT.between("MAS", "SBC", LocalDate.of(2027, 7, 3)).any { it.train.no == "22365" }) }
+    @Test fun twoVersionsOfANumber() { val t = Timetable(listOf(DAYTRAIN, DAYTRAIN.copy(name = "Holiday", validFrom = "2027-01-14", validTo = "2027-01-18")), STN); assertEquals("Holiday", t.train("12635", LocalDate.of(2027, 1, 15))!!.name); assertEquals("Vaigai Express", t.train("12635", LocalDate.of(2027, 1, 20))!!.name) }
+    @Test fun holidayTimetableOnlyOnItsDates() {
+        val c = City(listOf(CityLine("south", "South")), listOf(CityService("1", "south", stops = listOf(CityStop("MSB", 300), CityStop("TBM", 340))), CityService("H", "south", validFrom = "2027-01-14", validTo = "2027-01-14", stops = listOf(CityStop("MSB", 360), CityStop("TBM", 400)))))
+        assertEquals(listOf("1"), c.next("MSB", "TBM", mon, 0).map { it.first.no }); assertEquals(listOf("H"), c.next("MSB", "TBM", LocalDate.of(2027, 1, 14), 0).map { it.first.no }); assertTrue(c.next("TBM", "MSB", mon, 0).isEmpty())
+    }
+    @Test fun dateWords() { val d = LocalDate.of(2027, 1, 5); assertEquals("5 Jan 2027", span(listOf(d))); assertEquals("5 Jan to 7 Jan 2027", span(listOf(d, d.plusDays(1), d.plusDays(2)))); assertEquals("5 Jan and 9 Jan 2027", span(listOf(d, d.plusDays(4)))) }
+}
