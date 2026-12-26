@@ -32,13 +32,13 @@ Open **More**, **Where the facts come from** in the app. Each source shows its s
 On the PC:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\set-keys.ps1"
+powershell -ExecutionPolicy Bypass -File "setup\set-keys.ps1"
 ```
 
 Paste keys only into that window. It keeps them encrypted, and only your Windows account can open them. Then send them to your server:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\push-keys.ps1"
+powershell -ExecutionPolicy Bypass -File "setup\push-keys.ps1"
 ```
 
 ### Things that run out
@@ -53,13 +53,13 @@ powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\push-key
 2. When it is green, open the **Actions** tab, choose **Release**, then **Run workflow**, and say in a sentence what changed.
 3. It signs the installers, opens them once on GitHub's test phone and puts them on the Releases page. The website's button finds the newest one by itself.
 
-Android accepts an update only if it has the same signature. The signing key is in GitHub's encrypted secrets, and your own copy is in `E:\Claude Projects\Rail\setup\signing-backup`. **Copy that folder to a USB stick.** If both are lost, nobody can update the app; you would have to uninstall it and start again from your backup file.
+Android accepts an update only if it has the same signature. The signing key is in GitHub's encrypted secrets, and your own copy is in `setup\signing-backup`. **Copy that folder to a USB stick.** If both are lost, nobody can update the app; you would have to uninstall it and start again from your backup file.
 
 ## Timetables
 
 - The app keeps the timetable of every train you look up, and by itself learns the trains on the routes you watch. It asks again after a month.
 - Suburban times come from the same services and are kept a week. On public holidays they may be wrong, and the app says so.
-- For the trial week, run `powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\trial.ps1"` on the PC once a day. It makes a page of the collected notices to compare with the railways' own page.
+- For the trial week, run `powershell -ExecutionPolicy Bypass -File "setup\trial.ps1"` on the PC once a day. It makes a page of the collected notices to compare with the railways' own page.
 - You can add your own timetable file in **Settings**. The format is in [contracts.md](contracts.md).
 
 ## If you want to stop

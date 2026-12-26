@@ -7,14 +7,14 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **The PRD alone is the specification.** (Owner, 27 Dec 2026.) `Railway_Radar_Project_Starter.md` was not used.
 - **Name: Railcomet.** (Owner.) No trademark register was checked, because the app is private and not sold.
 - **Design: one continuous camera shot** from the state to a seat, on a familiar layout with a search bar, tabs and cards. (Owner approved the working design.)
-- **No test rides.** (Owner.) The app is tested on GitHub's Android phone; problems from real journeys are fixed when reported. Alert delay against official sources, and behaviour on the three real phones, are therefore not proven by a test.
+- **No test rides.** (Owner.) The app is tested on GitHub's Android phone; problems from real journeys are fixed when reported. Alert delay against official sources, and behaviour on the owner's own phones, are therefore not proven by a test.
 
 ## Sources
 
 - **Use all five free railway services in layers.** (Owner, against the PRD's caution about services that repackage NTES, because the app is for one person and not sold.) Each has one account, used within its allowance. Everything from them is marked third-party.
 - **RailKit is not used in practice.** Its free plan works only through a sealed package whose terms forbid taking it apart, and that package cannot run on the free server. The slot is kept and says "not set up".
 - **IndianRailAPI is only checked for a working key.** It does not publish what its answers look like, and guessing could put a wrong time on the phone.
-- **Southern Railway's website is not read automatically** until its Public Relations Office allows it. A request was sent on 27 Dec 2026 to cpro@sr.railnet.gov.in; one to CRIS went to pravah@cris.org.in. No reply so far. To switch it on after a yes, set `SR_PERMISSION` to `granted` on the server.
+- **Southern Railway's website is not read automatically** until its Public Relations Office allows it. Requests went to them and to CRIS on 27 Dec 2026. No reply so far. To switch it on after a yes, set `SR_PERMISSION` to `granted` on the server.
 - **Posts by @GMSRailway** are read only from the notification the X app itself shows on the phone, by the optional add-on. X's website and paid interface are not used.
 - **News** is read by the phone from Google News' public feed and is always marked unconfirmed. It never overrides a notice.
 - **No official train times are in the app or this repository.** *Trains at a Glance 2026* forbids reproducing its times without written permission. Times are asked for from the services above when needed and kept on the phone. The owner can add a file of their own on the phone.

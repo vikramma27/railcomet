@@ -13,7 +13,7 @@ You need Node.js 24 or newer (`node --version` shows it). Type these one at a ti
 1. Go to the folder and fetch the one tool it needs:
 
    ```powershell
-   cd "E:\Claude Projects\Rail\railcomet\server"
+   cd server
    npm ci
    ```
 

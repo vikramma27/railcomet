@@ -13,10 +13,10 @@ Later versions install over the old one the same way. Your tickets and settings 
 
 ## 2. Connect it to your server
 
-1. On the PC, open PowerShell and run:
+1. On the PC, open PowerShell in the folder that holds `setup` and run:
 
    ```powershell
-   powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\pair-phone.ps1"
+   powershell -ExecutionPolicy Bypass -File "setup\pair-phone.ps1"
    ```
 
 2. On the phone, open Railcomet, then **More**, **Your server**, **Scan the code**. Point it at the square on the PC.
@@ -27,13 +27,13 @@ Do this on each phone. Up to five phones can be connected.
 
 ## 3. Let alerts and alarms through
 
-Open **More**, **Will alerts reach me?** It lists everything that could stop an alert and opens the right setting when you tap it. These are the ones that matter on your phones:
+Open **More**, **Will alerts reach me?** It lists everything that could stop an alert and opens the right setting when you tap it. These are the ones that matter most:
 
 | Phone | Setting |
 |---|---|
-| Samsung S26 Ultra | Settings, Apps, Railcomet, Battery: **Unrestricted**. Also Settings, Battery, Background usage limits: add Railcomet to **Never auto sleeping apps** |
-| Oppo Reno 10 5G | Settings, Apps, Railcomet, Battery usage: allow **background activity** and **auto launch**. In the list of recent apps, lock Railcomet |
-| Poco F7 5G | Settings, Apps, Railcomet: turn on **Autostart** and set Battery saver to **No restrictions**. In the list of recent apps, lock Railcomet |
+| Samsung | Settings, Apps, Railcomet, Battery: **Unrestricted**. Also Settings, Battery, Background usage limits: add Railcomet to **Never auto sleeping apps** |
+| Oppo | Settings, Apps, Railcomet, Battery usage: allow **background activity** and **auto launch**. In the list of recent apps, lock Railcomet |
+| Poco | Settings, Apps, Railcomet: turn on **Autostart** and set Battery saver to **No restrictions**. In the list of recent apps, lock Railcomet |
 
 Menu names can differ a little between software versions.
 
