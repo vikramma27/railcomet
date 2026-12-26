@@ -20,6 +20,8 @@ class JourneyTest {
         for ((name, l) in listOf("none" to km(emptySet()), "first two, longer than the map" to km(setOf(0, 1), 1.4), "both ends" to km(setOf(0, last), 1.4), "last" to km(setOf(last)))) assertEquals(name, l.sorted().distinct(), l)
         assertEquals("gaps are shared out in proportion", route.km(DAYTRAIN.stops[1].c)!! * 1.4, km(setOf(0, last), 1.4)[1], .2); assertEquals("nothing missing, nothing changed", DAYTRAIN, net.measured(DAYTRAIN))
     }
+    /** Two hours in a bag without any signal, and the first good fix must count at once. */
+    @Test fun afterALongSilenceTheFirstFixCounts() { val k = tracker(); assertTrue(k.add(gps(100.0, 900))); assertTrue(k.add(gps(280.0, 1020))); assertFalse(k.offRoute); assertEquals(280.0, k.now(t(1020)).km, 2.0); assertFalse("but not a jump in one minute", k.add(gps(400.0, 1021))) }
     @Test fun ringsAtTheDistance() { val k = tracker(); k.add(gps(end - 60, 1225)); assertFalse(WakeRule.check(k, plan.copy(minutes = 5), t(1225)).ring); k.add(gps(end - 29, 1240)); val c = WakeRule.check(k, plan.copy(minutes = 5), t(1240)); assertTrue(c.ring); assertEquals(Guide.GPS, c.guide) }
     @Test fun ringsAtTheTimeWhenThatComesFirst() { val k = tracker(); k.add(gps(end - 20, 1250)); assertTrue(WakeRule.check(k, AlarmPlan("MDU", 5.0, 40), t(1250)).ring) }
     @Test fun mastsRingWithMobileDataOff() { val k = tracker(); k.add(mast(end - 70, 1215)); assertFalse(WakeRule.check(k, plan.copy(minutes = 5), t(1215)).ring); k.add(mast(end - 32, 1240)); val c = WakeRule.check(k, plan.copy(minutes = 5), t(1240)); assertTrue(c.ring); assertEquals(Guide.TOWER, c.guide) }

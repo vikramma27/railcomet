@@ -89,7 +89,8 @@ class Tracker(val route: Route, private val train: Train, private val start: Ins
     fun add(f: Fix): Boolean {
         val last = listOfNotNull(gps, tower).maxByOrNull { it.at }
         if (last != null && f.at.isBefore(last.at)) return false
-        val s = route.snap(f.lat, f.lon, last?.km?.takeIf { !offRoute })
+        // The longer the silence, the further along the line the train may be by now.
+        val s = route.snap(f.lat, f.lon, last?.km?.takeIf { !offRoute }, 80.0 + (last?.let { (f.at.epochSecond - it.at.epochSecond) / 3600.0 * 180 } ?: 0.0))
         if (f.guide == Guide.GPS) {
             if (f.accuracy > 1500) return false
             if (s.off > maxOf(2.5, f.accuracy / 1000 * 2)) { off++; if (off >= 3) offRoute = true; return false }
