@@ -7,7 +7,7 @@ clock() { adb root >/dev/null 2>&1; adb wait-for-device; adb shell settings put 
 run() {
   local f="$OUT/$1.txt" skip="" again=0 t; : > "$f"
   while :; do
-    adb shell am instrument -w -r -e class "$2" ${skip:+-e notClass "$skip"} "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' > "$f.now"; cat "$f.now" >> "$f"
+    adb shell am instrument -w -r -e class "$2" ${SHARD:-} ${skip:+-e notClass "$skip"} "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' > "$f.now"; cat "$f.now" >> "$f"
     grep -qE "Process crashed|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$f.now" || break
     t=$(sed -n 's/^INSTRUMENTATION_STATUS: test=//p' "$f.now" | awk '!s[$0]++' | sed "s/^/$2#/" | paste -sd, -); again=$((again+1)); [ -n "$t" ] && [ $again -lt 9 ] || break; skip="${skip:+$skip,}$t"
   done
@@ -18,11 +18,13 @@ P=io.github.vikramma27.railcomet
 clock; adb shell wm dismiss-keyguard
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk && adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 adb logcat -G 8M; adb logcat -c
+# look-1 and look-2 are the two halves of one set of tests, shared out by Android itself.
+case "${PART:-look}" in *-1) SHARD="-e numShards 2 -e shardIndex 0" ;; *-2) SHARD="-e numShards 2 -e shardIndex 1" ;; esac
 case "${PART:-look}" in
-  look) run look $P.LookTest ;;
-  edge) run edge $P.EdgeTest ;;
-  trip)
-    run trip $P.TripTest
+  look*) run look $P.LookTest ;;
+  edge*) run edge $P.EdgeTest ;;
+  trip) run trip $P.TripTest ;;
+  restart)
     # A real restart with a journey running
     run before $P.BeforeRestart
     adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 25; clock; adb shell wm dismiss-keyguard; sleep 5
