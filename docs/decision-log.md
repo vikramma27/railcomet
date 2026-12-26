@@ -34,4 +34,4 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 
 - **Everything is built and tested on GitHub.** The owner's PC never runs an Android emulator.
 - **Android 8 to 16.** The interface is drawn with Compose; the scenes with OpenGL ES 3. A phone that cannot draw them gets a plain background and every feature.
-- **The repository is public while it is being built** and becomes private at the end, with a small public one for the web page, because GitHub Free takes pages of private repositories offline.
+- **The repository is public** so the web page and the installers can be opened by anyone with the link. (Owner, 27 Dec 2026.) The PRD wants it private once the app is complete. That needs a small public repository for the page and the installers, because GitHub Free takes both offline when a repository turns private. The owner decides when.
