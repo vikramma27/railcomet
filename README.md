@@ -15,9 +15,9 @@ A personal Android app that warns its owner about train cancellations, delays, c
 | `app` | The Android app, in Jetpack Compose with OpenGL ES scenes |
 | `addon` | Optional add-on that reads booking SMS and railway notifications on the phone |
 | `server` | Cloudflare Worker that watches the sources and sends push messages |
-| `data` | Scripts that build the offline timetable, station and track files |
+| `data` | Scripts that build the offline station, track and city line files, and a private timetable file that stays off GitHub |
 | `design` | The approved working design |
 | `site` | Landing page |
 | `docs` | Contracts, setup guide, maintenance guide and decision log |
 
-Data credits are in [docs/credits.md](docs/credits.md).
+**[Website](https://vikramma27.github.io/railcomet/)** · **[Download](https://github.com/vikramma27/railcomet/releases/latest)** · [Setup guide](docs/setup.md) · [Maintenance guide](docs/maintenance.md) · [Decision log](docs/decision-log.md) · [Data credits](docs/credits.md)

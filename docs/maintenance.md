@@ -1,0 +1,65 @@
+# Looking after Railcomet
+
+Most of it runs by itself. This page says what to do when something changes.
+
+## What it costs
+
+| Part | Plan | Cost |
+|---|---|---|
+| Server | Cloudflare Workers Free: 100,000 requests a day | ₹0 |
+| Database | Cloudflare D1 Free | ₹0 |
+| Push messages | Firebase Cloud Messaging, Spark plan | ₹0 |
+| Live train facts | Free allowances of RailRadar, RailCore, irctc.dev and IndianRailAPI | ₹0 |
+| Code, tests, installers, web page | GitHub Free | ₹0 |
+| Map, stations, typeface | Open licences | ₹0 |
+| **Total** | | **₹0** |
+
+No payment card is on any of these accounts. When an allowance ends, the service stops answering; it does not charge.
+
+## When something looks wrong
+
+Open **More**, **Where the facts come from** in the app. Each source shows its state.
+
+| The app says | What it means | What to do |
+|---|---|---|
+| Used up | The free allowance is finished | Nothing. It starts again by itself. irctc.dev is different: see below |
+| Needs you | The service rejected your key | Make a new key on that service's site and save it (next section) |
+| Not answering | The service is down or its answers changed shape | Wait a day. If it stays, the code needs a change |
+| No word from your server | The phone cannot reach your server | Check the internet, then <https://www.cloudflarestatus.com> |
+
+### Saving a new key
+
+On the PC:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\set-keys.ps1"
+```
+
+Paste keys only into that window. It sends them to your server and keeps an encrypted copy that only your Windows account can open.
+
+### Things that run out
+
+- **irctc.dev** gave 10,000 credits once, not every month. At one check every 15 minutes in the daytime they last about four months. After that, country-wide cancellation lists come only from RailRadar, about 8 times a day.
+- **IndianRailAPI** showed "Valid until 12/27/2026". The server checks the key once a day and tells you if it stops.
+- **RailRadar and RailCore** give 500 checks a month each.
+
+## Publishing a new version
+
+1. Change the code and push it. GitHub runs **Build and test** and **Phone tests**.
+2. When both are green, open the **Actions** tab, choose **Release**, then **Run workflow**, and say in a sentence what changed.
+3. It signs the installers, opens them once on GitHub's test phone and puts them on the Releases page. The website's button finds the newest one by itself.
+
+Android accepts an update only if it has the same signature. The signing key is in GitHub's encrypted secrets, and your own copy is in `E:\Claude Projects\Rail\setup\signing-backup`. **Copy that folder to a USB stick.** If both are lost, nobody can update the app; you would have to uninstall it and start again from your backup file.
+
+## Timetables
+
+- The app keeps the timetable of every train you look up, and by itself learns the trains on the routes you watch. It asks again after a month.
+- Suburban times come from the same services and are kept a week. On public holidays they may be wrong, and the app says so.
+- You can add your own timetable file in **Settings**. The format is in [contracts.md](contracts.md).
+
+## If you want to stop
+
+1. In the app: **More**, **Your server**, **Disconnect this phone**. Then uninstall it.
+2. In Cloudflare: delete the Worker and the database named `railcomet`. Leave `private-relay`; it is yours and has nothing to do with this.
+3. In Firebase: delete the project named Railcomet.
+4. Delete your keys on each service's site.
