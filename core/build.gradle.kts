@@ -12,6 +12,6 @@ dependencies {
 tasks.test {
     // The real offline data, so the tests check what ships.
     systemProperty("rail.assets", rootProject.file("app/src/main/assets/rail").path)
-    inputs.dir(rootProject.file("app/src/main/assets")).optional()
+    inputs.files(fileTree(rootProject.file("app/src/main/assets/rail")))
     testLogging { events("failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

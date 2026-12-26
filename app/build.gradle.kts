@@ -10,7 +10,7 @@ val storePath = providers.environmentVariable("SIGNING_STORE")
 
 android {
     namespace = "io.github.vikramma27.railcomet"
-    compileSdk = 37
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
     defaultConfig {
         applicationId = "io.github.vikramma27.railcomet"
         minSdk = 26
