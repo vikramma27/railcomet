@@ -57,7 +57,9 @@ object Fake {
         health = Healths(listOf(Health("railradar", "RailRadar", state = "ok", lastSuccess = Instant.now().minusSeconds(240).toString(), quota = Quota("month", 112, 500)), Health("irctcdev", "irctc.dev", state = "quota", message = "The free requests for today are used up"), Health("sr-press", "Southern Railway", Label.OFFICIAL, "not_configured", "Waiting for permission"), Health("railcore", "RailCore", state = "needs_attention", message = "Your key was not accepted"))) }
     private fun serve(s: Socket) {
         if (mode == "dead") return; val r = s.getInputStream().bufferedReader(); val (_, path) = (r.readLine() ?: return).split(' '); var len = 0; while (true) { val h = r.readLine() ?: break; if (h.isEmpty()) break; if (h.startsWith("content-length:", true)) len = h.substringAfter(':').trim().toInt() }; repeat(len) { r.read() }; asked += path
-        val now = Instant.now().plusSeconds(skew); fun ok(d: String, src: Source = source, at: Instant = now) = 200 to """{"ok":true,"serverTime":"$now","source":${J.encodeToString(Source.serializer(), src)},"fetchedAt":"$at","data":$d}"""; fun no(code: Int, e: String, m: String) = code to """{"ok":false,"serverTime":"$now","error":"$e","message":"$m"}"""
+        val now = Instant.now().plusSeconds(skew)
+        fun ok(d: String, src: Source = source, at: Instant = now) = 200 to """{"ok":true,"serverTime":"$now","source":${J.encodeToString(Source.serializer(), src)},"fetchedAt":"$at","data":$d}"""
+        fun no(code: Int, e: String, m: String) = code to """{"ok":false,"serverTime":"$now","error":"$e","message":"$m"}"""
         val last = path.substringBefore('?').substringAfterLast('/'); val q = path.substringAfter('?', "").split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }; val none = no(404, "not_found", "No answer for this one.")
         val (code, body) = when {
             mode == "down" -> no(503, "down", "The rail services are not answering."); mode == "quota" -> no(429, "quota", "The free requests for today are used up."); mode == "key" -> no(401, "unauthorized", "no"); mode == "garbage" -> 200 to "<html>Service page</html>"

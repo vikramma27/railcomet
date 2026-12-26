@@ -13,7 +13,7 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 
 - **Use all five free railway services in layers.** (Owner, against the PRD's caution about services that repackage NTES, because the app is for one person and not sold.) Each has one account, used within its allowance. Everything from them is marked third-party.
 - **RailKit is not used in practice.** Its free plan works only through a sealed package whose terms forbid taking it apart, and that package cannot run on the free server. The slot is kept and says "not set up".
-- **IndianRailAPI is only checked for a working key.** Its live answers did not carry a time, so they could not meet the rule that every fact shows its age.
+- **IndianRailAPI is only checked for a working key.** It does not publish what its answers look like, and guessing could put a wrong time on the phone.
 - **Southern Railway's website is not read automatically** until its Public Relations Office allows it. A request was sent on 27 Dec 2026 to cpro@sr.railnet.gov.in; one to CRIS went to pravah@cris.org.in. No reply so far. To switch it on after a yes, set `SR_PERMISSION` to `granted` on the server.
 - **Posts by @GMSRailway** are read only from the notification the X app itself shows on the phone, by the optional add-on. X's website and paid interface are not used.
 - **News** is read by the phone from Google News' public feed and is always marked unconfirmed. It never overrides a notice.
