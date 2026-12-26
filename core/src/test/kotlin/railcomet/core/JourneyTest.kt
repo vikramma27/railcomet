@@ -15,6 +15,11 @@ class JourneyTest {
         val k = tracker(); assertEquals(Guide.TIMETABLE, k.now(t(900)).guide); val tpj = route.km("TPJ")!!
         assertTrue(k.add(gps(tpj, 1105))); assertEquals(Guide.GPS, k.now(t(1106)).guide); assertTrue(k.add(mast(tpj + 12, 1112))); assertEquals(Guide.TOWER, k.now(t(1113)).guide); assertEquals(Guide.TIMETABLE, k.now(t(1130)).guide)
     }
+    @Test fun missingDistancesKeepTheOrderOfTheStops() {
+        val net = Network(Net(), STN); val last = DAYTRAIN.stops.lastIndex; fun km(keep: Set<Int>, by: Double = 1.0) = net.measured(DAYTRAIN.copy(stops = DAYTRAIN.stops.mapIndexed { i, s -> s.copy(km = if (i in keep) route.km(s.c)!! * by else null) })).stops.map { it.km!! }
+        for ((name, l) in listOf("none" to km(emptySet()), "first two, longer than the map" to km(setOf(0, 1), 1.4), "both ends" to km(setOf(0, last), 1.4), "last" to km(setOf(last)))) assertEquals(name, l.sorted().distinct(), l)
+        assertEquals("gaps are shared out in proportion", route.km(DAYTRAIN.stops[1].c)!! * 1.4, km(setOf(0, last), 1.4)[1], .2); assertEquals("nothing missing, nothing changed", DAYTRAIN, net.measured(DAYTRAIN))
+    }
     @Test fun ringsAtTheDistance() { val k = tracker(); k.add(gps(end - 60, 1225)); assertFalse(WakeRule.check(k, plan.copy(minutes = 5), t(1225)).ring); k.add(gps(end - 29, 1240)); val c = WakeRule.check(k, plan.copy(minutes = 5), t(1240)); assertTrue(c.ring); assertEquals(Guide.GPS, c.guide) }
     @Test fun ringsAtTheTimeWhenThatComesFirst() { val k = tracker(); k.add(gps(end - 20, 1250)); assertTrue(WakeRule.check(k, AlarmPlan("MDU", 5.0, 40), t(1250)).ring) }
     @Test fun mastsRingWithMobileDataOff() { val k = tracker(); k.add(mast(end - 70, 1215)); assertFalse(WakeRule.check(k, plan.copy(minutes = 5), t(1215)).ring); k.add(mast(end - 32, 1240)); val c = WakeRule.check(k, plan.copy(minutes = 5), t(1240)); assertTrue(c.ring); assertEquals(Guide.TOWER, c.guide) }

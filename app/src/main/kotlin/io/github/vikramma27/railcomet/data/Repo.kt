@@ -70,7 +70,7 @@ object Repo {
         scope.launch {
             settings.value = read("set", "settings", Settings.serializer()) ?: Settings().also { write("set", "settings", Settings.serializer(), it) }; memory.value = read("set", "memory", Memory.serializer()) ?: Memory(); Lang.tamil = settings.value.tamil
             stations = Timetable.stations(asset("rail/stations.json") ?: "[]"); net = Network(asset("rail/lines.json")?.let { J.decodeFromString(Net.serializer(), it) } ?: Net(), stations)
-            tt = Timetable(asset("rail/trains.json")?.let { Timetable.parse(it) } ?: emptyList(), stations); (list("train", Train.serializer())).forEach { tt.plus(it) }
+            tt = Timetable(asset("rail/trains.json")?.let { Timetable.parse(it) } ?: emptyList(), stations); tt.plus(list("train", Train.serializer()))
             city = asset("rail/suburban.json")?.let { J.decodeFromString(City.serializer(), it) } ?: City(); metro = asset("rail/metro.json")?.let { J.decodeFromString(City.serializer(), it) } ?: City()
             lives.value = list("live", Kept.serializer(Live.serializer())).associateBy { it.data.trainNo }; items.all("book").forEach { i -> decode(Book.serializer(), i.json)?.let { books[i.id] = it } }
             if (memory.value.fresh) {
@@ -139,7 +139,11 @@ object Repo {
         if (had != null && !renew) { val at = items.get("train", no)?.at; val days = if (had.src == "irctcdev") 1 else 30; if (at == null || System.currentTimeMillis() - at < days * 86_400_000L || !online.value || server() == null) return Ok(Kept(had, source(had), (at?.let { Instant.ofEpochMilli(it) } ?: Instant.EPOCH).toString())) }
         val r = soon("/v1/schedule/$no", Train.serializer(), 3600); if (r is Ok && r.kept.data.stops.size > 1) { keepTrain(r.kept.data.copy(src = r.kept.source.id)) } else if (had != null) return Ok(Kept(had, source(had), Instant.EPOCH.toString())); return r
     }
-    suspend fun keepTrain(raw: Train) { val r0 = if (raw.stops.any { it.km == null }) net.route(raw.stops.map { it.c }) else null; val x = if (r0 == null) raw else raw.copy(stops = raw.stops.map { s -> if (s.km != null) s else s.copy(km = r0.km(s.c)) }); tt.plus(x); write("train", x.no, Train.serializer(), x); table.value++ }
+    suspend fun keepTrain(raw: Train) = keepTrains(listOf(raw))
+    /** All in one step, so a file with hundreds of trains is added once and not hundreds of times. */
+    suspend fun keepTrains(raw: List<Train>) = withContext(Dispatchers.Default) { val at = System.currentTimeMillis(); val l = raw.map { net.measured(it) }; items.put(l.map { Item("train", it.no, J.encodeToString(Train.serializer(), it), at) }); tt.plus(l); table.value++ }
+    /** Reads the owner's own timetable file. Gives the number of trains, or null when it is not such a file; then nothing changes. */
+    suspend fun addTimetable(text: String): Int? { val l = withContext(Dispatchers.Default) { runCatching { Timetable.parse(text) }.getOrNull() }?.filter { it.stops.size > 1 && it.no.length in 4..5 && it.no.all(Char::isDigit) }; if (l.isNullOrEmpty()) return null; keepTrains(l); return l.size }
     fun source(x: Train) = when (x.src?.substringBefore(':')) { "railradar" -> Source("railradar", "RailRadar", Label.THIRD_PARTY); "railcore" -> Source("railcore", "RailCore", Label.THIRD_PARTY); "irctcdev" -> Source("irctcdev", "irctc.dev", Label.THIRD_PARTY); "tag2026" -> Source("tag2026", "Trains at a Glance 2026", Label.OFFICIAL); else -> Source("import", t("Your own file", "உங்கள் கோப்பு"), Label.UNCONFIRMED) }
     suspend fun between(a: String, b: String, d: LocalDate): Got<Legs> { val key = "$a|$b|$d"; val r = soon("/v1/between?from=$a&to=$b&date=$d", Legs.serializer(), 3600); if (r is Ok) put("legs", key, Kept.serializer(Legs.serializer()), r.kept) else read("legs", key, Kept.serializer(Legs.serializer()))?.let { return Ok(it) }
         if (r !is Ok) { val own = tt.between(a, b, d); if (own.isNotEmpty()) return Ok(Kept(Legs(own.map { h -> Leg(h.train.no, h.train.name, h.train.type, a, b, h.depToday, h.depToday + h.minutes, h.train.days, h.train.classes) }), source(own[0].train), Instant.EPOCH.toString())) }; return r }
@@ -258,6 +262,6 @@ object Repo {
         val p = Vault.unpack(file, pw)?.let { runCatching { J.decodeFromString(Pack.serializer(), it.toString(Charsets.UTF_8)) }.getOrNull() } ?: return@withContext null
         p.files.forEach { (id, b) -> if (id.matches(Regex("[A-Za-z0-9-]{1,80}"))) Vault.save(app, id, android.util.Base64.decode(b, android.util.Base64.NO_WRAP)) }
         val allowed = setOf("watch", "ticket", "paper", "trip", "recent", "mast", "train"); items.put(p.items.filter { it.first in allowed }.map { Item(it.first, it.second, it.third, System.currentTimeMillis()) })
-        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> val phone = settings.value.phone; set { n.copy(phone = phone, welcomed = true) } } }; list("train", Train.serializer()).forEach { tt.plus(it) }; table.value++; Push.start(app); p.items.size
+        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> val phone = settings.value.phone; set { n.copy(phone = phone, welcomed = true) } } }; tt.plus(list("train", Train.serializer())); table.value++; Push.start(app); p.items.size
     }
 }

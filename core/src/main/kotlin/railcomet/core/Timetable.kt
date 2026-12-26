@@ -12,10 +12,12 @@ data class Call(val train: Train, val start: LocalDate, val stop: Stop, val firs
 
 /** Timetables on the phone: whatever shipped, was imported, or was fetched and kept. */
 class Timetable(trains: List<Train>, val stations: StationIndex) {
-    private val map = LinkedHashMap<String, MutableList<Train>>().apply { trains.forEach { getOrPut(it.no) { mutableListOf() }.add(it) } }
+    /** Replaced as a whole, never changed in place, so a screen can read it while new trains come in. */
+    @Volatile private var map: Map<String, List<Train>> = trains.groupBy { it.no }
     val all: List<Train> get() = map.values.flatten()
     val size get() = map.size
-    fun plus(t: Train) { map[t.no] = mutableListOf(t) }
+    fun plus(t: Train) = plus(listOf(t))
+    @Synchronized fun plus(l: Collection<Train>) { map = map + l.groupBy { it.no } }
     /** A number can have two versions, for example a holiday timetable. The one valid on the date wins. */
     fun train(no: String?, on: LocalDate? = null): Train? { val l = map[no] ?: return null; return if (on == null) l.last() else l.filter { valid(it, on) }.maxByOrNull { it.validFrom ?: "" } ?: l.last() }
 

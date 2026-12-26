@@ -58,6 +58,14 @@ Every situation in the product document has a designed state and a test. Tests e
 | Private details | Encrypted, never logged, sent only when you ask for the status | `databaseAndSettingsAreNotReadable` (phone), `a PNR is never logged…` (server) |
 | Official page not working | Offers 139 and copies the details | `pnrCheckUpdatesAndFailsPolitely` (phone) |
 
+## Timetables
+
+| Situation | What Railcomet does | Test |
+| --- | --- | --- |
+| Your own timetable file, or a wrong file | Adds it in one step, or changes nothing | `aTimetableFileIsAddedInOneStepAndAWrongOneChangesNothing` (phone) |
+| Distances missing in a timetable | Fills the gaps from the map and keeps the stops in order | `missingDistancesKeepTheOrderOfTheStops` (rules) |
+| New trains arrive while a screen reads the list | Both carry on | `theListCanBeReadWhileTrainsComeIn` (rules) |
+
 ## What a test phone cannot prove
 
 - Real masts along the line, real GPS inside a coach, and how loud each phone's alarm is.

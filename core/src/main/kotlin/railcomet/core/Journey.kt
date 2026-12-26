@@ -63,6 +63,15 @@ class Network(net: Net, private val stations: StationIndex) {
         if (at.size < 2 || pts.size < 2) return null
         val r = Route(pts, emptyList()); return Route(pts, at.map { it.first to r.cum[it.second] })
     }
+    /** Fills in distances the timetable leaves out. Printed ones stay, and the map only shares out the gaps between them, so the order of the stops never breaks. */
+    fun measured(t: Train): Train {
+        if (t.stops.none { it.km == null }) return t; val r = route(t.stops.map { it.c }) ?: return t; val map = t.stops.map { r.km(it.c) }; val fixed = t.stops.indices.filter { t.stops[it].km != null && map[it] != null }
+        return t.copy(stops = t.stops.mapIndexed { i, s ->
+            val x = map[i]; if (s.km != null || x == null) return@mapIndexed s; val p = fixed.lastOrNull { it < i }; val n = fixed.firstOrNull { it > i }
+            val km = if (p != null && n != null && map[n]!! > map[p]!!) t.stops[p].km!! + (t.stops[n].km!! - t.stops[p].km!!) * (x - map[p]!!) / (map[n]!! - map[p]!!) else if (p != null) t.stops[p].km!! + (x - map[p]!!) else if (n != null) t.stops[n].km!! - (map[n]!! - x) else x
+            s.copy(km = Math.round(km * 10) / 10.0)
+        })
+    }
 }
 
 @Serializable enum class Guide { GPS, TOWER, TIMETABLE }

@@ -6,6 +6,11 @@ import java.time.LocalDate
 
 class TimetableTest {
     private val mon = LocalDate.of(2027, 1, 4)
+    @Test fun theListCanBeReadWhileTrainsComeIn() {
+        val tt = Timetable(listOf(DAYTRAIN), STN); val bad = java.util.concurrent.atomic.AtomicReference<Throwable>(); val go = java.util.concurrent.atomic.AtomicBoolean(true)
+        val r = Thread { try { while (go.get()) { tt.all.size; tt.board("MDU", LocalDate.parse("2027-01-04")) } } catch (e: Throwable) { bad.set(e) } }.apply { start() }
+        repeat(3000) { tt.plus(DAYTRAIN.copy(no = "${30000 + it}")) }; go.set(false); r.join(); assertNull(bad.get()); assertEquals(3001, tt.size)
+    }
     @Test fun misspeltStations() { for ((q, c) in listOf("trichy" to "TPJ", "Thiruchirapalli" to "TPJ", "tirunelvelli" to "TEN", "villipuram" to "VM", "chenglpattu" to "CGL", "egmore" to "MS", "madras egmore" to "MS", "dindugal" to "DG", "மதுரை" to "MDU", "tuticorin" to "TN", "mdu" to "MDU")) assertEquals(q, c, STN.search(q).firstOrNull()?.code) }
     @Test fun noticeNames() { for ((q, c) in listOf("Dr MGR Chennai Central" to "MAS", "KSR Bengaluru" to "SBC", "Tiruchchirappalli" to "TPJ", "Villupuram Jn" to "VM", "Chennai Egmore" to "MS")) assertEquals(q, c, STN.resolve(q)); assertNull(STN.resolve("Nowhere Town")) }
     @Test fun trainsByNumberAndName() { assertEquals("12635", TT.search("vaigi").first().no); assertEquals("12635", TT.search("126").first().no); assertEquals("12637", TT.search("pandiyan").first().no); assertTrue(TT.search("zzzz").isEmpty()) }
