@@ -55,7 +55,7 @@ class Matcher(private val tt: Timetable, /** A shorter stand-in for a train whos
 @Serializable data class Alert(
     val key: String, val notif: Int, val kind: Kind, val train: String?, val name: String?, val title: String, val body: String, val source: Source, val eventAt: String, val fetchedAt: String,
     val dates: List<String> = emptyList(), val days: List<String> = emptyList(), val delayMin: Int? = null, val newTime: String? = null, val from: String? = null, val to: String? = null, val skips: List<String> = emptyList(),
-    val events: List<String> = emptyList(), val state: AlertState = AlertState.ACTIVE, val conflict: String? = null, val read: Boolean = false, val original: String = "", val lost: Boolean = false, val late: Boolean = false,
+    val events: List<String> = emptyList(), val state: AlertState = AlertState.ACTIVE, val conflict: String? = null, val read: Boolean = false, val original: String = "", val lost: Boolean = false, val late: Boolean = false, /** Whether the source said when it was announced. If not, [eventAt] is when it was first seen. */ val dated: Boolean = true,
 )
 data class Decision(val alert: Alert, val notify: Boolean, val sound: Boolean, val why: String)
 @Serializable data class Quiet(val on: Boolean = true, val from: Int = 22 * 60, val to: Int = 6 * 60)
@@ -73,7 +73,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         if (e.kind in listOf(Kind.DELAYED, Kind.PLATFORM, Kind.REGULATED) && now.epochSecond - e.at.epochSecond > 6 * 3600) return null
         known.firstOrNull { e.id in it.events }?.let { o ->
             // The same news again, now from a better source.
-            return if (rank(e.source.label) > rank(o.source.label) && says(e) == says(o)) Decision(o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt), false, false, "better source") else null
+            return if (rank(e.source.label) > rank(o.source.label) && says(e) == says(o)) Decision(o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt, dated = e.publishedAt != null), false, false, "better source") else null
         }
         val old = known.firstOrNull { related(it, e) }
         if (old == null && e.kind == Kind.RESTORED) return null
@@ -81,7 +81,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         val key = old?.key ?: listOf(e.trainNo ?: e.id, group(e.kind), e.dates.firstOrNull()).joinToString("|")
         val title = title(e, hit); val made = Alert(
             key, old?.notif ?: (key.hashCode() and 0x7fffffff), e.kind, e.trainNo, name(e), title, body(e, hit), e.source, e.at.toString(), e.fetchedAt, e.dates, hit.days.map { it.toString() }, e.delayMin, e.newTime, e.from, e.to, e.skips,
-            (old?.events ?: emptyList()) + e.id, if (e.kind == Kind.RESTORED) AlertState.RESTORED else if (old != null) AlertState.UPDATED else AlertState.ACTIVE, null, false, e.original, hit.lost, now.epochSecond - e.at.epochSecond > 3600)
+            (old?.events ?: emptyList()) + e.id, if (e.kind == Kind.RESTORED) AlertState.RESTORED else if (old != null) AlertState.UPDATED else AlertState.ACTIVE, null, false, e.original, hit.lost, now.epochSecond - e.at.epochSecond > 3600, e.publishedAt != null)
         val hush = quiet.on && Matcher.within(now.ist().let { it.hour * 60 + it.minute }, quiet.from, quiet.to) && !e.kind.urgent
         if (old == null) return Decision(made, true, !hush, "new")
         val rankNew = rank(e.source.label); val rankOld = rank(old.source.label)
@@ -90,7 +90,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         if (rankNew < rankOld || (rankNew == rankOld && e.at.isBefore(instant(old.eventAt)))) return Decision(old.copy(events = old.events + e.id), false, false, "older")
         val merged = made.copy(conflict = if (rankNew > rankOld && says(e) != says(old)) "${old.source.name}: ${old.title}" else null)
         val same = says(e) == says(old) && e.dates == old.dates
-        if (same) return Decision(old.copy(events = old.events + e.id, source = if (rankNew > rankOld) e.source else old.source, fetchedAt = e.fetchedAt, eventAt = if (rankNew > rankOld) made.eventAt else old.eventAt), false, false, "same")
+        if (same) return Decision(old.copy(events = old.events + e.id, source = if (rankNew > rankOld) e.source else old.source, fetchedAt = e.fetchedAt, eventAt = if (rankNew > rankOld) made.eventAt else old.eventAt, dated = if (rankNew > rankOld) made.dated else old.dated), false, false, "same")
         if (e.kind == Kind.DELAYED && old.kind == Kind.DELAYED) {
             val a = old.delayMin ?: 0; val b = e.delayMin ?: 0; val step = maxOf(10, a / 4)
             if (kotlin.math.abs(a - b) < step) return Decision(old.copy(events = old.events + e.id, fetchedAt = e.fetchedAt), false, false, "small change")
@@ -131,7 +131,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
     private fun body(e: RailEvent, m: Match): String {
         val d = if (m.days.isEmpty()) t("Dates are not in the notice", "அறிவிப்பில் தேதி இல்லை") else span(m.days); val at = m.station?.let { stations.name(it) }
         val head = listOfNotNull(e.trainNo, d).joinToString(", ") + if (at != null && m.days.isNotEmpty() && m.watch.station != null && m.days != e.days) t(" at $at", ", $at") else ""
-        return when (e.kind) { Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED -> "$head. ${e.text}"; Kind.RESCHEDULED, Kind.SPECIAL -> head + (e.newTime?.let { t(". Leaves at $it", ". புறப்பாடு $it") } ?: ""); else -> head }
+        return when (e.kind) { Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED -> if (e.text.isBlank()) head else "$head. ${e.text}"; Kind.RESCHEDULED, Kind.SPECIAL -> head + (e.newTime?.let { t(". Leaves at $it", ". புறப்பாடு $it") } ?: ""); else -> head }
     }
 }
 
