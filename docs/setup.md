@@ -56,6 +56,13 @@ If Play Protect blocks the add-on, leave it out. Sharing a ticket message to Rai
 
 The alarm rings at whichever comes first. Without GPS it uses phone masts, and without those it uses the timetable and rings early. It cannot ring if the phone is switched off.
 
+### Phone masts, for places without GPS
+
+Railcomet learns where the masts are while GPS works, so its first trip on a line has none to go by and falls back to the timetable. To have them from the start:
+
+1. Make a free account at <https://opencellid.org> and download the files for India (country codes 404 and 405).
+2. Copy them to the phone, then open **More**, **Where the facts come from**, **Import an OpenCelliD file**. Railcomet keeps only the masts near railway lines.
+
 ## 6. Make a backup
 
 **More**, **Backup file**. Choose a password and save the file somewhere that is not this phone. Nobody can open it without the password, including you.

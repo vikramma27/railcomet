@@ -108,7 +108,12 @@ object Repo {
 
     suspend fun masts(ids: List<String>) = items.some("mast", ids).mapNotNull { decode(Mast.serializer(), it.json) }
     suspend fun learn(id: String, lat: Double, lon: Double) { val old = read("mast", id, Mast.serializer()); put("mast", id, Mast.serializer(), Masts.learn(old, id, lat, lon, System.currentTimeMillis() / 1000)) }
-    suspend fun importMasts(lines: Sequence<String>): Int { var n = 0; lines.mapNotNull { Masts.openCellId(it) }.chunked(500).forEach { c -> items.put(c.map { Item("mast", it.id, J.encodeToString(Mast.serializer(), it), System.currentTimeMillis()) }); n += c.size }; return n }
+    /** Keeps only masts near a railway line, out of a file for the whole country, and never replaces what this phone found out itself. */
+    suspend fun importMasts(lines: Sequence<String>): Int {
+        var n = 0; val near = Masts.near(net.edges)
+        lines.mapNotNull { Masts.openCellId(it) }.filter(near).chunked(500).forEach { c -> val own = masts(c.map { it.id }).filter { it.src == "own" }.map { it.id }.toSet(); val l = c.filter { it.id !in own }; items.put(l.map { Item("mast", it.id, J.encodeToString(Mast.serializer(), it), System.currentTimeMillis()) }); n += l.size }
+        return n
+    }
     suspend fun mastCount() = items.count("mast")
 
     // ---- Asking the server
@@ -255,7 +260,7 @@ object Repo {
 
     // ---- The backup file
     @Serializable private data class Pack(val items: List<Triple<String, String, String>>, val files: Map<String, String>)
-    suspend fun backup(pw: CharArray): ByteArray = withContext(Dispatchers.Default) { val l = listOf("watch", "ticket", "paper", "trip", "recent", "mast", "train").flatMap { k -> items.all(k).map { Triple(it.kind, it.id, it.json) } } + Triple("set", "settings", J.encodeToString(Settings.serializer(), settings.value.copy(phone = "")))
+    suspend fun backup(pw: CharArray): ByteArray = withContext(Dispatchers.Default) { val l = listOf("watch", "ticket", "paper", "trip", "recent", "mast", "train").flatMap { k -> items.all(k).filter { k != "mast" || "\"OpenCelliD\"" !in it.json }.map { Triple(it.kind, it.id, it.json) } } + Triple("set", "settings", J.encodeToString(Settings.serializer(), settings.value.copy(phone = "")))
         val files = (tickets.value.mapNotNull { it.pdf } + papers.value.map { it.id }).distinct().mapNotNull { id -> Vault.load(app, id)?.let { id to android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) } }.toMap(); Vault.pack(J.encodeToString(Pack.serializer(), Pack(l, files)).toByteArray(), pw) }
     /** Null means the password is wrong or the file is damaged; nothing is changed then. */
     suspend fun restore(file: ByteArray, pw: CharArray): Int? = withContext(Dispatchers.Default) {

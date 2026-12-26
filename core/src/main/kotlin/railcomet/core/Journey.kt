@@ -166,6 +166,12 @@ object Masts {
         val w = ok.map { 1 / maxOf(500.0, it.range) }; val s = w.sum()
         return Fix(ok.indices.sumOf { ok[it].lat * w[it] } / s, ok.indices.sumOf { ok[it].lon * w[it] } / s, ok.minOf { it.range }, at, null, Guide.TOWER)
     }
+    /** Tells whether a mast is within about 10 to 20 km of a railway line. */
+    fun near(lines: List<Edge>): (Mast) -> Boolean {
+        fun box(lat: Double, lon: Double) = Math.floor(lat * 10).toInt() * 10_000 + Math.floor(lon * 10).toInt()
+        val boxes = HashSet<Int>(); for (e in lines) for (p in e.pts) for (i in -1..1) for (j in -1..1) boxes += box(p[0], p[1]) + i * 10_000 + j
+        return { box(it.lat, it.lon) in boxes }
+    }
     /** A line of an OpenCelliD export: radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,averageSignal */
     fun openCellId(line: String): Mast? { val f = line.split(','); if (f.size < 10) return null; val lon = f[6].toDoubleOrNull() ?: return null; val lat = f[7].toDoubleOrNull() ?: return null; if (lat !in 6.0..38.0 || lon !in 68.0..98.0) return null; return Mast(key(f[0], f[1].toIntOrNull() ?: return null, f[2].toIntOrNull() ?: return null, f[3].toIntOrNull() ?: return null, f[4].toLongOrNull() ?: return null), lat, lon, f[9].toIntOrNull() ?: 1, f[8].toDoubleOrNull()?.coerceIn(500.0, 35000.0) ?: 5000.0, "OpenCelliD") }
 }
