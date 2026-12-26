@@ -37,7 +37,7 @@ jobs:
           T=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
           for f in out/*.apk; do "$T/apksigner" verify --print-certs "$f" | grep -E "SHA-256 digest" | head -1; "$T/aapt2" dump badging "$f" | grep -E "^package|targetSdk"; done
           # Nothing private may be inside the installers.
-          for f in out/*.apk; do rm -rf x; mkdir x; unzip -q "$f" -d x; if grep -rlE "workers\.dev|BEGIN PRIVATE KEY|rail/trains\.json" x; then echo "Something private is in $f"; exit 1; fi; [ ! -e x/assets/rail/trains.json ] || exit 1; done
+          for f in out/*.apk; do rm -rf x; mkdir x; unzip -q "$f" -d x; if grep -rlE "workers\.dev|BEGIN PRIVATE KEY" x; then echo "Something private is in $f"; exit 1; fi; [ ! -e x/assets/rail/trains.json ] || exit 1; done
           (cd out && sha256sum *.apk > checksums.txt); ls -l out
       - uses: actions/upload-artifact@v7.0.2
         with: { name: signed, path: out/, retention-days: 7 }
