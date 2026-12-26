@@ -1,0 +1,90 @@
+package io.github.vikramma27.railcomet.alerts
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.os.Build
+import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import io.github.vikramma27.railcomet.MainActivity
+import io.github.vikramma27.railcomet.R
+import io.github.vikramma27.railcomet.data.Db
+import io.github.vikramma27.railcomet.data.Repo
+import railcomet.core.*
+import java.time.Instant
+
+/** Every notification the app shows, and every reason one might not get through. */
+object Notify {
+    const val URGENT = "urgent"; const val LATE = "late"; const val NEWS = "news"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"
+    private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13
+
+    fun channels(c: Context) {
+        val m = c.getSystemService(NotificationManager::class.java); val none = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+        m.createNotificationChannels(listOf(
+            NotificationChannel(URGENT, t("Cancelled, diverted, rescheduled", "ரத்து, வேறு பாதை, நேர மாற்றம்"), NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) },
+            NotificationChannel(LATE, t("Late trains and platforms", "தாமதம் மற்றும் நடைமேடை"), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(NEWS, t("New special trains", "புதிய சிறப்பு ரயில்கள்"), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(HUSH, t("Quiet hours", "அமைதி நேரம்"), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(TRIP, t("Journey in progress", "நடப்புப் பயணம்"), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(ALARM, t("Wake-up alarm", "எழுப்பும் அலாரம்"), NotificationManager.IMPORTANCE_HIGH).apply { setBypassDnd(true); setSound(null, none); lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
+            NotificationChannel(CARE, t("App needs attention", "கவனம் தேவை"), NotificationManager.IMPORTANCE_DEFAULT)))
+    }
+    fun allowed(c: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    fun open(c: Context, where: String, code: Int = where.hashCode()): PendingIntent = PendingIntent.getActivity(c, code, Intent(c, MainActivity::class.java).setAction("open").putExtra("go", where).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    @SuppressLint("MissingPermission") fun post(c: Context, id: Int, n: Notification) { if (allowed(c)) c.getSystemService(NotificationManager::class.java).notify(id, n) }
+    fun cancel(c: Context, id: Int) = c.getSystemService(NotificationManager::class.java).cancel(id)
+    fun base(c: Context, ch: String) = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_comet).setColor(0xffffbe3d.toInt())
+
+    private fun build(c: Context, d: Decision): Notification {
+        val a = d.alert; val now = Repo.now(); val at = instant(a.eventAt); val src = Age.source(a.source, at, now)
+        val ch = if (!d.sound) HUSH else if (a.kind == Kind.SPECIAL) NEWS else if (a.kind.urgent) URGENT else LATE
+        val lines = listOfNotNull(if (a.train == null) null else a.body, if (a.late) t("This is late news.", "இது தாமதமாக வந்த செய்தி.") else null, a.conflict?.let { t("Another source differs. $it", "வேறு மூலம் மாறுபடுகிறது. $it") }, src).joinToString("\n")
+        val b = base(c, ch).setContentTitle(a.title).setContentText(if (a.train == null) src else a.body).setStyle(NotificationCompat.BigTextStyle().bigText(lines)).setContentIntent(open(c, "alert:${a.key}", a.notif)).setAutoCancel(true).setOnlyAlertOnce(!d.notify).setGroup(GROUP).setSubText(Age.label(a.source.label)).setCategory(NotificationCompat.CATEGORY_STATUS)
+        // The time shown is when it happened, not when the phone heard of it.
+        if (at != null) b.setWhen(at.toEpochMilli()).setShowWhen(true)
+        a.train?.let { n -> b.addAction(0, t("Mute this train", "இந்த ரயிலை அமைதியாக்கு"), PendingIntent.getBroadcast(c, a.notif, Intent(c, MuteReceiver::class.java).putExtra("train", n).putExtra("notif", a.notif), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }
+        return b.build()
+    }
+    fun alert(c: Context, d: Decision) = post(c, d.alert.notif, build(c, d))
+    /** Many at once, as in a cyclone, make one notification with a list. */
+    fun summary(c: Context, title: String, l: List<Decision>) {
+        val s = NotificationCompat.InboxStyle(); l.take(6).forEach { s.addLine(it.alert.title) }; if (l.size > 6) s.setSummaryText(t("and ${l.size - 6} more", "மேலும் ${l.size - 6}")); val top = l.maxByOrNull { it.alert.source.label == Label.OFFICIAL }!!.alert
+        post(c, SUMMARY, base(c, if (l.any { it.sound }) URGENT else HUSH).setContentTitle(title).setContentText(Age.source(top.source, instant(top.eventAt), Repo.now())).setStyle(s).setContentIntent(open(c, "alerts")).setAutoCancel(true).build())
+    }
+    fun test(c: Context) = post(c, TEST, base(c, URGENT).setContentTitle(t("Test alert", "சோதனை அறிவிப்பு")).setContentText(t("Alerts from your server reach this phone.", "உங்கள் சர்வரின் அறிவிப்புகள் இந்த மொபைலை அடைகின்றன.")).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
+    fun care(c: Context, text: String) = post(c, HEALTH, base(c, CARE).setContentTitle(t("Railcomet needs a look", "Railcomet கவனம் தேவை")).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
+
+    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, PAIR, CLOCK, NONE }
+    data class Problem(val title: String, val say: String, val fix: Fix, val grave: Boolean = true)
+    /** What could keep an alert or an alarm from arriving, worst first. Shown in the app, because a notification could not say it. */
+    fun problems(c: Context): List<Problem> {
+        val m = c.getSystemService(NotificationManager::class.java); val out = ArrayList<Problem>(); val s = Repo.settings.value; val mem = Repo.memory.value
+        if (Db.lost) out += Problem(t("Saved data could not be opened", "சேமித்த தரவைத் திறக்க முடியவில்லை"), t("The phone's key store was reset. Restore your backup file in More.", "மொபைலின் பாதுகாப்புச் சாவி மாற்றப்பட்டது. 'மேலும்' பகுதியில் காப்புக் கோப்பை மீட்டெடுக்கவும்."), Fix.NONE)
+        if (!allowed(c) || !m.areNotificationsEnabled()) out += Problem(t("Notifications are off", "அறிவிப்புகள் அணைக்கப்பட்டுள்ளன"), t("No alert can reach you until you allow them.", "அனுமதிக்கும் வரை எந்த அறிவிப்பும் வராது."), Fix.NOTIFICATIONS)
+        else for (id in listOf(URGENT, ALARM)) if (m.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) out += Problem(t("\"${m.getNotificationChannel(id).name}\" is muted", "\"${m.getNotificationChannel(id).name}\" அமைதியாக உள்ளது"), t("These alerts will not show.", "இந்த அறிவிப்புகள் தெரியாது."), Fix.CHANNEL)
+        if (Build.VERSION.SDK_INT in 31..32 && !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) out += Problem(t("Exact alarms are not allowed", "துல்லிய அலாரம் அனுமதிக்கப்படவில்லை"), t("The wake-up alarm could ring late.", "எழுப்பும் அலாரம் தாமதமாக ஒலிக்கலாம்."), Fix.EXACT)
+        if (Build.VERSION.SDK_INT >= 34 && !m.canUseFullScreenIntent()) out += Problem(t("The alarm cannot fill the screen", "அலாரம் முழுத்திரையில் தெரியாது"), t("It still rings, but only as a notification.", "ஒலிக்கும், ஆனால் அறிவிப்பாக மட்டும்."), Fix.FULLSCREEN, false)
+        if (!c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)) out += Problem(t("The battery saver can delay alerts", "பேட்டரி சேமிப்பு அறிவிப்புகளைத் தாமதிக்கலாம்"), brand(), Fix.BATTERY, false)
+        if (s.server == null) out += Problem(t("Your server is not connected", "உங்கள் சர்வர் இணைக்கப்படவில்லை"), t("Live trains and alerts start once you pair this phone.", "இந்த மொபைலை இணைத்த பின் நேரலை மற்றும் அறிவிப்புகள் தொடங்கும்."), Fix.PAIR)
+        else instant(mem.contact)?.let { val h = (Instant.now().epochSecond - it.epochSecond) / 3600; if (h >= 6) out += Problem(t("No word from your server for $h hours", "$h மணி நேரமாக சர்வரிடமிருந்து தகவல் இல்லை"), mem.say ?: t("New alerts may be missing.", "புதிய அறிவிப்புகள் விடுபட்டிருக்கலாம்."), Fix.NONE) }
+        mem.skew?.let { out += Problem(t("This phone's clock is wrong", "இந்த மொபைலின் நேரம் தவறு"), t("It is ${kotlin.math.abs(it) / 60} min off. Railcomet uses your server's clock instead.", "${kotlin.math.abs(it) / 60} நிமிட வேறுபாடு. Railcomet உங்கள் சர்வரின் நேரத்தைப் பயன்படுத்துகிறது."), Fix.CLOCK, false) }
+        if (mem.autoFull) out += Problem(t("Today's free checks are used up", "இன்றைய இலவசச் சோதனைகள் முடிந்தன"), t("Only your most important trains were checked. You can still look any train up yourself.", "முக்கிய ரயில்கள் மட்டுமே சோதிக்கப்பட்டன. நீங்களே எந்த ரயிலையும் பார்க்கலாம்."), Fix.NONE, false)
+        return out
+    }
+    /** Samsung, Oppo and Poco each hide the setting somewhere else. */
+    fun brand(): String = when (Build.MANUFACTURER.lowercase()) {
+        "samsung" -> t("Open Settings, Apps, Railcomet, Battery, and choose Unrestricted.", "அமைப்புகள், ஆப்ஸ், Railcomet, பேட்டரி சென்று 'Unrestricted' தேர்வு செய்யவும்.")
+        "oppo", "realme", "oneplus" -> t("Open Settings, Apps, Railcomet, Battery usage, and allow background activity and auto launch.", "அமைப்புகள், ஆப்ஸ், Railcomet, பேட்டரி பயன்பாடு சென்று பின்னணிச் செயல்பாடு மற்றும் தானியங்கித் தொடக்கத்தை அனுமதிக்கவும்.")
+        "xiaomi", "redmi", "poco" -> t("Open Settings, Apps, Railcomet, turn on Autostart, and set Battery saver to No restrictions.", "அமைப்புகள், ஆப்ஸ், Railcomet சென்று Autostart ஐ இயக்கி, பேட்டரி சேமிப்பை 'No restrictions' ஆக்கவும்.")
+        else -> t("Let Railcomet run without battery limits.", "பேட்டரி வரம்பு இல்லாமல் Railcomet இயங்க அனுமதிக்கவும்.")
+    }
+}

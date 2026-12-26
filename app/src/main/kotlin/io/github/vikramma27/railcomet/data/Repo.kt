@@ -1,0 +1,238 @@
+package io.github.vikramma27.railcomet.data
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network as Link
+import android.net.NetworkCapabilities
+import android.util.Log
+import io.github.vikramma27.railcomet.alerts.Notify
+import io.github.vikramma27.railcomet.alerts.Push
+import io.github.vikramma27.railcomet.widget.NextTrain
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import railcomet.core.*
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+@Serializable data class Settings(
+    val tamil: Boolean = false, val theme: String = "auto", val calm: Boolean = false, val quiet: Quiet = Quiet(), val delayMin: Int = 10, val news: Boolean = true, val welcomed: Boolean = false,
+    val alarmKm: Double = 30.0, val alarmMin: Int = 25, val towers: Boolean = true, val server: String? = null, val token: String? = null, val phone: String = UUID.randomUUID().toString(),
+)
+/** What the app remembers about its own work. */
+@Serializable data class Memory(
+    val cursor: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
+    val autoDay: String? = null, val autoUsed: Int = 0, val autoFull: Boolean = false, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
+)
+@Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false)
+@Serializable data class Paper(val id: String, val name: String, val mime: String, val size: Long, val addedAt: String)
+@Serializable data class Recent(val kind: String, val id: String, val title: String, val sub: String = "")
+
+/** The one place the screens, the background work and the widget get facts from. */
+object Repo {
+    lateinit var app: Application; private set
+    lateinit var db: Db; private set
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val items get() = db.items()
+    val ready = CompletableDeferred<Unit>()
+
+    val settings = MutableStateFlow(Settings()); val memory = MutableStateFlow(Memory()); private val setLock = Mutex()
+    val watches = MutableStateFlow<List<Watch>>(emptyList()); val alerts = MutableStateFlow<List<Alert>>(emptyList()); val tickets = MutableStateFlow<List<Ticket>>(emptyList()); val papers = MutableStateFlow<List<Paper>>(emptyList())
+    val trips = MutableStateFlow<List<Trip>>(emptyList()); val recents = MutableStateFlow<List<Recent>>(emptyList()); val news = MutableStateFlow<List<NewsItem>>(emptyList()); val lives = MutableStateFlow<Map<String, Kept<Live>>>(emptyMap())
+    val online = MutableStateFlow(true); val health = MutableStateFlow<Got<Healths>?>(null)
+    /** Goes up whenever a timetable is added, so screens that use it look again. */
+    val table = MutableStateFlow(0)
+
+    lateinit var stations: StationIndex; private set
+    lateinit var net: Network; private set
+    lateinit var tt: Timetable; private set
+    var city: City = City(); private set; var metro: City = City(); private set
+    private val routes = HashMap<String, Route?>()
+
+    fun start(a: Application) {
+        if (::app.isInitialized) return; app = a; db = Db.open(a)
+        scope.launch {
+            settings.value = read("set", "settings", Settings.serializer()) ?: Settings().also { write("set", "settings", Settings.serializer(), it) }; memory.value = read("set", "memory", Memory.serializer()) ?: Memory(); Lang.tamil = settings.value.tamil
+            stations = Timetable.stations(asset("rail/stations.json") ?: "[]"); net = Network(asset("rail/lines.json")?.let { J.decodeFromString(Net.serializer(), it) } ?: Net(), stations)
+            tt = Timetable(asset("rail/trains.json")?.let { Timetable.parse(it) } ?: emptyList(), stations); (list("train", Train.serializer())).forEach { tt.plus(it) }
+            city = asset("rail/suburban.json")?.let { J.decodeFromString(City.serializer(), it) } ?: City(); metro = asset("rail/metro.json")?.let { J.decodeFromString(City.serializer(), it) } ?: City()
+            lives.value = list("live", Kept.serializer(Live.serializer())).associateBy { it.data.trainNo }
+            if (memory.value.fresh) {
+                put("watch", "w-down", Watch.serializer(), Watch("w-down", WatchType.ROUTE, from = "MS", to = "MDU", pinned = true)); put("watch", "w-up", Watch.serializer(), Watch("w-up", WatchType.ROUTE, from = "MDU", to = "MS", pinned = true)); put("watch", "w-special", Watch.serializer(), Watch("w-special", WatchType.SPECIALS))
+                remember { it.copy(fresh = false) }
+            }
+            watch("watch", Watch.serializer(), watches); watch("alert", Alert.serializer(), alerts); watch("ticket", Ticket.serializer(), tickets); watch("paper", Paper.serializer(), papers); watch("trip", Trip.serializer(), trips); watch("recent", Recent.serializer(), recents); watch("news", NewsItem.serializer(), news)
+            watches.value = list("watch", Watch.serializer()); alerts.value = list("alert", Alert.serializer()); tickets.value = list("ticket", Ticket.serializer()); trips.value = list("trip", Trip.serializer())
+            link(a); ready.complete(Unit); Push.start(a)
+        }
+    }
+    private fun link(a: Context) {
+        val cm = a.getSystemService(ConnectivityManager::class.java); online.value = cm.activeNetwork?.let { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } ?: false
+        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(n: Link) { val was = online.value; online.value = true; if (!was) scope.launch { sync() } }
+            override fun onLost(n: Link) { online.value = false }
+        })
+    }
+    private fun asset(p: String) = runCatching { app.assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
+
+    // ---- Saving and reading
+    private suspend fun <T> read(kind: String, id: String, s: KSerializer<T>): T? = items.get(kind, id)?.let { decode(s, it.json) }
+    private fun <T> decode(s: KSerializer<T>, json: String): T? = runCatching { J.decodeFromString(s, json) }.onFailure { Log.w("Railcomet", "a saved item could not be read") }.getOrNull()
+    private suspend fun <T> write(kind: String, id: String, s: KSerializer<T>, v: T) = items.put(Item(kind, id, J.encodeToString(s, v), System.currentTimeMillis()))
+    private suspend fun <T> list(kind: String, s: KSerializer<T>): List<T> = items.all(kind).mapNotNull { decode(s, it.json) }
+    private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { l -> to.value = l.mapNotNull { decode(s, it.json) }; if (kind == "trip" || kind == "watch") NextTrain.refresh(app) } } }
+    suspend fun <T> put(kind: String, id: String, s: KSerializer<T>, v: T) = write(kind, id, s, v)
+    suspend fun drop(kind: String, id: String) = items.drop(kind, id)
+    suspend fun set(f: (Settings) -> Settings) = setLock.withLock { val n = f(settings.value); settings.value = n; Lang.tamil = n.tamil; write("set", "settings", Settings.serializer(), n) }
+    suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
+    suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }
+    suspend fun saveTrip(t: Trip) = put("trip", t.id, Trip.serializer(), t)
+    suspend fun saveTicket(t: Ticket) = put("ticket", t.id, Ticket.serializer(), t)
+    suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); watches.value = list("watch", Watch.serializer()); again() }
+    /** A new watch may concern something already announced, so everything still in force is matched again. */
+    private suspend fun again() { remember { it.copy(cursor = null) }; scope.launch { sync() } }
+
+    suspend fun masts(ids: List<String>) = items.some("mast", ids).mapNotNull { decode(Mast.serializer(), it.json) }
+    suspend fun learn(id: String, lat: Double, lon: Double) { val old = read("mast", id, Mast.serializer()); put("mast", id, Mast.serializer(), Masts.learn(old, id, lat, lon, System.currentTimeMillis() / 1000)) }
+    suspend fun importMasts(lines: Sequence<String>): Int { var n = 0; lines.mapNotNull { Masts.openCellId(it) }.chunked(500).forEach { c -> items.put(c.map { Item("mast", it.id, J.encodeToString(Mast.serializer(), it), System.currentTimeMillis()) }); n += c.size }; return n }
+    suspend fun mastCount() = items.count("mast")
+
+    // ---- Asking the server
+    fun now(): Instant = Instant.now().plusSeconds(memory.value.skew ?: 0)
+    fun server(): Server? { val s = settings.value; return if (s.server != null && s.token != null) Server(s.server, s.token) else null }
+    private val unpaired get() = No("unpaired", t("Connect your server in More to see live facts.", "நேரலைத் தகவல்களுக்கு 'மேலும்' பகுதியில் உங்கள் சர்வரை இணைக்கவும்."))
+    private suspend fun <T> ask(path: String, s: KSerializer<T>): Got<T> {
+        val srv = server() ?: return unpaired; val r = srv.get(path, s)
+        if (r is Ok) { val k = r.server?.let { Age.skew(it, Instant.now()) }; if (k != memory.value.skew) remember { it.copy(skew = k) } }
+        return r
+    }
+    private val asked = HashMap<String, Pair<Long, Got<*>>>(); private val askLock = Mutex()
+    /** The same question within [keep] seconds gets the same answer, which protects the free allowances. */
+    @Suppress("UNCHECKED_CAST") private suspend fun <T> soon(path: String, s: KSerializer<T>, keep: Int): Got<T> {
+        askLock.withLock { asked[path]?.let { (at, g) -> if (System.currentTimeMillis() - at < (if (g is Ok) keep else 20) * 1000L) return g as Got<T> } }
+        return ask(path, s).also { askLock.withLock { asked[path] = System.currentTimeMillis() to it; if (asked.size > 60) asked.clear() } }
+    }
+
+    suspend fun live(no: String, start: LocalDate? = null): Got<Live> {
+        val r = soon("/v1/live/$no" + (start?.let { "?date=$it" } ?: ""), Live.serializer(), 60)
+        if (r is Ok) { lives.value = lives.value + (no to r.kept); put("live", no, Kept.serializer(Live.serializer()), r.kept); take(listOfNotNull(LiveEvents.of(r.kept))) }; return r
+    }
+    /** From the phone first, then the server. A fetched timetable is kept so it works offline. */
+    suspend fun schedule(no: String, renew: Boolean = false): Got<Train> {
+        val had = tt.train(no)
+        if (had != null && !renew) { val at = items.get("train", no)?.at; val days = if (had.src == "irctcdev") 1 else 30; if (at == null || System.currentTimeMillis() - at < days * 86_400_000L || !online.value || server() == null) return Ok(Kept(had, source(had), (at?.let { Instant.ofEpochMilli(it) } ?: Instant.EPOCH).toString())) }
+        val r = soon("/v1/schedule/$no", Train.serializer(), 3600); if (r is Ok && r.kept.data.stops.size > 1) { keepTrain(r.kept.data.copy(src = r.kept.source.id)) } else if (had != null) return Ok(Kept(had, source(had), Instant.EPOCH.toString())); return r
+    }
+    suspend fun keepTrain(raw: Train) { val r0 = if (raw.stops.any { it.km == null }) net.route(raw.stops.map { it.c }) else null; val x = if (r0 == null) raw else raw.copy(stops = raw.stops.map { s -> if (s.km != null) s else s.copy(km = r0.km(s.c)) }); tt.plus(x); write("train", x.no, Train.serializer(), x); table.value++ }
+    fun source(x: Train) = when (x.src?.substringBefore(':')) { "railradar" -> Source("railradar", "RailRadar", Label.THIRD_PARTY); "railcore" -> Source("railcore", "RailCore", Label.THIRD_PARTY); "irctcdev" -> Source("irctcdev", "irctc.dev", Label.THIRD_PARTY); "tag2026" -> Source("tag2026", "Trains at a Glance 2026", Label.OFFICIAL); else -> Source("import", t("Your own file", "உங்கள் கோப்பு"), Label.UNCONFIRMED) }
+    suspend fun between(a: String, b: String, d: LocalDate): Got<Legs> { val key = "$a|$b|$d"; val r = soon("/v1/between?from=$a&to=$b&date=$d", Legs.serializer(), 3600); if (r is Ok) put("legs", key, Kept.serializer(Legs.serializer()), r.kept) else read("legs", key, Kept.serializer(Legs.serializer()))?.let { return Ok(it) }
+        if (r !is Ok) { val own = tt.between(a, b, d); if (own.isNotEmpty()) return Ok(Kept(Legs(own.map { h -> Leg(h.train.no, h.train.name, h.train.type, a, b, h.depToday, h.depToday + h.minutes, h.train.days, h.train.classes) }), source(own[0].train), Instant.EPOCH.toString())) }; return r }
+    suspend fun board(c: String): Got<Board> { val r = soon("/v1/board/$c", Board.serializer(), 90); if (r is Ok) { put("board", c, Kept.serializer(Board.serializer()), r.kept); take(LiveEvents.of(r.kept, tt)) } else read("board", c, Kept.serializer(Board.serializer()))?.let { return Ok(it) }; return r }
+    suspend fun coach(no: String): Got<Rake> { val r = soon("/v1/coach/$no", Rake.serializer(), 1800); if (r is Ok) put("coach", no, Kept.serializer(Rake.serializer()), r.kept) else read("coach", no, Kept.serializer(Rake.serializer()))?.let { return Ok(it.copy(data = it.data.copy(confirmed = false))) }; return r }
+    suspend fun seats(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/seats?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Seats.serializer(), 600)
+    suspend fun fare(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/fare?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Fare.serializer(), 86_400)
+    /** Never remembered here either, unless it belongs to a ticket the owner saved. */
+    suspend fun pnr(p: String): Got<Pnr> { val s = server() ?: return unpaired; return s.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
+    suspend fun checkHealth() { health.value = ask("/v1/health", Healths.serializer()) }
+    suspend fun checkTicket(t: Ticket): Got<Pnr> { val r = pnr(t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை."))); if (r is Ok) saveTicket(applied(t, r.kept)); return r }
+    fun applied(x: Ticket, k: Kept<Pnr>): Ticket { val p = k.data; return x.copy(train = p.trainNo ?: x.train, trainName = p.trainName ?: x.trainName, date = p.date ?: x.date, from = p.from ?: x.from, to = p.to ?: x.to, cls = p.cls ?: x.cls, chart = p.chart, checkedAt = k.at, checkedBy = k.source.name,
+        riders = p.passengers.mapIndexed { i, r -> val o = x.riders.getOrNull(i); Rider(o?.name, o?.age, r.booking ?: o?.booking, r.current, r.coach ?: o?.coach, r.berth ?: o?.berth) }.ifEmpty { x.riders }) }
+
+    fun route(x: Train): Route? = route(x.stops.map { it.c })
+    fun route(codes: List<String>): Route? = synchronized(routes) { routes.getOrPut(codes.joinToString("|")) { net.route(codes) } }
+    /** Where a timetable distance lies on the real track. */
+    fun roadKm(x: Train, r: Route, km: Double): Double { val l = x.stops.mapNotNull { s -> s.km?.let { k -> r.km(s.c)?.let { k to it } } }; if (l.size < 2) return 0.0; val i = l.indexOfLast { it.first <= km }.coerceIn(0, l.size - 2); val (a, ra) = l[i]; val (b, rb) = l[i + 1]; return if (b <= a) ra else ra + (rb - ra) * ((km - a) / (b - a)).coerceIn(0.0, 1.0) }
+    fun statusOf(x: Train, on: LocalDate? = null, now: Instant = now()): Status { val d = on ?: Status.run(x, now); return Status.of(x, d, lives.value[x.no], now, alerts.value.any { it.train == x.no && it.kind == Kind.CANCELLED && it.state != AlertState.RESTORED && (d.toString() in it.dates) }) }
+
+    // ---- What the owner cares about most right now
+    data class Mine(val train: String, val start: LocalDate, val from: String?, val to: String?, val ticket: Ticket?, val trip: Trip?)
+    /** The day the train leaves its first station, worked out from the day the owner boards. */
+    fun startOf(no: String, from: String?, day: LocalDate): LocalDate = day.minusDays(((tt.train(no)?.stop(from ?: "")?.at ?: 0) / 1440).toLong())
+    fun mine(now: Instant = now()): Mine? {
+        val today = now.ist().toLocalDate(); val l = ArrayList<Pair<Instant, Mine>>()
+        fun add(m: Mine) { val x = tt.train(m.train); val zero = m.start.atStartOfDay(IST).toInstant(); val leave = x?.stop(m.from ?: "")?.at?.let { zero.plusSeconds(it * 60L) } ?: zero; val end = (x?.stop(m.to ?: "")?.arr ?: x?.stops?.lastOrNull()?.arr)?.let { zero.plusSeconds((it + (lives.value[m.train]?.data?.delayMin ?: 0) + 90) * 60L) } ?: m.start.plusDays(1).atStartOfDay(IST).toInstant(); if (end.isAfter(now)) l += leave to m }
+        for (t in trips.value) add(Mine(t.train, LocalDate.parse(t.start), t.from, t.to, tickets.value.firstOrNull { it.train == t.train && !it.cancelled && it.day != null && startOf(t.train, it.from, it.day!!).toString() == t.start }, t))
+        for (t in tickets.value) if (!t.cancelled && t.complete && t.day != null) { val s = startOf(t.train!!, t.from, t.day!!); if (l.none { it.second.train == t.train && it.second.start == s }) add(Mine(t.train!!, s, t.from, t.to, t, null)) }
+        l.minByOrNull { it.first }?.let { return it.second }
+        val w = watches.value.filter { it.type == WatchType.TRAIN && !it.muted }.sortedByDescending { it.pinned }.firstOrNull { tt.train(it.train) != null } ?: return null; val x = tt.train(w.train)!!; return Mine(x.no, Status.run(x, now).let { if (it.isBefore(today.minusDays(4))) today else it }, x.stops.first().c, x.stops.last().c, null, null)
+    }
+    /** A train between two stations, with its full timetable if the phone has it. */
+    data class Ride(val leg: Leg, val train: Train, val start: LocalDate)
+    fun rides(l: Legs, day: LocalDate): List<Ride> = l.trains.map { g -> val x = tt.train(g.no, day)?.takeIf { it.index(g.from) in 0 until it.index(g.to) }; if (x != null) Ride(g, x, day.minusDays(((x.stop(g.from)?.at ?: 0) / 1440).toLong())) else Ride(g, Train(g.no, g.name, g.type ?: "OTH", null, g.classes ?: emptyList(), src = "leg", stops = listOf(Stop(g.from, null, g.dep, 0.0), Stop(g.to, g.arr, null, route(listOf(g.from, g.to))?.length ?: 1.0))), day) }.sortedBy { it.leg.dep ?: 9999 }
+
+    // ---- Alerts
+    private val syncLock = Mutex(); val busy = MutableStateFlow(false)
+    private fun engine() = AlertEngine(Matcher(tt), stations) { tt.train(it)?.name }
+    /** Fetches what is new and tells the owner about what matters. Safe to call at any time and from anywhere. */
+    suspend fun sync(why: String = "app"): Got<EventPage> {
+        ready.await(); if (server() == null) return unpaired; busy.value = true
+        try { return syncLock.withLock {
+            var last: Got<EventPage>; var rounds = 0; val all = ArrayList<RailEvent>()
+            do { val c = memory.value.cursor; last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events; remember { it.copy(cursor = p.cursor, contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
+            needTrains(all); tell(all); last
+        } } finally { busy.value = false }
+    }
+    /** Lateness or a cancellation learnt from a live answer goes through the same rules as a notice. */
+    private suspend fun take(e: List<RailEvent>) { if (e.isNotEmpty()) syncLock.withLock { tell(e) } }
+    /** Station and route watches need a train's stops. Only trains whose name or number is plainly near are looked up. */
+    private suspend fun needTrains(e: List<RailEvent>) {
+        val want = watches.value.mapNotNull { it.train }.toSet(); val nos = e.mapNotNull { it.trainNo }.distinct().filter { tt.train(it) == null && it in want }.take(5); for (n in nos) schedule(n)
+    }
+    private suspend fun tell(events: List<RailEvent>) {
+        if (events.isEmpty()) return; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
+        for (e in events.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); out.removeAll { it.alert.key == d.alert.key && !it.notify }; out += d }
+        alerts.value = list("alert", Alert.serializer()); val news = out.filter { it.notify }.distinctBy { it.alert.key }; val sum = eng.summary(news)
+        if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
+        items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
+    }
+    /** A public post of Southern Railway's General Manager, handed over by the add-on. Read with the same strict rules as a press notice. */
+    suspend fun post(text: String, at: Instant) { val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()).filter { it.parsed }; needTrains(e); take(e) }
+    suspend fun readAll() { for (a in alerts.value.filter { !it.read }) items.get("alert", a.key)?.let { i -> items.put(i.copy(json = J.encodeToString(Alert.serializer(), a.copy(read = true)))) } }
+    /** News comes straight to the phone and is always marked unconfirmed. */
+    suspend fun fetchNews(force: Boolean = false) {
+        if (!settings.value.news || !online.value) return; val last = instant(memory.value.newsAt); if (!force && last != null && Instant.now().epochSecond - last.epochSecond < 1500) return
+        val got = Papers.fetch() ?: return; remember { it.copy(newsAt = Instant.now().toString()) }; val had = news.value; val add = ArrayList<NewsItem>()
+        for (n in got) { if (had.any { it.id == n.id } || (had + add).any { News.same(it.title, n.title) }) continue; if (News.isLocal(n.title)) { add += n; put("news", n.id, NewsItem.serializer(), n) } }
+        val week = Instant.now().minusSeconds(3 * 86_400); take(add.filter { News.isSpecial(it.title) && (instant(it.at) ?: Instant.EPOCH).isAfter(week) }.map { News.event(it) }); items.older("news", System.currentTimeMillis() - 21L * 86_400_000)
+    }
+
+    // ---- Watched trains, checked from the phone within the free allowance
+    const val AUTO = 14
+    /** Asks about the most important watched trains that are due now. Returns how many questions it used. */
+    suspend fun checkWatched(limit: Int = 2): Int {
+        ready.await(); if (server() == null || !online.value) return 0; val today = now().ist().toLocalDate().toString(); if (memory.value.autoDay != today) remember { it.copy(autoDay = today, autoUsed = 0, autoFull = false) }
+        var used = 0; val now = now(); fun old(at: String?) = (instant(at)?.let { now.epochSecond - it.epochSecond } ?: Long.MAX_VALUE) > 40 * 60; val done = HashSet<String>()
+        for (w in watches.value.filter { !it.muted && it.type != WatchType.SPECIALS }.sortedByDescending { it.pinned }) {
+            if (used >= limit) break; if (memory.value.autoUsed + used >= AUTO) { if (!memory.value.autoFull) remember { it.copy(autoFull = true) }; break }
+            if (w.type == WatchType.TRAIN) { val x = tt.train(w.train) ?: (schedule(w.train!!) as? Ok)?.kept?.data ?: continue; val s = statusOf(x, null, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }
+            else { val c = (if (w.type == WatchType.ROUTE) w.from else w.station) ?: continue; val h = now.ist().hour; if (h in 4..23 && done.add(c) && old(items.get("board", c)?.let { Instant.ofEpochMilli(it.at).toString() })) { board(c); used++ } }
+        }
+        if (used > 0) remember { it.copy(autoUsed = it.autoUsed + used) }; return used
+    }
+
+    // ---- The backup file
+    @Serializable private data class Pack(val items: List<Triple<String, String, String>>, val files: Map<String, String>)
+    suspend fun backup(pw: CharArray): ByteArray = withContext(Dispatchers.Default) { val l = listOf("watch", "ticket", "paper", "trip", "recent", "mast", "train").flatMap { k -> items.all(k).map { Triple(it.kind, it.id, it.json) } } + Triple("set", "settings", J.encodeToString(Settings.serializer(), settings.value.copy(phone = "")))
+        val files = (tickets.value.mapNotNull { it.pdf } + papers.value.map { it.id }).distinct().mapNotNull { id -> Vault.load(app, id)?.let { id to android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) } }.toMap(); Vault.pack(J.encodeToString(Pack.serializer(), Pack(l, files)).toByteArray(), pw) }
+    /** Null means the password is wrong or the file is damaged; nothing is changed then. */
+    suspend fun restore(file: ByteArray, pw: CharArray): Int? = withContext(Dispatchers.Default) {
+        val p = Vault.unpack(file, pw)?.let { runCatching { J.decodeFromString(Pack.serializer(), it.toString(Charsets.UTF_8)) }.getOrNull() } ?: return@withContext null
+        p.files.forEach { (id, b) -> if (id.matches(Regex("[A-Za-z0-9-]{1,80}"))) Vault.save(app, id, android.util.Base64.decode(b, android.util.Base64.NO_WRAP)) }
+        val allowed = setOf("watch", "ticket", "paper", "trip", "recent", "mast", "train"); items.put(p.items.filter { it.first in allowed }.map { Item(it.first, it.second, it.third, System.currentTimeMillis()) })
+        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> val phone = settings.value.phone; set { n.copy(phone = phone, welcomed = true) } } }; list("train", Train.serializer()).forEach { tt.plus(it) }; table.value++; Push.start(app); p.items.size
+    }
+}

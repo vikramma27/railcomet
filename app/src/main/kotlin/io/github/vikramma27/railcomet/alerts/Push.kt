@@ -1,0 +1,93 @@
+package io.github.vikramma27.railcomet.alerts
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.messaging.FirebaseMessaging
+import com.google.firebase.messaging.FirebaseMessagingService
+import com.google.firebase.messaging.RemoteMessage
+import io.github.vikramma27.railcomet.data.FirebaseConfig
+import io.github.vikramma27.railcomet.data.No
+import io.github.vikramma27.railcomet.data.Ok
+import io.github.vikramma27.railcomet.data.Repo
+import io.github.vikramma27.railcomet.trip.Journeys
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import railcomet.core.*
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+
+/** Wake-ups from the owner's server through Firebase. The message carries no facts, only "come and look". */
+object Push {
+    fun start(c: Context) {
+        val had = Repo.memory.value.firebase; if (had != null) init(c, had)
+        Repo.scope.launch { if (Repo.server() != null && Repo.online.value) register(c) }
+    }
+    @Synchronized private fun init(c: Context, f: FirebaseConfig): Boolean = runCatching {
+        if (FirebaseApp.getApps(c).isEmpty()) FirebaseApp.initializeApp(c, FirebaseOptions.Builder().setProjectId(f.projectId).setGcmSenderId(f.senderId).setApplicationId(f.appId).setApiKey(f.apiKey).build())
+        FirebaseMessaging.getInstance().isAutoInitEnabled = true; true
+    }.onFailure { Log.w("Railcomet", "push could not start: ${it.javaClass.simpleName}") }.getOrDefault(false)
+    /** Gets this phone's address for messages and gives it to the owner's server. Null means it worked. */
+    suspend fun register(c: Context): String? {
+        val s = Repo.server() ?: return t("Your server is not connected.", "உங்கள் சர்வர் இணைக்கப்படவில்லை.")
+        val f = Repo.memory.value.firebase ?: when (val r = s.get("/v1/config", FirebaseConfig.serializer())) { is Ok -> r.kept.data.also { x -> Repo.remember { it.copy(firebase = x) } }; is No -> return r.say }
+        if (!init(c, f)) return t("Push messages cannot start on this phone.", "இந்த மொபைலில் புஷ் செய்திகள் தொடங்கவில்லை.")
+        val token = withTimeoutOrNull(30_000) { suspendCancellableCoroutine<String?> { k -> runCatching { FirebaseMessaging.getInstance().token.addOnCompleteListener { r -> if (k.isActive) k.resume(if (r.isSuccessful) r.result else null) } }.onFailure { if (k.isActive) k.resume(null) } } } ?: return t("Google's message service did not answer. Alerts still come every 15 minutes or so.", "கூகுளின் செய்திச் சேவை பதிலளிக்கவில்லை. சுமார் 15 நிமிடத்திற்கு ஒருமுறை அறிவிப்புகள் வரும்.")
+        return send(token)
+    }
+    suspend fun send(token: String): String? {
+        val m = Repo.memory.value; val day = instant(m.registered)?.let { Instant.now().epochSecond - it.epochSecond < 86_400 } ?: false; if (m.pushToken == token && day) return null
+        val r = Repo.server()?.post("/v1/devices", buildJsonObject { put("id", Repo.settings.value.phone); put("token", token) }, JsonElement.serializer()) ?: return null
+        return if (r is Ok) { Repo.remember { it.copy(pushToken = token, registered = Instant.now().toString()) }; null } else (r as No).say
+    }
+    suspend fun test(): String? { val r = Repo.server()?.post("/v1/test-push", buildJsonObject { put("id", Repo.settings.value.phone) }, JsonElement.serializer()) ?: return t("Your server is not connected.", "உங்கள் சர்வர் இணைக்கப்படவில்லை."); return if (r is No) r.say else null }
+}
+
+class PushService : FirebaseMessagingService() {
+    override fun onNewToken(token: String) { Repo.scope.launch { Repo.ready.await(); Push.send(token) } }
+    override fun onMessageReceived(m: RemoteMessage) {
+        // Firebase allows about 20 seconds here, which is plenty for one short question.
+        runBlocking { withTimeoutOrNull(17_000) { Repo.ready.await(); Repo.remember { it.copy(push = Instant.now().toString()) }; if (m.data["type"] == "test") { Repo.remember { it.copy(testAt = Instant.now().toString()) }; Notify.test(this@PushService) } else Repo.sync("push") } }
+    }
+}
+
+/** The safety net: looks every quarter of an hour or so even if no message arrived. */
+class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
+    override suspend fun doWork(): Result {
+        Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); return Result.success() }
+        Repo.sync("work"); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(); return Result.success()
+    }
+    /** Tells the owner once a day at most when a source needs their help. */
+    private suspend fun health() {
+        val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (Repo.memory.value.say == "care:$today" || Repo.server() == null) return
+        Repo.checkHealth(); val bad = (Repo.health.value as? Ok)?.kept?.data?.sources?.filter { it.state == "needs_attention" } ?: return; if (bad.isEmpty()) return
+        Repo.remember { it.copy(say = "care:$today") }; Notify.care(applicationContext, bad.joinToString(". ") { "${it.name}: ${it.message ?: ""}" })
+    }
+    companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) } }
+}
+
+class MuteReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) { val no = i.getStringExtra("train") ?: return; val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); val w = Repo.watches.value.filter { it.type == WatchType.TRAIN && it.train == no }; if (w.isEmpty()) Repo.put("watch", "mute-$no", Watch.serializer(), Watch("mute-$no", WatchType.TRAIN, no, muted = true)) else w.forEach { Repo.put("watch", it.id, Watch.serializer(), it.copy(muted = true)) }; Notify.cancel(c, i.getIntExtra("notif", 0)) } finally { done.finish() } } }
+}
+
+/** After a restart or an update: put the alarms back and look for news. */
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) return
+        val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); withTimeoutOrNull(8_000) { Repo.sync("boot") } } finally { done.finish() } }
+    }
+}
