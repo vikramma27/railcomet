@@ -41,31 +41,31 @@ data class Status(
 
     companion object {
         /** The run that matters now: the one on its way, or else the next one to leave. */
-        fun run(t: Train, now: Instant): LocalDate {
-            val today = now.ist().toLocalDate(); val end = t.stops.lastOrNull()?.arr ?: 0; val m = { d: LocalDate -> (now.epochSecond - d.atStartOfDay(IST).toEpochSecond()) / 60 }
-            for (back in 4L downTo 0L) { val d = today.minusDays(back); if (Timetable.runs(t, d) && m(d) <= end + 120 && (back == 0L || m(d) >= (t.stops.firstOrNull()?.at ?: 0) - 60)) return d }
-            for (f in 1L..14L) if (Timetable.runs(t, today.plusDays(f))) return today.plusDays(f)
+        fun run(tr: Train, now: Instant): LocalDate {
+            val today = now.ist().toLocalDate(); val end = tr.stops.lastOrNull()?.arr ?: 0; val m = { d: LocalDate -> (now.epochSecond - d.atStartOfDay(IST).toEpochSecond()) / 60 }
+            for (back in 4L downTo 0L) { val d = today.minusDays(back); if (Timetable.runs(tr, d) && m(d) <= end + 120 && (back == 0L || m(d) >= (tr.stops.firstOrNull()?.at ?: 0) - 60)) return d }
+            for (f in 1L..14L) if (Timetable.runs(tr, today.plusDays(f))) return today.plusDays(f)
             return today
         }
-        fun of(t: Train, start: LocalDate, live: Kept<Live>?, now: Instant, gone: Boolean = false): Status {
+        fun of(tr: Train, start: LocalDate, live: Kept<Live>?, now: Instant, gone: Boolean = false): Status {
             val zero = start.atStartOfDay(IST).toInstant(); val min = (now.epochSecond - zero.epochSecond) / 60.0; val said = live?.takeIf { it.data.startDate == null || it.data.startDate == start.toString() }
-            val a = t.stops.firstOrNull()?.at ?: 0; val z = t.stops.lastOrNull()?.arr ?: 0; val fresh = said?.let { Age.of(instant(it.data.reportedAt)?.takeIf { r -> it.data.state == "running" && r.isBefore(it.time) } ?: it.time, now) }
+            val a = tr.stops.firstOrNull()?.at ?: 0; val z = tr.stops.lastOrNull()?.arr ?: 0; val fresh = said?.let { Age.of(instant(it.data.reportedAt)?.takeIf { r -> it.data.state == "running" && r.isBefore(it.time) } ?: it.time, now) }
             val l = said?.data; val late = l?.delayMin?.takeIf { fresh != Fresh.OLD }
-            if (gone || (l?.state == "cancelled" && fresh != Fresh.OLD)) return Status(t, start, Phase.OFF, Tone.BAD, t("Cancelled", "ரத்து"), 0.0, null, fresh, said, false, null, t.stops.firstOrNull()?.c)
-            fun kmAt(m: Double): Double { val s = t.stops.filter { it.km != null && it.at != null }; if (s.size < 2) return 0.0; val i = s.indexOfLast { (it.arr ?: 0) <= m }; if (i < 0) return s[0].km!!; if (i >= s.lastIndex) return s.last().km!!; val p = s[i]; val n = s[i + 1]; val from = maxOf(p.at!!, p.arr!!).toDouble(); return if (m <= from || n.arr!! <= from) p.km!! else p.km!! + (n.km!! - p.km) * ((m - from) / (n.arr!! - from)).coerceIn(0.0, 1.0) }
-            if (l?.state == "arrived") return Status(t, start, Phase.DONE, Tone.NONE, t("Arrived", "வந்துவிட்டது"), t.stops.lastOrNull()?.km ?: 0.0, late, fresh, said, true, t.stops.lastOrNull()?.c, null)
+            if (gone || (l?.state == "cancelled" && fresh != Fresh.OLD)) return Status(tr, start, Phase.OFF, Tone.BAD, t("Cancelled", "ரத்து"), 0.0, null, fresh, said, false, null, tr.stops.firstOrNull()?.c)
+            fun kmAt(m: Double): Double { val s = tr.stops.filter { it.km != null && it.at != null }; if (s.size < 2) return 0.0; val i = s.indexOfLast { (it.arr ?: 0) <= m }; if (i < 0) return s[0].km!!; if (i >= s.lastIndex) return s.last().km!!; val p = s[i]; val n = s[i + 1]; val from = maxOf(p.at!!, p.arr!!).toDouble(); return if (m <= from || n.arr!! <= from) p.km!! else p.km!! + (n.km!! - p.km) * ((m - from) / (n.arr!! - from)).coerceIn(0.0, 1.0) }
+            if (l?.state == "arrived") return Status(tr, start, Phase.DONE, Tone.NONE, t("Arrived", "வந்துவிட்டது"), tr.stops.lastOrNull()?.km ?: 0.0, late, fresh, said, true, tr.stops.lastOrNull()?.c, null)
             if (l?.state == "running") {
-                val base = t.stop(l.lastStation ?: "")?.km; val next = l.nextStation?.let { t.stop(it) }
+                val base = tr.stop(l.lastStation ?: "")?.km; val next = l.nextStation?.let { tr.stop(it) }
                 // Move on from the last report only while it is still fresh enough to be called current.
                 val km = if (fresh == Fresh.OLD || base == null) base ?: kmAt(min - (l.delayMin ?: 0)) else maxOf(base, minOf(kmAt(min - (l.delayMin ?: 0)), next?.km ?: Double.MAX_VALUE))
-                if (fresh == Fresh.OLD) return Status(t, start, Phase.ON, Tone.NONE, t("No recent data", "சமீபத்திய தகவல் இல்லை"), km, null, fresh, said, true, l.lastStation, l.nextStation)
-                val d = l.delayMin; return Status(t, start, Phase.ON, if (d == null) Tone.NONE else if (d >= 5) Tone.LATE else Tone.OK, if (d == null) t("Running", "ஓடுகிறது") else if (d >= 5) t("$d min late", "$d நிமிடம் தாமதம்") else t("On time", "சரியான நேரம்"), km, d, fresh, said, true, l.lastStation, l.nextStation)
+                if (fresh == Fresh.OLD) return Status(tr, start, Phase.ON, Tone.NONE, t("No recent data", "சமீபத்திய தகவல் இல்லை"), km, null, fresh, said, true, l.lastStation, l.nextStation)
+                val d = l.delayMin; return Status(tr, start, Phase.ON, if (d == null) Tone.NONE else if (d >= 5) Tone.LATE else Tone.OK, if (d == null) t("Running", "ஓடுகிறது") else if (d >= 5) t("$d min late", "$d நிமிடம் தாமதம்") else t("On time", "சரியான நேரம்"), km, d, fresh, said, true, l.lastStation, l.nextStation)
             }
-            if (min < a) { val d = late?.takeIf { it >= 5 }; return Status(t, start, Phase.WAIT, if (d != null) Tone.LATE else Tone.NONE, if (d != null) t("Leaves $d min late", "$d நிமிடம் தாமதமாகப் புறப்படும்") else t("Not started", "புறப்படவில்லை"), 0.0, d, fresh, said, false, null, t.stops.firstOrNull()?.c) }
+            if (min < a) { val d = late?.takeIf { it >= 5 }; return Status(tr, start, Phase.WAIT, if (d != null) Tone.LATE else Tone.NONE, if (d != null) t("Leaves $d min late", "$d நிமிடம் தாமதமாகப் புறப்படும்") else t("Not started", "புறப்படவில்லை"), 0.0, d, fresh, said, false, null, tr.stops.firstOrNull()?.c) }
             // Silence never means on time.
-            if (min > z) return Status(t, start, Phase.DONE, Tone.NONE, t("Should have arrived", "வந்திருக்க வேண்டும்"), t.stops.lastOrNull()?.km ?: 0.0, null, fresh, said, false, t.stops.lastOrNull()?.c, null)
-            val i = t.stops.indexOfLast { (it.at ?: Int.MAX_VALUE) <= min }
-            return Status(t, start, Phase.ON, Tone.NONE, t("Timetable only", "அட்டவணை மட்டும்"), kmAt(min), null, fresh, said, false, t.stops.getOrNull(i)?.c, t.stops.getOrNull(i + 1)?.c)
+            if (min > z) return Status(tr, start, Phase.DONE, Tone.NONE, t("Should have arrived", "வந்திருக்க வேண்டும்"), tr.stops.lastOrNull()?.km ?: 0.0, null, fresh, said, false, tr.stops.lastOrNull()?.c, null)
+            val i = tr.stops.indexOfLast { (it.at ?: Int.MAX_VALUE) <= min }
+            return Status(tr, start, Phase.ON, Tone.NONE, t("Timetable only", "அட்டவணை மட்டும்"), kmAt(min), null, fresh, said, false, tr.stops.getOrNull(i)?.c, tr.stops.getOrNull(i + 1)?.c)
         }
     }
 }
