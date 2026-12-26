@@ -24,4 +24,10 @@ class StatusTest {
         val x = eng.decide(a, listOf(w), emptyList(), now, Quiet())!!; val y = eng.decide(b, listOf(w), listOf(x.alert), now, Quiet())!!; assertEquals(Label.UNCONFIRMED, x.alert.source.label); assertNotEquals(x.alert.notif, y.alert.notif)
     }
     @Test fun betterSourceUpdatesInPlace() { val eng = AlertEngine(Matcher(TT), STN) { TT.train(it)?.name }; val now = at("2027-01-04T12:00:00+05:30"); val e = NoticeParser.event(Kind.CANCELLED, "12635", null, listOf("2027-01-05"), "o", RR, now, now); val w = listOf(Watch("a", WatchType.TRAIN, "12635")); val a = eng.decide(e, w, emptyList(), now, Quiet())!!.alert; val d = eng.decide(e.copy(source = SR), w, listOf(a), now, Quiet())!!; assertFalse(d.notify); assertEquals(Label.OFFICIAL, d.alert.source.label) }
+
+    @Test fun unreadOfficialNoticesKeepTheirWords() {
+        fun e(text: String, label: Label, parsed: Boolean = false) = RailEvent("x", Kind.NOTICE, null, original = text, source = Source("gmsr-x", "GM Southern Railway on X", label), fetchedAt = "2026-12-27T04:00:00Z", parsed = parsed)
+        val n = News.original(e("ரயில் எண் 12635 ரத்து", Label.OFFICIAL))!!; assertTrue(n.official); assertEquals("ரயில் எண் 12635 ரத்து", n.title)
+        assertNull(News.original(e("Happy to flag off the cleanliness drive today", Label.OFFICIAL))); assertNull(News.original(e("Train 12635 cancelled", Label.UNCONFIRMED))); assertNull(News.original(e("Train 12635 cancelled", Label.OFFICIAL, true)))
+    }
 }

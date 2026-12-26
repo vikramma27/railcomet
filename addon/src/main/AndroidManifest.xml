@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:label="@string/app_name" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- No internet permission: this app can only talk to Railcomet on the same phone. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="io.github.vikramma27.railcomet.permission.ADDON" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <!-- Declared in both apps, so the order of installing does not matter. Android accepts this only when both have the same signature. -->
+    <permission android:name="io.github.vikramma27.railcomet.permission.ADDON" android:label="@string/permission" android:protectionLevel="signature" />
+    <queries><package android:name="io.github.vikramma27.railcomet" /></queries>
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:theme="@style/Addon" android:allowBackup="false" android:supportsRtl="false" tools:ignore="DataExtractionRules">
+        <activity android:name=".AddonActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity>
+        <receiver android:name=".SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS"><intent-filter android:priority="1"><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter></receiver>
+        <service android:name=".PostListener" android:exported="true" android:label="@string/listener" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+            <!-- Only ordinary alerts, never ongoing or silent ones. -->
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="alerting|conversations|silent" />
+        </service>
+    </application>
 </manifest>

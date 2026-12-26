@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="listener">Railcomet-க்கான தெற்கு ரயில்வே பதிவுகள்</string>
+    <string name="permission">டிக்கெட்டுகளையும் ரயில்வே பதிவுகளையும் Railcomet-க்கு அனுப்ப</string>
+    <string name="intro">இது இந்த மொபைலில் உள்ள Railcomet-க்கு இரண்டை மட்டுமே அனுப்பும்; வேறெதையும் அல்ல.</string>
+    <string name="sms">முன்பதிவுச் செய்திகள்</string>
+    <string name="sms_say">ரயில் முன்பதிவு SMS வந்ததும் டிக்கெட் தானாகச் சேர்க்கப்படும்.</string>
+    <string name="posts">தெற்கு ரயில்வே பதிவுகள்</string>
+    <string name="posts_say">X ஆப்பில் @GMSRailway பதிவு வந்ததும், அதில் உங்கள் ரயில்கள் உள்ளனவா என Railcomet பார்க்கும். X-இல் அந்தக் கணக்கைப் பின்தொடர்ந்து மணியை இயக்கவும்.</string>
+    <string name="on">இயக்கத்தில்</string>
+    <string name="off">அணைக்கப்பட்டது</string>
+    <string name="allow">அனுமதி</string>
+    <string name="change">மாற்று</string>
+    <string name="greyed">தேர்வு மங்கலாக இருந்தால்</string>
+    <string name="greyed_say">ஆப் தகவலைத் திறந்து, மேலே மூன்று புள்ளிகளைத் தட்டி, Allow restricted settings தேர்ந்து, இங்கே திரும்பவும்.</string>
+    <string name="open_info">ஆப் தகவலைத் திற</string>
+    <string name="no_main">Railcomet நிறுவப்படவில்லை</string>
+    <string name="no_main_say">முதலில் Railcomet-ஐ நிறுவவும். அது இல்லாமல் இது எதுவும் செய்யாது.</string>
+    <string name="no_match">இரண்டு ஆப்களும் பொருந்தவில்லை</string>
+    <string name="no_match_say">இரண்டையும் ஒரே வெளியீட்டுப் பக்கத்திலிருந்து நிறுவவும்.</string>
+    <string name="last">கடைசியாக அனுப்பியது: %1$s</string>
+    <string name="privacy">இந்த ஆப்பிற்கு இணைய அனுமதி இல்லை. OTP அல்லது கடவுச்சொல் உள்ள செய்திகள் ஒருபோதும் அனுப்பப்படாது.</string>
+</resources>

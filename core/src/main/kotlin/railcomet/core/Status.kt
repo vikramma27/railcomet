@@ -89,7 +89,7 @@ object LiveEvents {
 }
 
 /** News is read on the phone and is always called unconfirmed. */
-@Serializable data class NewsItem(val id: String, val title: String, val paper: String, val url: String, val at: String)
+@Serializable data class NewsItem(val id: String, val title: String, val paper: String, val url: String, val at: String, /** An official notice that could not be read safely: shown in its own words, never turned into an alert. */ val official: Boolean = false)
 object News {
     private val special = Regex("(?i)\\b(special|additional|extra)\\b.{0,60}\\btrains?\\b|\\btrains?\\b.{0,60}\\bspecials?\\b|சிறப்பு ரயில்")
     private val old = Regex("(?i)cancel|withdrawn|extended|extension")
@@ -99,5 +99,8 @@ object News {
     private fun words(s: String) = Fuzzy.norm(s).split(' ').filter { it.length > 3 }.map { Fuzzy.sound(it) }.toSet()
     /** Several papers carry the same story. */
     fun same(a: String, b: String): Boolean { val x = words(a); val y = words(b); if (x.isEmpty() || y.isEmpty()) return a == b; return x.intersect(y).size.toDouble() / minOf(x.size, y.size) >= .6 }
+    private val train = Regex("""(?<!\d)\d{5}(?!\d)"""); private val word = Regex("""\b(cancel|divert|diversion|partial|short.?terminat|reschedul|revis|block|special|delay|suspend|regulat|augment|restor|platform)|ரத்து|சிறப்பு ரயில்|மாற்ற|தாமத|रद्द|विशेष""", RegexOption.IGNORE_CASE)
+    /** Keeps the original words of an official notice that the parser would not vouch for. Posts about other things are left out. */
+    fun original(e: RailEvent): NewsItem? = if (e.parsed || e.source.label != Label.OFFICIAL || !(train.containsMatchIn(e.original) || word.containsMatchIn(e.original))) null else NewsItem("o:" + e.id, e.original.trim().take(1500), e.source.name, e.source.url ?: "", e.publishedAt ?: e.fetchedAt, true)
     fun event(n: NewsItem): RailEvent = NoticeParser.event(if (isSpecial(n.title)) Kind.SPECIAL else Kind.NOTICE, null, n.title, emptyList(), n.title, Source("news", n.paper, Label.UNCONFIRMED, n.url), instant(n.at), instant(n.at) ?: Instant.EPOCH).copy(id = n.id)
 }

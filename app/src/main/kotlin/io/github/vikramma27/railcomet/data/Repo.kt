@@ -193,14 +193,14 @@ object Repo {
         val want = watches.value.mapNotNull { it.train }.toSet(); val nos = e.mapNotNull { it.trainNo }.distinct().filter { tt.train(it) == null && it in want }.take(5); for (n in nos) schedule(n)
     }
     private suspend fun tell(events: List<RailEvent>) {
-        if (events.isEmpty()) return; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
-        for (e in events.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); out.removeAll { it.alert.key == d.alert.key && !it.notify }; out += d }
+        if (events.isEmpty()) return; events.mapNotNull { News.original(it) }.forEach { put("news", it.id, NewsItem.serializer(), it) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
+        for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); out.removeAll { it.alert.key == d.alert.key && !it.notify }; out += d }
         alerts.value = list("alert", Alert.serializer()); val news = out.filter { it.notify }.distinctBy { it.alert.key }; val sum = eng.summary(news)
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
     }
     /** A public post of Southern Railway's General Manager, handed over by the add-on. Read with the same strict rules as a press notice. */
-    suspend fun post(text: String, at: Instant) { val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()).filter { it.parsed }; needTrains(e); take(e) }
+    suspend fun post(text: String, at: Instant) { val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()); needTrains(e); take(e) }
     suspend fun readAll() { for (a in alerts.value.filter { !it.read }) items.get("alert", a.key)?.let { i -> items.put(i.copy(json = J.encodeToString(Alert.serializer(), a.copy(read = true)))) } }
     /** News comes straight to the phone and is always marked unconfirmed. */
     suspend fun fetchNews(force: Boolean = false) {
@@ -215,7 +215,8 @@ object Repo {
     /** Asks about the most important watched trains that are due now. Returns how many questions it used. */
     suspend fun checkWatched(limit: Int = 2): Int {
         ready.await(); if (server() == null || !online.value) return 0; val today = now().ist().toLocalDate().toString(); if (memory.value.autoDay != today) remember { it.copy(autoDay = today, autoUsed = 0, autoFull = false) }
-        var used = 0; val now = now(); fun old(at: String?) = (instant(at)?.let { now.epochSecond - it.epochSecond } ?: Long.MAX_VALUE) > 40 * 60; val done = HashSet<String>()
+        var used = 0; val now = now(); fun old(at: String?) = (instant(at)?.let { now.epochSecond - it.epochSecond } ?: Long.MAX_VALUE) > 40 * 60
+        val done = HashSet<String>()
         for (w in watches.value.filter { !it.muted && it.type != WatchType.SPECIALS }.sortedByDescending { it.pinned }) {
             if (used >= limit) break; if (memory.value.autoUsed + used >= AUTO) { if (!memory.value.autoFull) remember { it.copy(autoFull = true) }; break }
             if (w.type == WatchType.TRAIN) { val x = tt.train(w.train) ?: (schedule(w.train!!) as? Ok)?.kept?.data ?: continue; val s = statusOf(x, null, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }

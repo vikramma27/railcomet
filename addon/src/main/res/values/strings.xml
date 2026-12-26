@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Railcomet add-on</string>
+    <string name="listener">Southern Railway posts for Railcomet</string>
+    <string name="permission">Pass tickets and railway posts to Railcomet</string>
+    <string name="intro">This passes two things to Railcomet on this phone and nothing else.</string>
+    <string name="sms">Booking messages</string>
+    <string name="sms_say">When a railway booking SMS arrives, its ticket is added by itself.</string>
+    <string name="posts">Southern Railway posts</string>
+    <string name="posts_say">When the X app shows a post by @GMSRailway, Railcomet checks it for your trains. Follow the account in X and switch on its bell.</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="allow">Allow</string>
+    <string name="change">Change</string>
+    <string name="greyed">If Android greys it out</string>
+    <string name="greyed_say">Open App info, tap the three dots at the top right, choose Allow restricted settings, then come back here.</string>
+    <string name="open_info">Open App info</string>
+    <string name="no_main">Railcomet is not installed</string>
+    <string name="no_main_say">Install Railcomet first. The add-on does nothing without it.</string>
+    <string name="no_match">The two apps do not match</string>
+    <string name="no_match_say">Install Railcomet and this add-on from the same release page.</string>
+    <string name="last">Last passed on %1$s</string>
+    <string name="privacy">The add-on has no internet permission. Messages with an OTP or a password are never passed on.</string>
 </resources>

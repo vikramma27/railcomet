@@ -17,7 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.5.0
         with: { gradle-version: 9.9.4 }
       - name: Unit tests, both apps and lint
-        run: gradle --continue :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :addon:assembleDebug :app:lintDebug
+        run: gradle --continue :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :addon:testDebugUnitTest :addon:assembleDebug :app:lintDebug
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with: { name: reports, path: '**/build/reports/**', if-no-files-found: ignore, retention-days: 7 }
