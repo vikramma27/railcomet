@@ -82,7 +82,10 @@ abstract class Phone {
     @Before fun clean() = runBlocking {
         Ui.quietForTests = true; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Fake.reset(); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast")) Repo.db.items().clear(k); Repo.forget()
         Repo.set { Settings(server = Fake.url, token = "a-made-up-password-for-tests", news = false, phone = it.phone, theme = "day") }; Repo.remember { Memory(fresh = false, contact = Instant.now().toString(), newsAt = Instant.now().toString()) }; Repo.lives.value = emptyMap(); Repo.table.value++
-        Repo.put("watch", "w-down", Watch.serializer(), Watch("w-down", WatchType.ROUTE, from = "MS", to = "MDU", pinned = true)); until("empty") { Repo.alerts.value.isEmpty() && Repo.tickets.value.isEmpty() && Repo.trips.value.isEmpty() && Repo.news.value.isEmpty() && Repo.papers.value.isEmpty() && Repo.watches.value.size == 1 }
+        Repo.put("watch", "w-down", Watch.serializer(), Watch("w-down", WatchType.ROUTE, from = "MS", to = "MDU", pinned = true)); 
+        // A new app looks for news at once, so some may still arrive after the clearing above.
+        fun left() = mapOf("alert" to Repo.alerts.value.size, "ticket" to Repo.tickets.value.size, "trip" to Repo.trips.value.size, "news" to Repo.news.value.size, "paper" to Repo.papers.value.size).filterValues { it > 0 }
+        val end = System.currentTimeMillis() + 40_000; while (left().isNotEmpty() || Repo.watches.value.size != 1) { assertTrue("still there: ${left()}, watches ${Repo.watches.value.map { it.id }}", System.currentTimeMillis() < end); left().keys.forEach { Repo.db.items().clear(it) }; Thread.sleep(400) }
         nm.cancelAll(); ins.runOnMainSync { Nav.stack.clear(); Nav.stack.add(Page(P.HOME)); Nav.train = null; Nav.station = null; Nav.coach = null; Nav.route = "MS" to "MDU"; Seen.clear() }; Ui.cut.clear()
     }
     @After fun shut() { runCatching { scene?.close() }; RingService.stop(ctx); TripService.stop(ctx); sh("settings put system font_scale 1.0") }
