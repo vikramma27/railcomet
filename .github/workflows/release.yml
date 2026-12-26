@@ -1,0 +1,66 @@
+name: Release
+# Makes signed installers and publishes them. Started by hand, and only after the checks and the phone tests passed.
+on:
+  workflow_dispatch:
+    inputs:
+      notes: { description: What changed, in one or two sentences, required: false, default: '' }
+permissions: { contents: write, actions: read }
+concurrency: { group: release }
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Only release what passed every check
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          for w in ci.yml phone.yml; do
+            r=$(gh run list --workflow $w --limit 40 --json headSha,conclusion --jq "[.[]|select(.conclusion==\"success\")][0].headSha // \"\"")
+            [ -n "$r" ] || { echo "No successful $w run yet"; exit 1; }
+            git fetch -q --depth=200 origin main
+            c=$(git diff --name-only "$r" HEAD -- app core addon gradle '*.kts' | head -5); [ -z "$c" ] || { echo "$w has not passed for these changes:"; echo "$c"; exit 1; }
+          done
+      - uses: actions/setup-java@v6.3.0
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with: { gradle-version: 9.9.4 }
+      - name: Build and sign
+        env: { SIGNING_KEY: '${{ secrets.SIGNING_KEY }}', SIGNING_PASSWORD: '${{ secrets.SIGNING_PASSWORD }}', SIGNING_STORE: '${{ runner.temp }}/railcomet.p12' }
+        run: |
+          echo "$SIGNING_KEY" | base64 -d > "$SIGNING_STORE"
+          gradle :app:assembleRelease :addon:assembleRelease
+          rm -f "$SIGNING_STORE"
+          V=1.0.${{ github.run_number }}; mkdir out
+          cp app/build/outputs/apk/release/app-release.apk out/railcomet-$V.apk
+          cp addon/build/outputs/apk/release/addon-release.apk out/railcomet-addon-$V.apk
+          T=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
+          for f in out/*.apk; do "$T/apksigner" verify --print-certs "$f" | grep -E "SHA-256 digest" | head -1; "$T/aapt2" dump badging "$f" | grep -E "^package|targetSdk"; done
+          # Nothing private may be inside the installers.
+          for f in out/*.apk; do rm -rf x; mkdir x; unzip -q "$f" -d x; if grep -rlE "workers\.dev|BEGIN PRIVATE KEY|rail/trains\.json" x; then echo "Something private is in $f"; exit 1; fi; [ ! -e x/assets/rail/trains.json ] || exit 1; done
+          (cd out && sha256sum *.apk > checksums.txt); ls -l out
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: signed, path: out/, retention-days: 7 }
+      - name: Try the signed app on GitHub's Android phone
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: false
+          script: bash .github/release-check.sh
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with: { name: release-check, path: 'release-out/**', if-no-files-found: ignore, retention-days: 7 }
+      - name: Publish
+        env: { GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}' }
+        run: |
+          V=1.0.${{ github.run_number }}
+          { echo "${NOTES:-A new version of Railcomet.}"; echo; echo "- **railcomet-$V.apk** is the app. Android 8 or newer."; echo "- **railcomet-addon-$V.apk** is optional. It passes booking SMS and Southern Railway posts to the app."; echo; echo "How to install: https://github.com/vikramma27/railcomet/blob/main/docs/setup.md"; echo; echo "Unofficial. Not made by or connected with Indian Railways or IRCTC."; } > notes.md
+          gh release create "v$V" out/*.apk out/checksums.txt --title "Railcomet $V" --notes-file notes.md --target "$GITHUB_SHA" --latest
