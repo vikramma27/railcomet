@@ -35,7 +35,11 @@ On the PC:
 powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\set-keys.ps1"
 ```
 
-Paste keys only into that window. It sends them to your server and keeps an encrypted copy that only your Windows account can open.
+Paste keys only into that window. It keeps them encrypted, and only your Windows account can open them. Then send them to your server:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\push-keys.ps1"
+```
 
 ### Things that run out
 
