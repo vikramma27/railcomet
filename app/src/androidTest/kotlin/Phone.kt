@@ -106,6 +106,7 @@ abstract class Phone {
     /** Scrolls the panel down until the words can be seen. */
     fun find(s: String) { repeat(8) { if (dev.hasObject(By.textContains(s))) return; swipe(.82, .64) }; see(s) }
     fun up() = repeat(6) { swipe(.66, .86) }
+    fun keysUp() = sh("dumpsys input_method").contains("mInputShown=true")
     fun shot(name: String) { val b = ins.uiAutomation.takeScreenshot() ?: return; val f = File(ctx.getExternalFilesDir("shots"), "$name.jpg"); val h = 1300; f.outputStream().use { Bitmap.createScaledBitmap(b, b.width * h / b.height, h, true).compress(Bitmap.CompressFormat.JPEG, 82, it) } }
     fun notes() = nm.activeNotifications.filter { it.id !in setOf(11, 12) && !(it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0 && it.id == Int.MAX_VALUE) && it.tag == null }
     fun title(id: Int) = nm.activeNotifications.firstOrNull { it.id == id }?.notification?.extras?.getCharSequence("android.title")?.toString()

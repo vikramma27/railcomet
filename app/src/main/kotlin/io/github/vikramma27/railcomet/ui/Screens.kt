@@ -141,7 +141,7 @@ fun headline(now: Instant, on: Boolean, contact: String?): Pair<String, String?>
 
 // ---- Search
 object Find { var q by mutableStateOf("") }
-@Composable private fun SearchHead(ui: Ui) { val f = remember { FocusRequester() }; LaunchedEffect(Unit) { delay(350); runCatching { f.requestFocus() } }
+@Composable private fun SearchHead(ui: Ui) { val f = remember { FocusRequester() }; val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; val held = androidx.compose.ui.platform.LocalFocusManager.current; LaunchedEffect(Unit) { delay(350); runCatching { f.requestFocus() } }; DisposableEffect(Unit) { onDispose { held.clearFocus(true); keys?.hide() } }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { IconBtn(Ic.BACK, t("Back", "பின்செல்")) { Nav.back() }; val hint = t("Train, station or PNR", "ரயில், நிலையம் அல்லது PNR")
         BasicTextField(Find.q, { Find.q = it.take(60) }, Modifier.weight(1f).heightIn(min = 50.dp).clip(RoundedCornerShape(25.dp)).background(Color(0xe60c1a30)).border(1.dp, Color(0x5cffffff), RoundedCornerShape(25.dp)).padding(18.dp, 13.dp).focusRequester(f).semantics { contentDescription = hint }, textStyle = TextStyle(color = Color.White, fontSize = 17.sp, fontFamily = fontOf(false)), singleLine = true, cursorBrush = SolidColor(Color.White), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)) { inner -> Box { if (Find.q.isEmpty()) Txt(hint, c = Color(0xffc3d0e4), size = 17f, max = 1); inner() } }
         if (Find.q.isNotEmpty()) IconBtn(Ic.X, t("Clear", "அழி")) { Find.q = "" } } }
