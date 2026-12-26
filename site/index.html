@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Railcomet: know the moment your train changes</title>
+<meta name="description" content="A free, unofficial Android app for trains in Chennai and Tamil Nadu. It warns you about cancellations, delays and new specials, guides you to your coach, and wakes you before your stop.">
+<meta name="theme-color" content="#070d18">
+<meta property="og:title" content="Railcomet">
+<meta property="og:description" content="Know the moment your train changes. A free, unofficial Android app for Tamil Nadu trains.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://vikramma27.github.io/railcomet/">
+<meta property="og:image" content="https://vikramma27.github.io/railcomet/poster.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://vikramma27.github.io/railcomet/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="vendor/anek.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#get">Skip to download</a>
+<div id="stage" aria-hidden="true"><canvas id="c"></canvas><div id="labels"></div></div>
+<div id="shade" aria-hidden="true"></div>
+
+<header>
+  <a class="brand" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27C10 25 17 20 22 12" fill="none" stroke="url(#tail)" stroke-width="5" stroke-linecap="round"/><circle cx="23.500" cy="9.500" r="5" fill="#fff"/><defs><linearGradient id="tail" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#ffbe3d" stop-opacity="0"/><stop offset="1" stop-color="#ffbe3d"/></linearGradient></defs></svg>Railcomet</a>
+  <nav aria-label="Site"><a href="demo/">Try the design</a><a href="https://github.com/vikramma27/railcomet">GitHub</a><a class="pill" href="#get">Get the app</a></nav>
+</header>
+
+<nav id="depth" aria-label="Zoom level">
+  <a href="#top">State</a><a href="#route">Route</a><a href="#train">Train</a><a href="#platform">Platform</a><a href="#seat">Seat</a>
+</nav>
+
+<main>
+  <section id="top" class="hero"><div class="say">
+    <h1>Know the moment your train changes.</h1>
+    <p>Railcomet watches the trains of Chennai and Tamil Nadu for you. It warns you about cancellations, delays and new specials, shows where your coach will stop, and wakes you before your station.</p>
+    <p class="go"><a class="btn" data-get href="#get">Get the Android app</a><a class="btn line" href="demo/">Try the design</a></p>
+    <p class="small">Free. Unofficial, and not part of Indian Railways.</p>
+  </div></section>
+
+  <section id="route"><div class="say">
+    <h2>Every train is a comet</h2>
+    <p>The trains you watch cross the real rail map, from Chennai down to Madurai and beyond. Pinch out and you see the state. Dive in and you ride along.</p>
+    <ul class="key"><li class="ok">On time</li><li class="late">Late</li><li class="bad">Cancelled</li><li class="new">New special</li></ul>
+  </div></section>
+
+  <section id="cancel"><div class="say moment">
+    <h2>Cancelled</h2>
+    <p class="lead">Bengaluru Mail, 12657<br>31 January to 18 March 2027</p>
+    <p>That is a real notice, published by Southern Railway on 18 December 2026. Every alert names its source and says how old it is. If a source goes quiet, the app says so. Silence never means “on time”.</p>
+  </div></section>
+
+  <section id="train"><div class="say">
+    <h2>Ride down the line</h2>
+    <p>Scroll through the stops and the camera flies along the track with you. On board, your phone's GPS and nearby phone masts are matched to the rail map, so it keeps working with mobile data off.</p>
+  </div></section>
+
+  <section id="platform"><div class="say">
+    <h2>Stand in the right place</h2>
+    <p>Dive through the clouds onto your platform. The train pulls in and your coach is marked, so you know where to wait. The order is shown as expected until it is confirmed.</p>
+  </div></section>
+
+  <section id="seat"><div class="say">
+    <h2>Your seat lights up</h2>
+    <p>The roof lifts off and there it is. Tickets and ID copies stay encrypted on your phone, behind your fingerprint, and open without a signal.</p>
+  </div></section>
+
+  <section id="wake"><div class="say moment">
+    <h2>Wake up</h2>
+    <p class="lead">Madurai is 30 km away</p>
+    <p>The alarm rings even on silent. It follows GPS first, then phone masts, then the timetable, and rings earlier when it is less sure. It always tells you which one it is using.</p>
+  </div></section>
+
+  <section id="get"><div class="say wide">
+    <h2>Take it with you</h2>
+    <p id="state">The first installer appears here when the app has passed its tests. You can follow the build on GitHub.</p>
+    <p class="go"><a class="btn" id="apk" href="https://github.com/vikramma27/railcomet/releases">See releases on GitHub</a><a class="btn line" href="https://github.com/vikramma27/railcomet">Read the code</a></p>
+    <div class="cols">
+      <div><h3>What you need</h3><p>A phone with Android 8 or newer. Live data comes through your own small server, which runs on free plans with your own free keys. The repository has a setup guide.</p></div>
+      <div><h3>What it never does</h3><p>It has no sign-up, ads or tracking. It never asks for your IRCTC password. It does not sell or book tickets.</p></div>
+      <div><h3>Where facts come from</h3><p>Southern Railway notices are official and used with permission only. Live positions come from third-party services and are labelled that way. News is always marked unconfirmed.</p></div>
+    </div>
+  </div></section>
+</main>
+
+<footer>
+  <p>Railcomet is a personal, unofficial project. It is not affiliated with Indian Railways, CRIS, IRCTC or Southern Railway. Trains, times and seats in this animation are samples, and the hills are drawn taller than life.</p>
+  <p>Typeface: Anek Latin, Open Font Licence. 3D drawn with three.js, MIT licence. <a href="https://github.com/vikramma27/railcomet/blob/main/docs/credits.md">All credits</a></p>
+</footer>
+<script defer src="vendor/three.min.js"></script><script defer src="scene/data.js"></script><script defer src="scene/scene.js"></script><script defer src="scene/station.js"></script><script defer src="site.js"></script>
+</body>
+</html>

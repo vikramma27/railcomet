@@ -103,7 +103,7 @@ const Station = (() => {
   };
   api.frame = (dt, t) => {
     clock = t; const li = Scene.light, day = li.day, dusk = li.dusk, n = 1 - day; goals(); const q = 1 - Math.exp(-dt * 2.6); pos.lerp(gp, q); look.lerp(gl, q);
-    const sway = Scene.STILL ? 0 : 1; cam.position.set(pos.x + Math.sin(t * .23) * .22 * sway, pos.y + Math.sin(t * .31) * .06 * sway, pos.z + Math.cos(t * .19) * .12 * sway); cam.aspect = Scene.W / Scene.H; cam.lookAt(look); const cy = api.cy || .33; cam.setViewOffset(Scene.W, Scene.H, 0, (.5 - cy) * Scene.H, Scene.W, Scene.H); cam.updateMatrixWorld();
+    const sway = Scene.STILL ? 0 : 1; cam.position.set(pos.x + Math.sin(t * .23) * .22 * sway, pos.y + Math.sin(t * .31) * .06 * sway, pos.z + Math.cos(t * .19) * .12 * sway); cam.aspect = Scene.W / Scene.H; cam.lookAt(look); const cy = api.cy || .33; cam.setViewOffset(Scene.W, Scene.H, (.5 - (Scene.cx || .5)) * Scene.W, (.5 - cy) * Scene.H, Scene.W, Scene.H); cam.updateMatrixWorld();
     arr = Math.min(1, arr + dt / 5.2); const e = 1 - Math.pow(1 - arr, 2.6), run = (1 - e) * -330; train.position.x = run; train.visible = !api.dead;
     lift = mix(lift, mode === 'seat' ? 1 : 0, 1 - Math.exp(-dt * 2.4)); const up = lift * lift * 26; canopy.position.y = up * 1.3; canopy.visible = lift < .97;
     coaches.forEach((g, i) => { const r = g.userData.roof; if (r) { r.position.y = 3.92 + (i === sel ? up : 0); r.visible = !(i === sel && lift > .96); const w = g.userData.wall; w.position.y = 2.5 - (i === sel ? Math.min(lift * 2.6, 2.5) : 0); w.visible = !(i === sel && lift > .9); } }); inside.visible = lift > .02 && run > -.5;

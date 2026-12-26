@@ -28,7 +28,7 @@ import kotlin.math.min
 class Stage(ctx: Context, net: Network, font: Typeface, private val still: Boolean) : FrameLayout(ctx) {
     private val main = Handler(Looper.getMainLooper()); private val jobs = ConcurrentLinkedQueue<() -> Unit>(); private val map = MapScene(ctx.applicationContext, net).also { it.still = still }; private val station = StationScene(font).also { it.still = still }
     private class Wipe(var t: Float, val into: Boolean, var done: Boolean = false)
-    private var inStation = false; private var wipe: Wipe? = null; private var tags = listOf<Tag>(); private var top = 0f; private var bottom = 1e9f; private var seatTag: String? = null
+    private var inStation = false; private var wipe: Wipe? = null; private var tags = listOf<Tag>(); private var tagTop = 0f; private var tagBottom = 1e9f; private var seatTag: String? = null
     private val density = resources.displayMetrics.density; private var scale = 1f; private var frames = 0; @Volatile var failed: String? = null; private set
     @Volatile var ready = false; private set
     var onFail: () -> Unit = {}; var onBuzz: (LongArray) -> Unit = {}
@@ -44,7 +44,7 @@ class Stage(ctx: Context, net: Network, font: Typeface, private val still: Boole
     fun beams(id: String, n: Int) = run { map.beams(id, n) }
     fun alarm(v: Float, c: Long? = null) = run { map.alarm(v, c) }
     fun spin(d: Float) = run { map.spin(d) }
-    fun tags(l: List<Tag>, topPx: Float, bottomPx: Float) = run { tags = l; top = topPx; bottom = bottomPx; seatTag = null }
+    fun tags(l: List<Tag>, topPx: Float, bottomPx: Float) = run { tags = l; tagTop = topPx; tagBottom = bottomPx; seatTag = null }
     fun seatTag(s: String?) = run { seatTag = s; tags = emptyList() }
     fun play(kind: String, id: String, hit: () -> Unit) = run { map.play(kind, id) { main.post(hit) } }
     fun platform(p: Platform?, cy: Float = .33f) = run {
@@ -96,19 +96,19 @@ class Stage(ctx: Context, net: Network, font: Typeface, private val still: Boole
         private fun place() {
             val out = ArrayList<Spot>(); val w = map.W * density; val h = map.H * density
             if (wipe == null) { if (inStation) seatTag?.let { s -> val q = station.seatPoint(); station.cam.project(q[0], q[1], q[2])?.let { out += Spot(s, (it[0] * .5f + .5f) * w, (.5f - it[1] * .5f) * h, true, true) } } else for (t in tags) map.screen(t.lat, t.lon)?.let { if (it[2] < 16) out += Spot(t.text, (it[0] * .5f + .5f) * w, (.5f - it[1] * .5f) * h, t.hot, false) } }
-            labels.show(out, top, bottom)
+            labels.show(out, tagTop, tagBottom)
         }
     }
     private class Spot(val text: String, val x: Float, val y: Float, val hot: Boolean, val chip: Boolean)
     private class Labels(c: Context, font: Typeface) : View(c) {
-        @Volatile private var spots = listOf<Spot>(); @Volatile private var top = 0f; @Volatile private var bottom = 0f; private val d = resources.displayMetrics.density; private val sp = d * min(resources.configuration.fontScale, 1.5f)
+        @Volatile private var spots = listOf<Spot>(); @Volatile private var hi = 0f; @Volatile private var lo = 0f; private val d = resources.displayMetrics.density; private val sp = d * min(resources.configuration.fontScale, 1.5f)
         private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(font, Typeface.BOLD) }; private val back = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xffffbe3d.toInt() }
-        fun show(s: List<Spot>, t: Float, b: Float) { if (s.isEmpty() && spots.isEmpty()) return; spots = s; top = t; bottom = b; postInvalidateOnAnimation() }
+        fun show(s: List<Spot>, t: Float, b: Float) { if (s.isEmpty() && spots.isEmpty()) return; spots = s; hi = t; lo = b; postInvalidateOnAnimation() }
         override fun onDraw(c: Canvas) {
             val used = ArrayList<RectF>()
             for (s in spots) {
                 ink.textSize = (if (s.hot || s.chip) 16 else 14) * sp; val w = ink.measureText(s.text); val left = s.x + w + 14 * d > width; val x = if (left) s.x - w - 9 * d else s.x + 9 * d; val r = RectF(x, s.y - 11 * d, x + w, s.y + 11 * d)
-                if (!s.chip && (s.x < 6 * d || s.x > width - 6 * d || s.y < top || s.y > bottom || x < 4 * d || used.any { it.left < r.right + 6 * d && r.left < it.right + 6 * d && kotlin.math.abs(it.centerY() - r.centerY()) < 20 * d })) continue
+                if (!s.chip && (s.x < 6 * d || s.x > width - 6 * d || s.y < hi || s.y > lo || x < 4 * d || used.any { it.left < r.right + 6 * d && r.left < it.right + 6 * d && kotlin.math.abs(it.centerY() - r.centerY()) < 20 * d })) continue
                 used += r; if (s.chip) { ink.clearShadowLayer(); c.drawRoundRect(r.left - 10 * d, r.top - 5 * d, r.right + 10 * d, r.bottom + 5 * d, 7 * d, 7 * d, back); ink.color = 0xff1c1202.toInt() } else { ink.setShadowLayer(5 * d, 0f, d, 0xff04101f.toInt()); ink.color = if (s.hot) 0xffffe3a6.toInt() else -1 }
                 c.drawText(s.text, x, s.y + 5 * d, ink)
             }

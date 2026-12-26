@@ -255,7 +255,7 @@ void main(){float e=1.-abs(v),a=smoothstep(0.,.45,e);if(abs(S-rc)>rr)discard;
     alarm = mix(alarm, alarmTo, 1 - Math.exp(-dt * 3.2)); U.alarm.value = alarm; shake *= Math.exp(-dt * 4); orbit *= Math.exp(-dt * .5);
     const hd = (view.head + orbit + (STILL ? 0 : Math.sin(clock * .11) * 3.2)) * Math.PI / 180, pt = (view.pitch + (STILL ? 0 : Math.sin(clock * .17) * .5)) * Math.PI / 180, far = Math.hypot(goal.x - view.x, goal.z - view.z), ds = view.dist + far * .55;
     const y = cur(view.x, view.z); cam.position.set(view.x - Math.sin(hd) * Math.cos(pt) * ds, y + Math.sin(pt) * ds, view.z + Math.cos(hd) * Math.cos(pt) * ds);
-    cam.up.set(0, 1, 0); cam.lookAt(view.x, y, view.z); cam.rotateZ(shake * Math.sin(clock * 63) * .012); cam.setViewOffset(W, H, shake * Math.sin(clock * 71) * 7, (.5 - view.cy) * H + shake * Math.cos(clock * 57) * 7, W, H); cam.updateMatrixWorld(); U.eye.value.copy(cam.position);
+    cam.up.set(0, 1, 0); cam.lookAt(view.x, y, view.z); cam.rotateZ(shake * Math.sin(clock * 63) * .012); cam.setViewOffset(W, H, (.5 - (api.cx || .5)) * W + shake * Math.sin(clock * 71) * 7, (.5 - view.cy) * H + shake * Math.cos(clock * 57) * 7, W, H); cam.updateMatrixWorld(); U.eye.value.copy(cam.position);
     fxs = fxs.filter(f => !f.step(f, dt));
     const day = light.day, net = lines.net.material.uniforms; net.col.value.setRGB(mix(.52, .99, day), mix(.72, .99, day), mix(.98, 1, day)); net.al.value = mix(.26, .55, day) * (1 - alarm * .5); net.w.value = 1.25 * dpr; net.R.value.set(W * dpr, H * dpr); net.solid.value = day * .7;
     tracks = tracks.filter(t => {
