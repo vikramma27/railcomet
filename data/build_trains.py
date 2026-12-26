@@ -636,6 +636,8 @@ def main():
             places.append(re.sub(r" (Junction|Jn)$", "", r["name"] if r else b.names.wiki[end][1]).replace("MGR ", ""))
         name = title(*places, short if first else re.search(r"Vande Bharat|$", head)[0], n)
         tables = sorted({c["src"].split(":")[0] for c in used}, key=int)
+        if not believable(out):
+            b.log["printed distances that no train could cover"].append(n)
         trains.append({"no": n, "name": name, "type": kind_of(f"{name} {head}", cols[0]["shade"], n), "days": days,
                        "classes": classes, "validFrom": VALID_FROM_TRAIN.get(n, VALID_FROM), "validTo": None,
                        "src": "tag2026:" + ",".join(tables), "stops": out})
@@ -654,6 +656,23 @@ def main():
         ASSETS.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(OUT_PRIVATE / "trains.json", ASSETS / "trains.json")
         print("installed into the app's assets. NEVER commit app/src/main/assets/rail/trains.json")
+
+
+def believable(stops):
+    """Drops printed distances from the first stretch faster than any train here. The app then measures along the map."""
+    last = None
+    for i, s in enumerate(stops):
+        if s["km"] is None:
+            continue
+        there = s["a"] if s["a"] is not None else s["d"]
+        if last:
+            here = last["d"] if last["d"] is not None else last["a"]
+            if there > here and (s["km"] - last["km"]) / (there - here) * 60 > 165:
+                for x in stops[i:]:
+                    x["km"] = None
+                return False
+        last = s
+    return True
 
 
 def chain_km(b, cols, segs, order):
