@@ -13,7 +13,7 @@ import java.time.LocalDate
 /** Days are the days at the watched station, not the day the train started. */
 data class Match(val watch: Watch, val days: List<LocalDate>, val station: String?, val lost: Boolean = false)
 
-class Matcher(private val tt: Timetable) {
+class Matcher(private val tt: Timetable, /** A shorter stand-in for a train whose full timetable is not on the phone. */ private val spare: (String) -> Train? = { null }) {
     /** Stops the train does not serve because of this event. Ends of the running part still count as served. */
     fun lost(e: RailEvent, t: Train?): List<String> {
         if (e.kind == Kind.DIVERTED) return e.skips
@@ -25,7 +25,7 @@ class Matcher(private val tt: Timetable) {
     fun match(e: RailEvent, w: Watch): Match? {
         if (w.muted || !e.parsed) return null
         if (e.kind == Kind.DELAYED && (e.delayMin ?: 0) < w.delayMin) return null
-        val days = e.days; val tr = tt.train(e.trainNo, days.firstOrNull())
+        val days = e.days; val tr = tt.train(e.trainNo, days.firstOrNull()) ?: e.trainNo?.let(spare)
         fun at(code: String?): Match? {
             val s = code?.let { tr?.stop(it) }; if (code != null && tr != null && s == null) return null
             val off = (s?.dayOffset ?: 0).toLong(); val here = days.map { it.plusDays(off) }

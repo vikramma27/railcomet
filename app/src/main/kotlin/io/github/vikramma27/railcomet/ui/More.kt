@@ -13,6 +13,7 @@ import io.github.vikramma27.railcomet.alerts.Push
 import io.github.vikramma27.railcomet.data.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import railcomet.core.*
@@ -55,7 +56,7 @@ fun watchName(w: Watch) = when (w.type) { WatchType.TRAIN -> Repo.tt.train(w.tra
 /** Checks a pairing code against the server before keeping it. Null means it worked. */
 suspend fun pair(ui: Ui, code: String): String? {
     val (base, token) = Server.pairing(code) ?: return t("That is not a Railcomet pairing code. Copy all of it.", "இது Railcomet இணைப்புக் குறியீடு அல்ல. முழுவதையும் நகலெடுக்கவும்."); val r = Server(base, token).get("/v1/config", JsonElement.serializer()); if (r is No && r.kind != "not_configured") return r.say
-    Repo.set { it.copy(server = base, token = token) }; Repo.remember { it.copy(contact = Instant.now().toString(), firebase = null, cursor = null, registered = null, pushToken = null) }; Seen.clear(); Repo.scope.let { s -> ui.run { withContext(Dispatchers.IO) { Push.register(ui.act); Repo.sync() } } }; ui.toast(t("Connected", "இணைக்கப்பட்டது")); return null
+    Repo.set { it.copy(server = base, token = token) }; Repo.remember { it.copy(contact = Instant.now().toString(), firebase = null, cursor = null, registered = null, pushToken = null) }; Seen.clear(); Repo.scope.launch { Push.register(ui.act); Repo.fillBooks(6); Repo.sync() }; ui.toast(t("Connected", "இணைக்கப்பட்டது")); return null
 }
 @Composable fun ChecksBody(ui: Ui) {
     val set by Repo.settings.collectAsState(); val mem by Repo.memory.collectAsState(); val l = remember(ui.now, set, mem) { Notify.problems(ui.act) }; var sent by remember { mutableStateOf<Instant?>(null) }; Sheet { if (l.isEmpty()) Note(t("Notifications, alarms and your server are all ready.", "அறிவிப்புகள், அலாரங்கள், சர்வர் எல்லாம் தயார்."), Tone.OK, t("Everything is ready", "எல்லாம் தயார்")); l.forEach { p -> Note(p.say, if (p.grave) Tone.BAD else Tone.LATE, p.title, onClick = if (p.fix == Notify.Fix.NONE) null else { { if (p.fix == Notify.Fix.PAIR) go(P.PAIR) else ui.act.fix(p.fix) } }) }

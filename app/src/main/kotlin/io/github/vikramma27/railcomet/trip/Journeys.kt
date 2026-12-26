@@ -44,12 +44,14 @@ object Journeys {
     fun arm(c: Context, t: Trip) {
         val am = c.getSystemService(AlarmManager::class.java); if (!t.on || t.rang) return disarm(c, t); val at = backstop(t, Repo.now()) ?: return disarm(c, t); val shift = Repo.memory.value.skew ?: 0
         val show = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java).putExtra("go", "alarm:${t.train}"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val ms = maxOf(at.minusSeconds(shift).toEpochMilli(), System.currentTimeMillis() + 3000)
-        if (Build.VERSION.SDK_INT !in 31..32 || am.canScheduleExactAlarms()) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, show), intent(c, t, "ring")) else am.setWindow(AlarmManager.RTC_WAKEUP, ms - 5 * 60_000, 5 * 60_000, intent(c, t, "ring"))
+        if (exact(am)) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, show), intent(c, t, "ring")) else am.setWindow(AlarmManager.RTC_WAKEUP, ms - 5 * 60_000, 5 * 60_000, intent(c, t, "ring"))
         val go = Repo.tt.train(t.train)?.stop(t.from)?.at?.let { startOf(t).plusSeconds((it + t.delay) * 60L) }; if (go != null && go.isAfter(Repo.now()) && !t.tracking) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, go.minusSeconds(shift).toEpochMilli(), intent(c, t, "board"))
     }
-    fun ringSoon(c: Context, id: String, seconds: Long) {
-        val am = c.getSystemService(AlarmManager::class.java); val p = PendingIntent.getBroadcast(c, ("ring$id").hashCode(), Intent(c, AlarmReceiver::class.java).setAction("ring").putExtra("trip", id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val ms = System.currentTimeMillis() + seconds * 1000
-        if (Build.VERSION.SDK_INT !in 31..32 || am.canScheduleExactAlarms()) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, Notify.open(c, "ring")), p) else am.setWindow(AlarmManager.RTC_WAKEUP, ms, 60_000, p)
+    private fun exact(am: AlarmManager) = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+    /** [must] rings even if the trip is already marked as rung, for when Android refused the first try. */
+    fun ringSoon(c: Context, id: String, seconds: Long, must: Boolean = false) {
+        val am = c.getSystemService(AlarmManager::class.java); val p = PendingIntent.getBroadcast(c, ("ring$id").hashCode(), Intent(c, AlarmReceiver::class.java).setAction("ring").putExtra("trip", id).putExtra("must", must), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val ms = System.currentTimeMillis() + seconds * 1000
+        if (exact(am)) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, Notify.open(c, "ring")), p) else am.setWindow(AlarmManager.RTC_WAKEUP, ms, 60_000, p)
     }
     private fun disarm(c: Context, t: Trip) { val am = c.getSystemService(AlarmManager::class.java); am.cancel(intent(c, t, "ring")); am.cancel(intent(c, t, "board")) }
     /** Puts every alarm back, and asks the owner to continue a journey the restart interrupted. */
@@ -68,7 +70,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val done = goAsync(); val id = i.getStringExtra("trip"); Repo.scope.launch { try { Repo.ready.await(); val t = Repo.trips.value.firstOrNull { it.id == id } ?: return@launch
             if (i.action == "board") { if (!t.tracking) Journeys.ask(c, t, t("Boarding ${Repo.tt.train(t.train)?.name ?: t.train}?", "${Repo.tt.train(t.train)?.name ?: t.train} ஏறுகிறீர்களா?"), t("Tap when you are on the train, and Railcomet follows it by GPS.", "ரயிலில் ஏறியதும் தட்டவும்; Railcomet GPS மூலம் பின்தொடரும்.")); return@launch }
-            if (!t.on || t.rang) return@launch
+            if (i.getBooleanExtra("must", false)) { RingService.start(c, t.id); return@launch }; if (!t.on || t.rang) return@launch
             // GPS or masts may know better than the timetable. If they do, wait for them.
             val live = Journeys.now.value; if (live != null && live.trip.id == t.id && live.check.guide != Guide.TIMETABLE && !live.check.ring) { Journeys.ringSoon(c, t.id, (live.check.minLeft - t.plan.minutes).toLong().coerceIn(2, 60) * 60); return@launch }
             RingService.start(c, t.id) } finally { done.finish() } }

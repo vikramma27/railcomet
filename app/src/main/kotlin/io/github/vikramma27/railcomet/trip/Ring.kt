@@ -53,7 +53,7 @@ class RingService : Service() {
         val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         player = runCatching { MediaPlayer().apply { setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); setDataSource(this@RingService, uri); isLooping = true; setVolume(.35f, .35f); prepare(); start() } }.getOrNull()
         val v = getSystemService(Vibrator::class.java); runCatching { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 400, 700, 900), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
-        scope.launch { for (k in 1..13) { delay(1500); val x = .35f + k * .05f; runCatching { player?.setVolume(x, x) } } }; scope.launch { delay(10 * 60_000); quiet() }
+        scope.launch { for (k in 1..13) { delay(1500); val x = .35f + k * .05f; runCatching { player?.setVolume(x, x) } } }; scope.launch { delay(10 * 60_000); val r = ringing.value; quiet(); if (r != null && !r.test) Notify.care(this@RingService, t("The alarm for ${r.to} rang for 10 minutes and stopped by itself.", "${r.to} அலாரம் 10 நிமிடம் ஒலித்துத் தானாக நின்றது.")) }
     }
     private fun quiet() { runCatching { player?.stop(); player?.release() }; player = null; getSystemService(Vibrator::class.java).cancel(); if (level >= 0) runCatching { getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, level, 0) }; level = -1; lock?.takeIf { it.isHeld }?.release(); lock = null; ringing.value = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); Notify.cancel(this, Notify.ALARM_ID); stopSelf() }
     override fun onDestroy() { if (ringing.value != null) quiet(); scope.cancel(); super.onDestroy() }
@@ -62,7 +62,7 @@ class RingService : Service() {
         val ringing = MutableStateFlow<Ring?>(null)
         fun start(c: Context, trip: String?) {
             // Android can refuse a service started from the background. An exact alarm a moment later is always allowed to start it.
-            runCatching { ContextCompat.startForegroundService(c, Intent(c, RingService::class.java).apply { trip?.let { putExtra("trip", it) } }) }.onFailure { if (trip != null) Journeys.ringSoon(c, trip, 2) }
+            runCatching { ContextCompat.startForegroundService(c, Intent(c, RingService::class.java).apply { trip?.let { putExtra("trip", it) } }) }.onFailure { if (trip != null) Journeys.ringSoon(c, trip, 2, true) }
         }
         fun stop(c: Context) { runCatching { c.startService(Intent(c, RingService::class.java).setAction("stop")) } }
     }

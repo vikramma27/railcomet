@@ -69,7 +69,7 @@ class PushService : FirebaseMessagingService() {
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); return Result.success() }
-        Repo.sync("work"); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(); return Result.success()
+        runCatching { Repo.fillBooks() }; Repo.sync("work"); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(); return Result.success()
     }
     /** Tells the owner once a day at most when a source needs their help. */
     private suspend fun health() {

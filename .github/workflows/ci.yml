@@ -7,22 +7,32 @@ concurrency:
   cancel-in-progress: true
 permissions: { contents: read }
 jobs:
+  # Separate machines, so a mistake in one part shows up without waiting for the others.
   build:
+    name: ${{ matrix.part.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: rules, run: ':core:test' }
+          - { name: app, run: ':app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest' }
+          - { name: lint, run: ':app:lintDebug :addon:lintDebug' }
+          - { name: addon, run: ':addon:testDebugUnitTest :addon:assembleDebug' }
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-java@v6.3.0
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6.5.0
         with: { gradle-version: 9.9.4 }
-      - name: Unit tests, both apps and lint
-        run: gradle --continue :core:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :addon:testDebugUnitTest :addon:assembleDebug :app:lintDebug
+      - run: gradle --continue --parallel ${{ matrix.part.run }}
       - uses: actions/upload-artifact@v7.0.2
         if: always()
-        with: { name: reports, path: '**/build/reports/**', if-no-files-found: ignore, retention-days: 7 }
+        with: { name: 'reports-${{ matrix.part.name }}', path: '**/build/reports/**', if-no-files-found: ignore, retention-days: 7 }
       - uses: actions/upload-artifact@v7.0.2
-        with: { name: debug-apks, path: '**/build/outputs/apk/debug/*.apk', retention-days: 7 }
+        if: matrix.part.name == 'app' || matrix.part.name == 'addon'
+        with: { name: 'debug-${{ matrix.part.name }}', path: '**/build/outputs/apk/debug/*.apk', if-no-files-found: ignore, retention-days: 7 }
   server:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -31,4 +41,4 @@ jobs:
       - uses: actions/setup-node@v7.2.0
         with: { node-version: 24 }
       - name: Server tests
-        run: if [ -f server/package.json ]; then cd server && npm ci --no-audit --no-fund && npm test; else echo "No server yet"; fi
+        run: cd server && npm ci --no-audit --no-fund && npm test

@@ -46,4 +46,9 @@ class AlertsTest {
     @Test fun correctionByReference() { val e = ev(Kind.CANCELLED, "12635"); val a = d(e)!!.alert; val fix = ev(Kind.CANCELLED, "12635", listOf("2027-01-08"), pub = "2027-01-04T11:50:00+05:30").copy(replaces = e.id); val b = d(fix, known = listOf(a))!!; assertEquals(a.notif, b.alert.notif); assertEquals(listOf("2027-01-08"), b.alert.dates) }
     @Test fun freshness() { assertEquals(Fresh.LIVE, Age.of(now.minusSeconds(299), now)); assertEquals(Fresh.STALE, Age.of(now.minusSeconds(600), now)); assertEquals(Fresh.OLD, Age.of(now.minusSeconds(901), now)); assertEquals(Fresh.OLD, Age.of(null, now)); assertNull(Age.skew(now, now.plusSeconds(60))); assertEquals(3600L, Age.skew(now.plusSeconds(3600), now)) }
     @Test fun indianTimeAnywhere() { val z = java.util.TimeZone.getDefault(); try { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York")); assertEquals("17:42", hm(at("2026-12-27T12:12:00Z"))) } finally { java.util.TimeZone.setDefault(z) } }
+    @Test fun aTrainKnownOnlyFromTheRouteListStillAlerts() {
+        val stub = Train("20635", "Ananthapuri Superfast Express", "SF", null, src = "leg", stops = listOf(Stop("MS", null, 1190, 0.0), Stop("MDU", 1635, null, null))); val w = Watch("r", WatchType.ROUTE, from = "MS", to = "MDU"); val e = ev(Kind.CANCELLED, "20635")
+        assertNull(AlertEngine(Matcher(TT), STN) { null }.decide(e, listOf(w), emptyList(), now, quiet)); val x = AlertEngine(Matcher(TT) { if (it == "20635") stub else null }, STN) { stub.name }.decide(e, listOf(w), emptyList(), now, quiet)!!; assertTrue(x.notify); assertTrue(x.alert.title.contains("Ananthapuri"))
+        assertNull(AlertEngine(Matcher(TT) { stub }, STN) { null }.decide(e, listOf(w.copy(from = "MDU", to = "MS")), emptyList(), now, quiet))
+    }
 }
