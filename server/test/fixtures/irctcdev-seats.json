@@ -1,0 +1,53 @@
+{
+ "about": {
+  "url": "https://irctc.dev/llms-full.txt",
+  "read": "2026-12-27",
+  "shape": "documented by example only",
+  "note": "7. Seat Availability, trimmed"
+ },
+ "body": {
+  "success": true,
+  "trainNumber": "12557",
+  "trainName": "SAPT KRANTI EXP",
+  "from": "NKE",
+  "to": "ANVT",
+  "date": "17-11-2026",
+  "class": "3A",
+  "quota": "GN",
+  "availability": [
+   {
+    "date": "2026-11-17",
+    "status": "REGRET/GNWL151",
+    "type": "REGRET",
+    "currentBooking": "N"
+   },
+   {
+    "date": "2026-11-18",
+    "status": "GNWL271/WL140",
+    "type": "WAITLIST",
+    "currentBooking": "N"
+   },
+   {
+    "date": "2026-11-19",
+    "status": "GNWL200/WL138",
+    "type": "WAITLIST",
+    "currentBooking": "N"
+   },
+   {
+    "date": "2026-11-20",
+    "status": "GNWL160/WL110",
+    "type": "WAITLIST",
+    "currentBooking": "N"
+   },
+   {
+    "date": "2026-11-21",
+    "status": "AVAILABLE-0042",
+    "type": "AVAILABLE",
+    "currentBooking": "N"
+   }
+  ],
+  "source": "irctc-api",
+  "_cached": true,
+  "_time": 1.482
+ }
+}

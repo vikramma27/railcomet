@@ -1,0 +1,100 @@
+{
+ "about": {
+  "url": "https://irctc.dev/llms-full.txt",
+  "read": "2026-12-27",
+  "shape": "documented by example only",
+  "note": "13. Live Station Display Board, trimmed"
+ },
+ "body": {
+  "success": true,
+  "stationCode": "GKP",
+  "stationName": "GORAKHPUR JN",
+  "totalTrains": 23,
+  "trains": [
+   {
+    "trainNo": "04013",
+    "trainName": "LKQ ANVT SPL",
+    "route": "LKQ-ANVT",
+    "trainType": "TRAIN ON DEMAND 2A,3A,SL,GEN,PWD",
+    "platform": {
+     "number": "6",
+     "isProvisional": true
+    },
+    "hasCoachPosition": true,
+    "arrival": {
+     "isSource": false,
+     "scheduled": "10:25",
+     "actualOrEstimated": "12:16*",
+     "delay": "01:51 Hrs.",
+     "delayMinutes": 111,
+     "status": "DELAYED"
+    },
+    "departure": {
+     "isDestination": false,
+     "scheduled": "10:35",
+     "actualOrEstimated": "12:21*",
+     "delay": "01:46 Hrs.",
+     "delayMinutes": 106,
+     "status": "DELAYED"
+    }
+   },
+   {
+    "trainNo": "22551",
+    "trainName": "DBG-JUC ANTYODAY EXPRESS",
+    "route": "DBG-JUC",
+    "trainType": "SUPERFAST GEN",
+    "platform": {
+     "number": "4",
+     "isProvisional": false
+    },
+    "hasCoachPosition": true,
+    "arrival": {
+     "isSource": false,
+     "scheduled": "10:40",
+     "actualOrEstimated": "12:56",
+     "delay": "02:16 Hrs.",
+     "delayMinutes": 136,
+     "status": "DELAYED"
+    },
+    "departure": {
+     "isDestination": false,
+     "scheduled": "10:50",
+     "actualOrEstimated": "13:01*",
+     "delay": "02:11 Hrs.",
+     "delayMinutes": 131,
+     "status": "DELAYED"
+    }
+   },
+   {
+    "trainNo": "55032",
+    "trainName": "GD-GKP PASSENGER",
+    "route": "GD-GKP",
+    "trainType": "PASSENGER GEN,PWD",
+    "platform": {
+     "number": "4",
+     "isProvisional": true
+    },
+    "hasCoachPosition": true,
+    "arrival": {
+     "isSource": false,
+     "scheduled": "09:05",
+     "actualOrEstimated": "13:05*",
+     "delay": "04:00 Hrs.",
+     "delayMinutes": 240,
+     "status": "DELAYED"
+    },
+    "departure": {
+     "isDestination": true,
+     "scheduled": null,
+     "actualOrEstimated": null,
+     "delay": "Terminates Here",
+     "delayMinutes": 0,
+     "status": "DESTINATION"
+    }
+   }
+  ],
+  "hours": 2,
+  "toStation": null,
+  "queryTime": "2026-10-24T07:38:47.241Z"
+ }
+}

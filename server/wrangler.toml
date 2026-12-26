@@ -1,0 +1,49 @@
+# Railcomet server. Cloudflare Workers, Free plan.
+# Secrets never go in this file. See README.md.
+name = "railcomet"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+preview_urls = false
+
+# Off on purpose: some sources take the PNR or the key inside the web address,
+# and Cloudflare's own logs and traces would record those addresses.
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "railcomet"
+database_id = "8a4d08ea-468f-4d0d-a5e2-29252383ad85"
+
+# Three of the five cron triggers an account may have. Times are UTC.
+# src/cron.js holds the same three lines; a test keeps them equal.
+[triggers]
+crons = [
+  "*/15 * * * *",                               # today's cancelled list, 04:00 to 22:00 IST
+  "37 * * * *",                                 # 7 past each hour IST: sweeps, clean-up, key check
+  "3,8,13,18,23,28,33,38,43,48,53,58 * * * *"   # unsent pushes, press releases when allowed
+]
+
+[vars]
+# Southern Railway press releases. Nothing is requested unless this is exactly "granted".
+SR_PERMISSION = "no"
+
+# "off" switches a source off completely.
+SOURCE_RAILRADAR = "on"
+SOURCE_RAILCORE = "on"
+SOURCE_IRCTCDEV = "on"
+SOURCE_INDIANRAILAPI = "on"
+SOURCE_RAILKIT = "on"
+SOURCE_SRPRESS = "on"
+
+# The day of the month each monthly allowance starts again (1 to 31): the sign-up day,
+# if the service counts from there.
+RAILRADAR_MONTH_START = "1"
+RAILCORE_MONTH_START = "1"
+
+# irctc.dev gives a fixed number of credits once, not every month.
+IRCTCDEV_CREDITS = "10000"
+# Minutes between looks at the cancelled list: 15, 30 or 60.
+CANCELLED_EVERY = "15"

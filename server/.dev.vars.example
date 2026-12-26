@@ -1,0 +1,10 @@
+# For testing on this computer only. Copy to .dev.vars, which git ignores.
+# Leave a value empty and that source reports "not_configured".
+APP_TOKEN=
+FCM_SERVICE_ACCOUNT=
+FIREBASE_CLIENT=
+RAILRADAR_KEY=
+RAILCORE_KEY=
+INDIANRAILAPI_KEY=
+IRCTCDEV_KEY=
+RAILKIT_KEY=

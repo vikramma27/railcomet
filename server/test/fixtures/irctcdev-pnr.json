@@ -1,0 +1,50 @@
+{
+ "about": {
+  "url": "https://irctc.dev/llms-full.txt",
+  "read": "2026-12-27",
+  "shape": "documented by example only",
+  "note": "14. PNR Status, trimmed; the PNR on the page is replaced by a made-up one"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "pnr": "1234567890",
+   "trainNumber": "15726",
+   "trainName": "ANVT NJP EXP",
+   "from": {
+    "code": "MFP",
+    "time": "Nov 23, 2026 10:05:00 AM"
+   },
+   "to": {
+    "code": "NJP",
+    "time": "Nov 23, 2026 6:45:00 PM"
+   },
+   "journeyDate": "Nov 23, 2026 10:05:00 AM",
+   "class": "SL",
+   "quota": "GN",
+   "expectedPlatform": null,
+   "chartStatus": "chart not prepared",
+   "passengers": [
+    {
+     "number": 1,
+     "status": "CNF",
+     "coach": "S4",
+     "seat": "65",
+     "berth": "LOWER BERTH",
+     "raw": "CNF/S4/65/LB"
+    },
+    {
+     "number": 2,
+     "status": "CNF",
+     "coach": "S4",
+     "seat": "66",
+     "berth": "MIDDLE BERTH",
+     "raw": "CNF/S4/66/MB"
+    }
+   ],
+   "updatedAt": "2026-10-24T07:40:06.056Z",
+   "source": "indianrail"
+  },
+  "source": "irctc-api"
+ }
+}

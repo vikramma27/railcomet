@@ -1,0 +1,71 @@
+// Asks the sources for one kind of answer, best first, until one gives it.
+import { Fail } from './answer.js';
+import { callSource, rows, SourceError, unusable } from './call.js';
+import { leftForUser } from './quota.js';
+import { ORDER } from './sources/index.js';
+
+const EMPTY = 3600; // seconds to remember "no trains between these stations"
+
+const keyFor = (what, p) => `${what}|${Object.values(p).map((v) => v ?? '').join('|')}`;
+
+/** A kept answer, still good. `source` says who gave it and when. */
+async function kept(ctx, key) {
+  const r = await ctx.db.prepare('SELECT source, body, fetched_at FROM cache WHERE key = ?1 AND expires_at > ?2').bind(key, ctx.now()).first();
+  return r && { from: r.source, data: JSON.parse(r.body), fetchedAt: r.fetched_at };
+}
+
+/** What the phone is told when nobody could answer: every reason, in plain words. */
+function verdict(errors) {
+  const asked = errors.filter((e) => !['off', 'not_configured'].includes(e.kind));
+  const told = asked.length ? asked : errors.filter((e) => e.kind !== 'off');
+  const say = [...new Set(told.map((e) => e.say))].join('. ') || 'No source is switched on for this';
+  const has = (k) => errors.some((e) => e.kind === k);
+  const error = has('not_found') ? 'not_found' : has('bad_request') ? 'bad_request' : has('quota') ? 'quota'
+    : has('down') ? 'down' : has('bad_data') ? 'bad_data' : 'not_configured';
+  const sure = errors.every((e) => ['not_found', 'off', 'not_configured'].includes(e.kind));
+  return new Fail(error, error === 'not_found' && sure ? 'No source has anything for this. Check the number, the station or the date.' : say + '.');
+}
+
+/**
+ * what: a key of ORDER. params: checked by the route, in a fixed order.
+ * A PNR question is never kept: neither the question nor the answer touches the database.
+ */
+export async function ask(ctx, what, params) {
+  const secret = what === 'pnr';
+  const key = secret ? null : keyFor(what, params);
+  if (key) {
+    const hit = await kept(ctx, key);
+    if (hit) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
+  }
+  let line = ORDER[what].filter((s) => !s[what].can || s[what].can(params));
+  if (what === 'schedule' || what === 'between') {
+    const all = await rows(ctx.db), now = ctx.now();
+    // Requests that come back every month are cheaper than credits that never do.
+    const left = new Map(line.map((s) => {
+      const n = unusable(ctx.env, s) ? -1 : leftForUser(ctx.env, s, all.get(s.id) ?? {}, now);
+      return [s, s.quota.total ? Math.min(n, 0.5) : n];
+    }));
+    line = [...line].sort((a, b) => left.get(b) - left.get(a));
+  }
+  const errors = [];
+  for (const source of line) {
+    const call = source[what];
+    try {
+      const data = await callSource(ctx, source, call.ask(params), (_, json) => call.read(json, params, ctx.now()));
+      const fetchedAt = ctx.now();
+      const nothing = what === 'between' && data.trains.length === 0;
+      const keep = nothing ? Math.min(call.keep, EMPTY) : call.keep;
+      if (key && keep > 0) {
+        await ctx.db.prepare('INSERT OR REPLACE INTO cache(key, source, body, fetched_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)')
+          .bind(key, source.id, JSON.stringify(data), fetchedAt, fetchedAt + keep * 1000).run();
+      }
+      return { source, data, fetchedAt };
+    } catch (e) {
+      if (!(e instanceof SourceError)) throw e;
+      if (call.none && e.code === call.none.code) return { source, data: call.none.data, fetchedAt: ctx.now() };
+      errors.push(e);
+      if (e.final) break;
+    }
+  }
+  throw verdict(errors);
+}

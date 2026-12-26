@@ -1,0 +1,87 @@
+{
+ "about": {
+  "url": "https://api.railradar.in/openapi.json",
+  "path": "/v1/stations/{code}/live",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the page has no whole example: put together from the schema and its per-field examples"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "station": {
+    "code": "INDB",
+    "name": "Indore Jn"
+   },
+   "window": {
+    "from": "11:34",
+    "to": "17:34",
+    "hoursBack": 2,
+    "hoursAhead": 4
+   },
+   "count": 2,
+   "trains": [
+    {
+     "train": {
+      "number": "12920",
+      "name": "Malwa SF Express",
+      "type": "Superfast Express",
+      "source": "SVDK",
+      "destination": "DADN",
+      "runDays": [
+       "mon"
+      ]
+     },
+     "stop": {
+      "sequence": 234,
+      "arrival": "13:35",
+      "departure": "13:45",
+      "day": 2,
+      "distance": 1618.4,
+      "isHalt": true,
+      "platform": "4"
+     },
+     "live": {
+      "type": "at-station",
+      "startDate": "2026-11-01",
+      "expectedArrivalTime": "2026-11-02T13:35:00+05:30",
+      "expectedDepartureTime": "2026-11-02T13:45:00+05:30",
+      "delayMinutes": 0
+     }
+    },
+    {
+     "train": {
+      "number": "19304",
+      "name": "Bhopal - Indore Express",
+      "type": null,
+      "source": "BPL",
+      "destination": "INDB",
+      "runDays": [
+       "mon"
+      ]
+     },
+     "stop": {
+      "sequence": 37,
+      "arrival": "16:45",
+      "departure": null,
+      "day": 1,
+      "distance": 218,
+      "isHalt": true,
+      "platform": null
+     },
+     "live": {
+      "type": "cancelled",
+      "startDate": "2026-11-02",
+      "expectedArrivalTime": "2026-11-02T16:45:00+05:30"
+     }
+    }
+   ]
+  },
+  "meta": {
+   "traceId": "9772f1c9-6ec6-4d9f-b269-a5210f33ec73",
+   "timestamp": "2026-11-02T19:00:00+05:30",
+   "executionTime": 25,
+   "source": "database"
+  }
+ }
+}

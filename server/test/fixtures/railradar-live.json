@@ -1,0 +1,148 @@
+{
+ "about": {
+  "url": "https://api.railradar.in/openapi.json",
+  "path": "/v1/trains/{number}/live",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the page has no whole example: put together from the schema and its per-field examples"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "trainNumber": "12002",
+   "trainName": "Bhopal Shatabdi",
+   "startDate": "2026-08-16",
+   "lastUpdatedAt": "2026-08-16T08:10:00+05:30",
+   "status": "running",
+   "delayMinutes": 4,
+   "train": {
+    "number": "12002",
+    "name": "Bhopal Shatabdi",
+    "type": "Shatabdi",
+    "category": "Premium",
+    "source": {
+     "code": "NDLS",
+     "name": "New Delhi",
+     "lat": 28.6139,
+     "lng": 77.209
+    },
+    "destination": {
+     "code": "RKMP",
+     "name": "Rani Kamlapati",
+     "lat": 28.6139,
+     "lng": 77.209
+    },
+    "runDays": [
+     "mon",
+     "tue",
+     "wed",
+     "thu",
+     "fri",
+     "sat",
+     "sun"
+    ],
+    "distance": 705.5,
+    "duration": 510
+   },
+   "currentLocation": {
+    "stationCode": "AGC",
+    "stationName": "Agra Cantt",
+    "sequence": 3,
+    "status": "departed",
+    "isHalt": true,
+    "coordinates": {
+     "lat": 27.1586,
+     "lng": 77.9904
+    },
+    "distanceFromOriginKm": 195
+   },
+   "previousHalt": {
+    "stationCode": "AGC",
+    "stationName": "Agra Cantt",
+    "sequence": 3
+   },
+   "nextHalt": {
+    "stationCode": "GWL",
+    "stationName": "Gwalior",
+    "sequence": 9,
+    "distance": 313
+   },
+   "exceptions": [],
+   "route": [
+    {
+     "sequence": 1,
+     "stationCode": "NDLS",
+     "stationName": "New Delhi",
+     "isHalt": true,
+     "lat": null,
+     "lng": null,
+     "scheduledArrival": null,
+     "scheduledDeparture": "2026-08-16T06:00:00+05:30",
+     "actualArrival": null,
+     "actualDeparture": "2026-08-16T06:01:00+05:30",
+     "status": "departed",
+     "platform": "1",
+     "provenance": "observed",
+     "delayDeparture": 1
+    },
+    {
+     "sequence": 3,
+     "stationCode": "AGC",
+     "stationName": "Agra Cantt",
+     "isHalt": true,
+     "lat": null,
+     "lng": null,
+     "scheduledArrival": "2026-08-16T07:50:00+05:30",
+     "scheduledDeparture": "2026-08-16T07:55:00+05:30",
+     "actualArrival": "2026-08-16T07:52:00+05:30",
+     "actualDeparture": "2026-08-16T07:56:00+05:30",
+     "status": "departed",
+     "platform": "1",
+     "provenance": "observed",
+     "delayArrival": 2,
+     "delayDeparture": 1
+    },
+    {
+     "sequence": 9,
+     "stationCode": "GWL",
+     "stationName": "Gwalior",
+     "isHalt": true,
+     "lat": null,
+     "lng": null,
+     "scheduledArrival": "2026-08-16T09:23:00+05:30",
+     "scheduledDeparture": "2026-08-16T09:28:00+05:30",
+     "actualArrival": "2026-08-16T09:27:00+05:30",
+     "actualDeparture": "2026-08-16T09:32:00+05:30",
+     "status": "upcoming",
+     "platform": "4",
+     "provenance": "predicted",
+     "delayArrival": 4,
+     "delayDeparture": 4
+    },
+    {
+     "sequence": 30,
+     "stationCode": "RKMP",
+     "stationName": "Rani Kamlapati",
+     "isHalt": true,
+     "lat": null,
+     "lng": null,
+     "scheduledArrival": "2026-08-16T14:40:00+05:30",
+     "scheduledDeparture": null,
+     "actualArrival": "2026-08-16T14:44:00+05:30",
+     "actualDeparture": null,
+     "status": "upcoming",
+     "platform": null,
+     "delayArrival": 4
+    }
+   ],
+   "isLive": true,
+   "trackingMode": "real-time"
+  },
+  "meta": {
+   "traceId": "9772f1c9-6ec6-4d9f-b269-a5210f33ec73",
+   "timestamp": "2026-11-02T19:00:00+05:30",
+   "executionTime": 25,
+   "source": "database"
+  }
+ }
+}

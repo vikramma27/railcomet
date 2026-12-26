@@ -1,0 +1,22 @@
+import { indianrailapi } from './indianrailapi.js';
+import { irctcdev } from './irctcdev.js';
+import { railcore } from './railcore.js';
+import { railkit } from './railkit.js';
+import { railradar } from './railradar.js';
+import { srpress } from './srpress.js';
+
+export const SOURCES = [srpress, railcore, railradar, irctcdev, indianrailapi, railkit];
+
+/** Who is asked, in order. Reasons are in README.md. */
+export const ORDER = {
+  live: [railcore, railradar],
+  board: [railcore, railradar, irctcdev],
+  coach: [railcore, railradar],
+  pnr: [railradar, irctcdev],
+  seats: [irctcdev, railradar],
+  fare: [irctcdev, railcore, railradar],
+  // For these two, whoever has most left today is asked first; one-off credits come last.
+  schedule: [railcore, railradar, irctcdev],
+  between: [railcore, railradar, irctcdev],
+};
+export { indianrailapi, irctcdev, railcore, railkit, railradar, srpress };

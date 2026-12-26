@@ -1,0 +1,75 @@
+{
+ "about": {
+  "url": "https://railcore.tech/docs/api/route-trains",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the example on the page, trimmed"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "from_station_code": "BSL",
+   "to_station_code": "ADI",
+   "journey_date": "2027-01-02",
+   "quota": "GN",
+   "matched_by": "station",
+   "trains": [
+    {
+     "train_number": "12656",
+     "from_station_code": "BSL",
+     "from_station_name": "Bhusaval Junction",
+     "to_station_code": "ADI",
+     "to_station_name": "Ahmedabad Junction",
+     "train_name": "NAVJEEVAN SF EXP",
+     "extended_train_name": "Navjeevan SF Express",
+     "departure_time": "10:25",
+     "arrival_time": "18:00",
+     "duration_minutes": 455,
+     "distance_km": 563,
+     "train_type": "SF",
+     "classes": [
+      "SL",
+      "3A",
+      "2A",
+      "1A"
+     ],
+     "running_days": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+     ],
+     "has_pantry": true,
+     "availability_summary": [
+      {
+       "class_code": "3A",
+       "status": "AVAILABLE",
+       "text": "AVAILABLE-4",
+       "fare": 965,
+       "confidence": "high",
+       "last_updated_at": "2026-12-26T08:15:46.547+05:30"
+      }
+     ]
+    }
+   ]
+  },
+  "meta": {
+   "api_version": "v1",
+   "request_id": "req_01J5Z7Y8N2K4M6P8R0T2V4X6Z8",
+   "trace_id": "trc_01J5Z7Y8N2K4M6P8R0T2V4X6Z9",
+   "timestamp": "2026-12-26T17:11:30.392Z",
+   "freshness": {
+    "mode": "live",
+    "retrieved_at": "2026-12-26T17:11:30.392Z",
+    "sources": [
+     {
+      "confidence": "high"
+     }
+    ]
+   }
+  }
+ }
+}

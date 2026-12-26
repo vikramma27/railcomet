@@ -1,0 +1,62 @@
+{
+ "about": {
+  "url": "https://api.railradar.in/openapi.json",
+  "path": "/v1/trains/between/{from}/{to}",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the page has no whole example: put together from the schema and its per-field examples"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "from": {
+    "code": "UJN",
+    "name": "Ujjain Jn"
+   },
+   "to": {
+    "code": "INDB",
+    "name": "Indore Jn"
+   },
+   "count": 1,
+   "trains": [
+    {
+     "train": {
+      "number": "19304",
+      "name": "Bhopal - Indore Express",
+      "type": "Mail/Express",
+      "runDays": [
+       "mon",
+       "sun"
+      ],
+      "runningDaysBitmap": 65
+     },
+     "from": {
+      "code": "UJN",
+      "name": "Ujjain Jn",
+      "city": "Ujjain",
+      "departure": "03:05",
+      "day": 2,
+      "sequence": 25
+     },
+     "to": {
+      "code": "INDB",
+      "name": "Indore Jn",
+      "city": "Indore",
+      "arrival": "04:45",
+      "day": 2,
+      "sequence": 37
+     },
+     "distance": 79.4,
+     "duration": 100,
+     "totalHaltsBetween": 1
+    }
+   ]
+  },
+  "meta": {
+   "traceId": "9772f1c9-6ec6-4d9f-b269-a5210f33ec73",
+   "timestamp": "2026-11-02T19:00:00+05:30",
+   "executionTime": 25,
+   "source": "database"
+  }
+ }
+}

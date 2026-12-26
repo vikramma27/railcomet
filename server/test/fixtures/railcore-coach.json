@@ -1,0 +1,97 @@
+{
+ "about": {
+  "url": "https://railcore.tech/docs/api/coach-position",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the example on the page, trimmed"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "train_number": "12656",
+   "train_name": "Navjeevan SF Express",
+   "train_type": "SF",
+   "source_station": {
+    "code": "MAS",
+    "name": "Puratchi Thalaivar Dr. M.G. Ramachandran Central (Chennai Central)"
+   },
+   "destination_station": {
+    "code": "ADI",
+    "name": "Ahmedabad Junction"
+   },
+   "rake_type": "LHB",
+   "has_locomotive": true,
+   "locomotives": 1,
+   "push_pull": false,
+   "composition_basis": "primary",
+   "total_coaches": 21,
+   "power_cars": 0,
+   "total_vehicles": 22,
+   "formation": "ENG-SLRD-GEN-GEN-S5-S4-S3-PC-S2-S1-M3-M2-M1-B4-B3-B2-B1-A2-A1-H1-GEN-GEN",
+   "reversal_stations": [],
+   "coach_position": [
+    {
+     "sequence": 1,
+     "coach_name": "ENG",
+     "class_code": "LOCO",
+     "class_name": "Locomotive",
+     "coach_type": "LOCOMOTIVE",
+     "position_from_engine": 1,
+     "is_locomotive": true,
+     "locomotive_end": "FRONT"
+    },
+    {
+     "sequence": 2,
+     "coach_name": "SLRD",
+     "class_code": "SLR",
+     "class_name": "Luggage, brake & Divyangjan van",
+     "coach_type": "LUGGAGE_BRAKE",
+     "position_from_engine": 2,
+     "is_locomotive": false
+    },
+    {
+     "sequence": 3,
+     "coach_name": "GEN",
+     "class_code": "GS",
+     "class_name": "General (unreserved)",
+     "coach_type": "UNRESERVED",
+     "position_from_engine": 3,
+     "is_locomotive": false
+    },
+    {
+     "sequence": 4,
+     "coach_name": "GEN",
+     "class_code": "GS",
+     "class_name": "General (unreserved)",
+     "coach_type": "UNRESERVED",
+     "position_from_engine": 4,
+     "is_locomotive": false
+    },
+    {
+     "sequence": 5,
+     "coach_name": "S5",
+     "class_code": "SL",
+     "class_name": "Sleeper",
+     "coach_type": "RESERVED",
+     "position_from_engine": 5,
+     "is_locomotive": false
+    }
+   ]
+  },
+  "meta": {
+   "api_version": "v1",
+   "request_id": "req_01J5Z7Y8N2K4M6P8R0T2V4X6Z8",
+   "trace_id": "trc_01J5Z7Y8N2K4M6P8R0T2V4X6Z9",
+   "timestamp": "2026-12-26T17:11:30.388Z",
+   "freshness": {
+    "mode": "live",
+    "retrieved_at": "2026-12-26T17:11:30.388Z",
+    "sources": [
+     {
+      "confidence": "high"
+     }
+    ]
+   }
+  }
+ }
+}

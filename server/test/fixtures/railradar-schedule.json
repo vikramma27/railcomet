@@ -1,0 +1,130 @@
+{
+ "about": {
+  "url": "https://api.railradar.in/openapi.json",
+  "path": "/v1/trains/{number}",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the page has no whole example: put together from the schema and its per-field examples"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "train": {
+    "number": "19304",
+    "name": "Bhopal - Indore Express",
+    "type": "Mail/Express",
+    "category": "Premium",
+    "source": {
+     "code": "NDLS",
+     "name": "New Delhi",
+     "lat": 28.6139,
+     "lng": 77.209
+    },
+    "destination": {
+     "code": "RKMP",
+     "name": "Rani Kamlapati",
+     "lat": 28.6139,
+     "lng": 77.209
+    },
+    "runDays": [
+     "mon",
+     "wed"
+    ],
+    "distance": 705.5,
+    "duration": 510,
+    "classes": [
+     "SL",
+     "3A"
+    ]
+   },
+   "route": [
+    {
+     "sequence": 1,
+     "station": {
+      "code": "BPL",
+      "name": "BPL",
+      "lat": 28.6139,
+      "lng": 77.209
+     },
+     "arrival": null,
+     "departure": "22:30",
+     "arrivalDay": null,
+     "departureDay": 1,
+     "distance": 0,
+     "isHalt": true,
+     "platform": "1"
+    },
+    {
+     "sequence": 12,
+     "station": {
+      "code": "PASS",
+      "name": "PASS",
+      "lat": 28.6139,
+      "lng": 77.209
+     },
+     "arrival": "23:01",
+     "departure": "23:01",
+     "arrivalDay": 1,
+     "departureDay": 1,
+     "distance": 20.5,
+     "isHalt": false,
+     "platform": "1"
+    },
+    {
+     "sequence": 20,
+     "station": {
+      "code": "SHRN",
+      "name": "SHRN",
+      "lat": 28.6139,
+      "lng": 77.209
+     },
+     "arrival": "23:59",
+     "departure": "00:04",
+     "arrivalDay": 1,
+     "departureDay": 2,
+     "distance": 101,
+     "isHalt": true,
+     "platform": "1"
+    },
+    {
+     "sequence": 25,
+     "station": {
+      "code": "UJN",
+      "name": "UJN",
+      "lat": 28.6139,
+      "lng": 77.209
+     },
+     "arrival": "03:00",
+     "departure": "03:05",
+     "arrivalDay": 2,
+     "departureDay": 2,
+     "distance": 184,
+     "isHalt": true,
+     "platform": "1"
+    },
+    {
+     "sequence": 37,
+     "station": {
+      "code": "INDB",
+      "name": "INDB",
+      "lat": 28.6139,
+      "lng": 77.209
+     },
+     "arrival": "04:45",
+     "departure": null,
+     "arrivalDay": 2,
+     "departureDay": null,
+     "distance": 263.4,
+     "isHalt": true,
+     "platform": "1"
+    }
+   ]
+  },
+  "meta": {
+   "traceId": "9772f1c9-6ec6-4d9f-b269-a5210f33ec73",
+   "timestamp": "2026-11-02T19:00:00+05:30",
+   "executionTime": 25,
+   "source": "database"
+  }
+ }
+}

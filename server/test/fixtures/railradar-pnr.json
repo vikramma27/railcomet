@@ -1,0 +1,82 @@
+{
+ "about": {
+  "url": "https://api.railradar.in/openapi.json",
+  "path": "/v1/pnr/{pnr}",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the page has no whole example: put together from the schema and its per-field examples"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "pnrNumber": "1234567890",
+   "train": {
+    "number": "12952",
+    "name": "MUMBAI RAJDHANI",
+    "source": {
+     "code": "NDLS",
+     "name": "New Delhi",
+     "lat": 28.6139,
+     "lng": 77.209
+    },
+    "destination": {
+     "code": "MMCT",
+     "name": "Mumbai Central",
+     "lat": 28.6139,
+     "lng": 77.209
+    },
+    "boardingPoint": {
+     "code": "KOTA",
+     "name": "Kota Jn",
+     "lat": 28.6139,
+     "lng": 77.209
+    }
+   },
+   "journey": {
+    "date": "2026-08-20",
+    "class": "3A",
+    "quota": "GN",
+    "bookingFare": "2145"
+   },
+   "charting": {
+    "isPrepared": false,
+    "status": "Chart Not Prepared",
+    "chartUrl": null
+   },
+   "passengers": [
+    {
+     "passengerNumber": 1,
+     "bookingStatus": "WL/14/GN",
+     "currentStatus": "CNF",
+     "coach": "B4",
+     "berthNumber": 58,
+     "berthCode": "LB",
+     "coachPosition": "12",
+     "isConfirmed": true,
+     "isRAC": false,
+     "isWaitlisted": false,
+     "isCancelled": false
+    },
+    {
+     "passengerNumber": 2,
+     "bookingStatus": "WL/15/GN",
+     "currentStatus": "WL/2",
+     "coach": null,
+     "berthNumber": null,
+     "berthCode": null,
+     "coachPosition": null,
+     "isConfirmed": false,
+     "isRAC": false,
+     "isWaitlisted": true,
+     "isCancelled": false
+    }
+   ]
+  },
+  "meta": {
+   "traceId": "9772f1c9-6ec6-4d9f-b269-a5210f33ec73",
+   "timestamp": "2026-11-02T19:00:00+05:30",
+   "executionTime": 25,
+   "source": "database"
+  }
+ }
+}

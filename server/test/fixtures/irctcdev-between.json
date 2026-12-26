@@ -1,0 +1,75 @@
+{
+ "about": {
+  "url": "https://irctc.dev/llms-full.txt",
+  "read": "2026-12-27",
+  "shape": "documented by example only",
+  "note": "2. Find Trains, trimmed"
+ },
+ "body": {
+  "success": true,
+  "data": [
+   {
+    "trainNo": "12556",
+    "trainName": "GORAKHDHAM EXP",
+    "trainType": "SUPERFAST",
+    "fromStation": "NDLS",
+    "toStation": "GD",
+    "fromStationName": "NEW DELHI",
+    "toStationName": "GONDA JN",
+    "trainSrc": "BTI",
+    "trainDstn": "GKP",
+    "departure": "21:25",
+    "arrival": "07:00",
+    "durationMin": 575,
+    "durationStr": "9:35",
+    "runningDays": [
+     "Mon",
+     "Tue",
+     "Wed",
+     "Thu",
+     "Fri",
+     "Sat",
+     "Sun"
+    ],
+    "classes": [],
+    "distance": "631",
+    "estimatedFare": 372,
+    "halts": 4,
+    "fromStationDayOffset": 0,
+    "toStationDayOffset": 1
+   },
+   {
+    "trainNo": "12566",
+    "trainName": "BIHAR S KRANTI",
+    "trainType": "SUPERFAST",
+    "fromStation": "NDLS",
+    "toStation": "GD",
+    "fromStationName": "NEW DELHI",
+    "toStationName": "GONDA JN",
+    "trainSrc": "NDLS",
+    "trainDstn": "DBG",
+    "departure": "12:45",
+    "arrival": "22:26",
+    "durationMin": 581,
+    "durationStr": "9:41",
+    "runningDays": [
+     "Mon",
+     "Tue",
+     "Wed",
+     "Thu",
+     "Fri",
+     "Sat",
+     "Sun"
+    ],
+    "classes": [],
+    "distance": "639",
+    "estimatedFare": 376,
+    "halts": 4,
+    "fromStationDayOffset": 0,
+    "toStationDayOffset": 0
+   }
+  ],
+  "source": "irctc-api",
+  "isLive": false
+ }
+}

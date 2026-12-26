@@ -1,0 +1,69 @@
+{
+ "about": {
+  "url": "https://irctc.dev/llms-full.txt",
+  "read": "2026-12-27",
+  "shape": "documented by example only",
+  "note": "6. Fare Lookup, trimmed"
+ },
+ "body": {
+  "success": true,
+  "trainNumber": "12558",
+  "trainName": "SAPT KRANTI EXP",
+  "from": "ANVT",
+  "to": "NKE",
+  "quota": "GN",
+  "category": "Adult",
+  "availableClasses": [
+   {
+    "code": "1A",
+    "name": "First AC"
+   },
+   {
+    "code": "2A",
+    "name": "Second AC"
+   },
+   {
+    "code": "3A",
+    "name": "Third AC"
+   },
+   {
+    "code": "3E",
+    "name": "AC 3 Tier Economy"
+   },
+   {
+    "code": "SL",
+    "name": "Sleeper"
+   }
+  ],
+  "totalClasses": 5,
+  "fares": [
+   {
+    "class": "3E",
+    "className": "AC 3 Tier Economy",
+    "totalFare": 1205,
+    "breakup": {
+     "baseFare": 1062,
+     "reservationCharge": 40,
+     "superfastCharge": 45,
+     "gst": 58,
+     "cateringCharge": 0,
+     "dynamicFare": 0
+    }
+   },
+   {
+    "class": "SL",
+    "className": "Sleeper",
+    "totalFare": 505,
+    "breakup": {
+     "baseFare": 454,
+     "reservationCharge": 20,
+     "superfastCharge": 30,
+     "gst": 0,
+     "cateringCharge": 0,
+     "dynamicFare": 0
+    }
+   }
+  ],
+  "_cached": false
+ }
+}

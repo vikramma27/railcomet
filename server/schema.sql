@@ -1,0 +1,62 @@
+-- Railcomet's whole database. Safe to run again: nothing is dropped.
+-- No PNR, ticket or watchlist is ever stored here.
+
+-- One row per source: health, breaker and allowance ledger.
+CREATE TABLE IF NOT EXISTS sources (
+  id TEXT PRIMARY KEY,
+  key_fp TEXT,                          -- 8 characters of a hash, to notice a changed key
+  last_try INTEGER, last_ok INTEGER,
+  last_err_at INTEGER, err_kind TEXT, err_text TEXT,
+  fails INTEGER NOT NULL DEFAULT 0,
+  open_until INTEGER NOT NULL DEFAULT 0,
+  min_key INTEGER, min_used INTEGER NOT NULL DEFAULT 0,
+  day_key TEXT, day_used INTEGER NOT NULL DEFAULT 0, day_user INTEGER NOT NULL DEFAULT 0,
+  month_key TEXT, month_used INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO sources(id) VALUES
+  ('railradar'),('railcore'),('irctcdev'),('indianrailapi'),('railkit'),('sr-press'),('fcm');
+
+CREATE TABLE IF NOT EXISTS events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,  -- the cursor phones ask with
+  id TEXT NOT NULL UNIQUE,
+  slot TEXT NOT NULL,                     -- train, subject and date: what the event is about
+  detail TEXT NOT NULL,
+  source TEXT NOT NULL,
+  rank INTEGER NOT NULL,                  -- 3 official, 2 third_party, 1 unconfirmed
+  active INTEGER NOT NULL DEFAULT 1,      -- 0 once a later event replaces it
+  last_date TEXT,
+  created_at INTEGER NOT NULL,
+  body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_slot ON events(slot);
+CREATE INDEX IF NOT EXISTS events_created ON events(created_at);
+
+-- What each source listed last time, to see changes without reading the events table.
+CREATE TABLE IF NOT EXISTS lists (
+  source TEXT PRIMARY KEY,
+  hash TEXT, items TEXT NOT NULL DEFAULT '',
+  pending INTEGER NOT NULL DEFAULT 0,
+  etag TEXT, modified TEXT,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY,
+  token TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  pending INTEGER NOT NULL DEFAULT 0,     -- events not yet announced to this phone
+  fails INTEGER NOT NULL DEFAULT 0,
+  retry_at INTEGER NOT NULL DEFAULT 0,
+  last_ok INTEGER
+);
+
+-- Short-lived answers. A PNR never gets here.
+CREATE TABLE IF NOT EXISTS cache (
+  key TEXT PRIMARY KEY, source TEXT NOT NULL, body TEXT NOT NULL,
+  fetched_at INTEGER NOT NULL, expires_at INTEGER NOT NULL
+);
+
+-- Small working values: Google's hourly access token, the request counter.
+CREATE TABLE IF NOT EXISTS kv (
+  key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NOT NULL
+);

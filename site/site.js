@@ -4,7 +4,6 @@
   const lerp = (a, b, k) => a + (b - a) * k, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = k => k * k * (3 - 2 * k);
   const wide = () => innerWidth > 800;
   const GOLD = '#ffd27a', OK = '#3fe09a', LATE = '#ffb02e', BAD = '#ff5a4d', NEW = '#6fb8ff', MAIL = 'MAS AJJ KPD JTJ KPN SBC'.split(' ');
-  const CITY = ['MS', 'MDU', 'TPJ', 'SBC', 'CBE', 'TEN', 'VM', 'SA', 'RMM', 'NCJ', 'PDY'];
   let S, line, mail, ready = false;
 
   const label = (list, hot) => { const L = $('#labels'); L.replaceChildren(); Scene.labels(list.map(c => { const el = document.createElement('span'); el.textContent = P[c][0].replace('Chennai Egmore', 'Chennai'); if (c === hot) el.className = 'hot'; L.append(el); return { c, el, top: 90 }; })); };
@@ -16,7 +15,7 @@
 
   // k runs from 0 to 1 while a chapter is on screen. cam gives the camera, clock the time of day, enter happens once.
   const CH = {
-    top: { clock: k => 1056 + k * 26, cam: k => ({ ...Scene.at(lerp(11.6, 11.2, k), lerp(79.7, 79.2, k)), dist: lerp(17.5, 12.5, k), pitch: lerp(27, 33, k), head: lerp(-6, 16, k) }), enter() { label(CITY); }, tick() { Scene.setTrains(crowd(0)); } },
+    top: { clock: k => 1052 + k * 30, cam: k => ({ ...Scene.at(lerp(11.2, 11.2, k), lerp(79.2, 79.2, k)), dist: lerp(13.5, 11, k), pitch: lerp(17, 30, k), head: lerp(-62, -8, k) }), enter() { label(['MS', 'MDU', 'TPJ', 'SBC', 'SA', 'VM', 'RMM', 'PDY']); }, tick() { Scene.setTrains(crowd(0)); } },
     route: { clock: k => 1085 + k * 60, cam: k => ({ ...Scene.at(lerp(11.5, 10.9, k), lerp(79.2, 78.7, k)), dist: lerp(8.6, 6.2, k), pitch: lerp(35, 27, k), head: lerp(22, 38, k) }), enter() { label(['MS', 'VM', 'TPJ', 'DG', 'MDU', 'CGL', 'SA', 'PDY']); }, tick() { Scene.setTrains([...crowd(1), comet('n', DOWN.slice(1, 8), flow(.4, 1.6), NEW, { main: 1 })]); } },
     cancel: { clock: () => 1240, cam: k => { const p = mail.pos(1.05); return { x: p[0], z: p[1], dist: lerp(2.7, 2.2, k), pitch: lerp(24, 19, k), head: lerp(-62, -40, k), speed: 2.6 }; }, hit: 0,
       enter() { label([]); this.hit = 0; const n = ++this.n; Scene.setTrains([comet('mail', MAIL, 0, OK, { s: 1.05, main: 1, star: 1 })]); setTimeout(() => { if (cur !== 'cancel' || n !== this.n) return; this.hit = 1; Scene.setTrains([comet('mail', MAIL, 0, '#ff6a5b', { s: 1.05, main: 1, star: 1, broken: 1 })]); Scene.play('cancel', 'mail', () => { if (cur === 'cancel') Scene.alarm(1, '#ff2414'); }); }, Scene.STILL ? 0 : 650); }, n: 0, leave() { Scene.alarm(0); } },
@@ -33,12 +32,12 @@
     requestAnimationFrame(loop); if (document.hidden || now - last < 15) return; last = now;
     secs.forEach((s, i) => { if (Scene.STILL || s.id === 'get') return; const r = s.getBoundingClientRect(), h = innerHeight, a = i ? clamp((h * .62 - r.top) / (h * .42)) : 1, b = clamp((r.bottom - h * .55) / (h * .4)), o = Math.min(a, b); say[i].style.setProperty('--o', ease(o).toFixed(3)); say[i].style.setProperty('--y', `${((1 - a) * 46 - (1 - b) * 30).toFixed(1)}px`); say[i].style.visibility = o < .01 ? 'hidden' : ''; });
     if (!ready) return; const [id, k] = place(), v = CH[id]; if (id !== cur) enter(id);
-    Scene.cx = wide() ? (id === 'get' ? .5 : .69) : .5; const cy = wide() ? (id === 'platform' ? .5 : .52) : .3; Station.cy = cy; Scene.setClock(v.clock(k));
-    if (v.cam) { const c = v.cam(k); Scene.look({ speed: 3, ...c, dist: c.dist * (wide() ? 1 : 1.12), cy }); } v.tick && v.tick(k);
+    Scene.cx = wide() ? (id === 'get' ? .5 : .69) : id === 'platform' ? .68 : .5; const cy = wide() ? (id === 'platform' ? .5 : .52) : .3; Station.cy = cy; Scene.setClock(v.clock(k));
+    if (v.cam) { const c = v.cam(k); Scene.look({ speed: 3, ...c, dist: c.dist * (wide() ? 1 : 1.12), head: c.head + (!wide() && id === 'top' ? 44 : 0), cy }); } v.tick && v.tick(k);
   };
 
   // Only call it a download once there is a file to download.
-  fetch('https://api.github.com/repos/vikramma27/railcomet/releases/latest').then(r => r.ok ? r.json() : null).then(r => {
+  fetch('https://api.github.com/repos/vikramma27/railcomet/releases?per_page=1').then(r => r.ok ? r.json() : []).then(([r]) => {
     const a = r && r.assets.find(x => /^railcomet[-.\d]*\.apk$/i.test(x.name)); if (!a) return;
     const b = $('#apk'); b.href = a.browser_download_url; b.textContent = 'Download for Android'; document.querySelectorAll('[data-get]').forEach(x => { x.textContent = 'Download for Android'; });
     $('#state').textContent = `Version ${r.tag_name.replace(/^v/, '')}, ${(a.size / 1048576).toFixed(0)} MB. Open the file on your phone and allow the installation when Android asks.`;

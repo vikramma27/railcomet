@@ -8,7 +8,7 @@ h1,h2,h3,p,ul{margin:0;padding:0}ul{list-style:none}a{color:inherit}
 #stage{position:fixed;inset:0;height:100lvh}#stage canvas{width:100%;height:100%;display:block}
 #labels{position:absolute;inset:0;overflow:hidden}#labels span{position:absolute;left:0;top:0;font-size:15px;font-weight:600;line-height:22px;white-space:nowrap;text-shadow:0 0 4px #04101f,0 0 10px #04101f,0 1px 2px #04101f;transition:opacity .25s;opacity:0}#labels .hot{font-size:19px;color:#ffe3a6}
 #labels .tag{background:#ffbe3d;color:#1c1202;text-shadow:none;padding:4px 12px;border-radius:7px;font-size:18px;font-weight:700}
-#shade{position:fixed;inset:0;height:100lvh;pointer-events:none;background:linear-gradient(90deg,#050b18d9,#050b1894 34%,#050b1800 62%),linear-gradient(#050b1899,#050b1800 18%)}
+#shade{position:fixed;inset:0;height:100lvh;pointer-events:none;background:linear-gradient(270deg,#050b18b8,#050b1800 15%),linear-gradient(90deg,#050b18d9,#050b1894 34%,#050b1800 62%),linear-gradient(#050b1899,#050b1800 18%)}
 header{position:fixed;z-index:5;inset:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px var(--pad)}
 .brand{display:flex;align-items:center;gap:9px;font-size:23px;font-weight:700;text-decoration:none}.brand svg{width:32px;height:32px}
 header nav{display:flex;align-items:center;gap:clamp(14px,2vw,30px);font-size:17px;font-weight:600}header nav a{text-decoration:none;padding:10px 0;text-shadow:0 1px 6px #04101f}header nav a:hover{color:var(--gold)}

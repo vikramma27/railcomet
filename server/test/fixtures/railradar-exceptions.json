@@ -1,0 +1,216 @@
+{
+ "about": {
+  "url": "https://api.railradar.in/openapi.json",
+  "path": "/v1/trains/exceptions",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the page has no whole example: put together from the schema and its per-field examples"
+ },
+ "body": {
+  "success": true,
+  "data": {
+   "summary": {
+    "total": 4,
+    "cancelled": 1,
+    "partiallyCancelled": 1,
+    "partialSource": 0,
+    "partialDestination": 1,
+    "diverted": 1,
+    "rescheduled": 2,
+    "updatedAt": "2026-11-02T08:32:00.925Z"
+   },
+   "trains": [
+    {
+     "trainNumber": "06106",
+     "trainName": "Santragachi - Kochuveli Special",
+     "trainType": "Mail/Express",
+     "startDate": "2026-11-01",
+     "sourceStation": {
+      "code": "SRC",
+      "name": "Santragachi Jn",
+      "sequence": null
+     },
+     "destinationStation": {
+      "code": "TVCN",
+      "name": "Thiruvananthapuram North",
+      "sequence": null
+     },
+     "sourceStationCode": "SRC",
+     "sourceStationName": "Santragachi Jn",
+     "destinationStationCode": "TVCN",
+     "destinationStationName": "Thiruvananthapuram North (Kochuveli)",
+     "status": "cancelled",
+     "primaryType": "CANCELLED",
+     "message": "This train service has been cancelled/discontinued.",
+     "exceptions": [
+      {
+       "type": "CANCELLED",
+       "message": "This train service has been cancelled/discontinued."
+      }
+     ],
+     "lastUpdatedAt": "2026-11-02T13:30:00+05:30"
+    },
+    {
+     "trainNumber": "12002",
+     "trainName": "Bhopal Shatabdi",
+     "trainType": "Mail/Express",
+     "startDate": "2026-11-02",
+     "sourceStation": {
+      "code": "SRC",
+      "name": "Santragachi Jn",
+      "sequence": null
+     },
+     "destinationStation": {
+      "code": "TVCN",
+      "name": "Thiruvananthapuram North",
+      "sequence": null
+     },
+     "sourceStationCode": "SRC",
+     "sourceStationName": "Santragachi Jn",
+     "destinationStationCode": "TVCN",
+     "destinationStationName": "Thiruvananthapuram North (Kochuveli)",
+     "status": "not-started",
+     "primaryType": "RESCHEDULED",
+     "message": "Rescheduled by 130 minutes.",
+     "exceptions": [
+      {
+       "type": "RESCHEDULED",
+       "message": "Rescheduled by 130 minutes.",
+       "rescheduled": {
+        "station": {
+         "code": "NDLS",
+         "name": "New Delhi",
+         "sequence": null
+        },
+        "newDepartureTime": "18:55",
+        "newDepartureDate": "02-Nov",
+        "delayMinutes": 130
+       }
+      }
+     ],
+     "lastUpdatedAt": "2026-11-02T13:30:00+05:30"
+    },
+    {
+     "trainNumber": "11002",
+     "trainName": "Nandigram Express",
+     "trainType": "Mail/Express",
+     "startDate": "2026-11-02",
+     "sourceStation": {
+      "code": "SRC",
+      "name": "Santragachi Jn",
+      "sequence": null
+     },
+     "destinationStation": {
+      "code": "TVCN",
+      "name": "Thiruvananthapuram North",
+      "sequence": null
+     },
+     "sourceStationCode": "SRC",
+     "sourceStationName": "Santragachi Jn",
+     "destinationStationCode": "TVCN",
+     "destinationStationName": "Thiruvananthapuram North (Kochuveli)",
+     "status": "running",
+     "primaryType": "PARTIALLY_CANCELLED",
+     "message": "Partially cancelled.",
+     "exceptions": [
+      {
+       "type": "PARTIALLY_CANCELLED",
+       "message": "Partially cancelled.",
+       "partiallyCancelled": {
+        "changeType": "DESTINATION",
+        "cancelledFrom": {
+         "code": "DR",
+         "name": "Dadar",
+         "sequence": null
+        },
+        "cancelledTo": {
+         "code": "CSMT",
+         "name": "Mumbai CSMT",
+         "sequence": null
+        },
+        "newStation": {
+         "code": "DR",
+         "name": "Dadar",
+         "sequence": null
+        }
+       }
+      }
+     ],
+     "lastUpdatedAt": "2026-11-02T13:30:00+05:30"
+    },
+    {
+     "trainNumber": "19304",
+     "trainName": "Bhopal - Indore Express",
+     "trainType": "Mail/Express",
+     "startDate": "2026-11-02",
+     "sourceStation": {
+      "code": "SRC",
+      "name": "Santragachi Jn",
+      "sequence": null
+     },
+     "destinationStation": {
+      "code": "TVCN",
+      "name": "Thiruvananthapuram North",
+      "sequence": null
+     },
+     "sourceStationCode": "SRC",
+     "sourceStationName": "Santragachi Jn",
+     "destinationStationCode": "TVCN",
+     "destinationStationName": "Thiruvananthapuram North (Kochuveli)",
+     "status": "running",
+     "primaryType": "MULTIPLE",
+     "message": "Multiple",
+     "exceptions": [
+      {
+       "type": "MULTIPLE",
+       "message": "Multiple",
+       "multipleExceptions": [
+        {
+         "type": "RESCHEDULED",
+         "message": "Rescheduled by 130 minutes.",
+         "rescheduled": {
+          "station": {
+           "code": "NDLS",
+           "name": "New Delhi",
+           "sequence": null
+          },
+          "newDepartureTime": "18:55",
+          "newDepartureDate": "02-Nov",
+          "delayMinutes": 130
+         }
+        },
+        {
+         "type": "DIVERTED",
+         "message": "Diverted.",
+         "diverted": {
+          "diversionFrom": {
+           "code": "KJME",
+           "name": "Kajoragram",
+           "sequence": null
+          },
+          "diversionTo": {
+           "code": "NDLS",
+           "name": "New Delhi",
+           "sequence": null
+          },
+          "cancelledStationCodes": [
+           "AGC",
+           "MTJ"
+          ]
+         }
+        }
+       ]
+      }
+     ],
+     "lastUpdatedAt": "2026-11-02T13:30:00+05:30"
+    }
+   ]
+  },
+  "meta": {
+   "traceId": "9772f1c9-6ec6-4d9f-b269-a5210f33ec73",
+   "timestamp": "2026-11-02T19:00:00+05:30",
+   "executionTime": 25,
+   "source": "database"
+  }
+ }
+}

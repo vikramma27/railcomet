@@ -1,0 +1,185 @@
+// Railcomet's server. Every address is in docs/contracts.md section 3.
+import { Fail, failure, refused, send, success } from './answer.js';
+import { feed } from './events.js';
+import { onClock } from './cron.js';
+import { health } from './health.js';
+import { sha256 } from './hash.js';
+import { ask } from './layers.js';
+import { client, pushProblem, sendTest } from './push.js';
+import { addDays, isDate, ist, istDate, MINUTE } from './time.js';
+
+const PHONES = 5, PER_MINUTE = 120, WRONG_PER_MINUTE = 20;
+const CLASSES = new Set(['1A', '2A', '3A', '3E', 'CC', 'EC', 'EA', 'FC', 'SL', '2S', 'GS', 'VS', 'VC', 'EV']);
+const QUOTAS = new Set(['GN', 'TQ', 'PT', 'LD', 'SS', 'HP', 'DF', 'FT', 'YU', 'DP', 'PH']);
+
+const wrong = (say) => new Fail('bad_request', say);
+
+/** Same time taken whatever is wrong with the token: both sides are hashed, every byte compared. */
+function allowed(request, env) {
+  const sent = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
+  const own = (env.APP_TOKEN ?? '').trim(), a = sha256(sent), b = sha256(own);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0 && own !== '';
+}
+
+/** Wrong tokens are counted in memory only, so a stranger can never use up the database's allowance. */
+function doorkeeper() {
+  const strangers = new Map();
+  return (request, now) => {
+    const minute = Math.floor(now / MINUTE);
+    if (strangers.size > 500) strangers.clear();
+    const who = request.headers.get('cf-connecting-ip') ?? '', was = strangers.get(who);
+    const n = was?.minute === minute ? was.n + 1 : 1;
+    strangers.set(who, { minute, n });
+    return n > WRONG_PER_MINUTE;
+  };
+}
+
+async function tooFast(db, now) {
+  const minute = Math.floor(now / MINUTE);
+  const r = await db.prepare(`INSERT INTO kv(key, value, expires_at) VALUES ('minute', ?1, ?2)
+    ON CONFLICT(key) DO UPDATE SET value = CASE WHEN expires_at = ?2 THEN CAST(value AS INTEGER) + 1 ELSE 1 END, expires_at = ?2
+    RETURNING CAST(value AS INTEGER) AS n`).bind('1', (minute + 1) * MINUTE).first();
+  return r.n > PER_MINUTE;
+}
+
+async function body(request) {
+  const text = await request.text();
+  if (text.length > 8192) throw wrong('That is too much data.');
+  try {
+    const v = JSON.parse(text);
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+  } catch { /* told below */ }
+  throw wrong('The request is not valid JSON.');
+}
+
+const trainNo = (v) => { if (!/^\d{5}$/.test(v ?? '')) throw wrong('A train number has five digits.'); return v; };
+const station = (v, what) => {
+  const s = (v ?? '').toUpperCase();
+  if (!/^[A-Z0-9]{1,6}$/.test(s)) throw wrong(`The ${what} station code is not right.`);
+  return s;
+};
+function day(v, now, { optional = false } = {}) {
+  if (!v && optional) return null;
+  if (!isDate(v)) throw wrong('A date looks like 2027-01-31.');
+  const today = istDate(now);
+  if (v < addDays(today, -30) || v > addDays(today, 130)) throw wrong('That date is too far away.');
+  return v;
+}
+const pick = (v, set, usual, say) => {
+  const s = (v || usual || '').toUpperCase();
+  if (!set.has(s)) throw wrong(say);
+  return s;
+};
+const deviceId = (v) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw wrong('The phone id is not right.'); return v; };
+
+const answer = async (ctx, what, params) => {
+  const r = await ask(ctx, what, params);
+  return success(ctx.now(), r.data, r.source, r.fetchedAt);
+};
+
+async function register(ctx, request) {
+  const b = await body(request), id = deviceId(b.id), now = ctx.now();
+  if (typeof b.token !== 'string' || !/^[\w:.-]{20,4096}$/.test(b.token)) throw wrong('The push token is not right.');
+  const [, put] = await ctx.db.batch([
+    // The same phone after a reinstall: a new id with the token it already had.
+    ctx.db.prepare('DELETE FROM devices WHERE token = ?1 AND id <> ?2').bind(b.token, id),
+    ctx.db.prepare(`INSERT INTO devices(id, token, created_at, updated_at) SELECT ?1, ?2, ?3, ?3
+      WHERE (SELECT COUNT(*) FROM devices WHERE id <> ?1) < ?4
+      ON CONFLICT(id) DO UPDATE SET token = excluded.token, updated_at = excluded.updated_at, fails = 0, retry_at = 0
+      RETURNING id`).bind(id, b.token, now, PHONES),
+  ]);
+  if (!put.results.length) throw wrong('Five phones are registered already. Forget one of them first.');
+  return success(now, { id, registered: true });
+}
+
+async function testPush(ctx, request) {
+  const id = deviceId((await body(request)).id);
+  const stop = pushProblem(ctx.env);
+  if (stop) throw new Fail('not_configured', stop + '.');
+  const r = await sendTest(ctx, id);
+  if (!r) throw new Fail('not_found', 'This phone is not registered.');
+  if (r.gone) throw new Fail('not_found', 'Firebase no longer knows this phone. Open the app on it to register again.');
+  if (!r.sent) {
+    const why = await ctx.db.prepare("SELECT err_text FROM sources WHERE id = 'fcm'").first();
+    throw new Fail('down', (why?.err_text ?? 'The message could not be sent') + '.');
+  }
+  return success(ctx.now(), { sent: true });
+}
+
+const ROUTES = [
+  ['GET', /^\/v1\/health$/, async (ctx) => success(ctx.now(), await health(ctx))],
+  ['GET', /^\/v1\/config$/, async (ctx) => {
+    const c = client(ctx.env);
+    if (!c) throw new Fail('not_configured', 'The Firebase client settings are not saved yet.');
+    return success(ctx.now(), { projectId: c.projectId, senderId: c.senderId, appId: c.appId, apiKey: c.apiKey });
+  }],
+  ['POST', /^\/v1\/devices$/, (ctx, _, __, request) => register(ctx, request)],
+  ['DELETE', /^\/v1\/devices\/([^/]+)$/, async (ctx, m) => {
+    const r = await ctx.db.prepare('DELETE FROM devices WHERE id = ?1 RETURNING id').bind(deviceId(m[1])).first();
+    return success(ctx.now(), { removed: Boolean(r) });
+  }],
+  ['POST', /^\/v1\/test-push$/, (ctx, _, __, request) => testPush(ctx, request)],
+  ['GET', /^\/v1\/events$/, async (ctx, _, q) => {
+    const since = q.get('since') || null;
+    if (since !== null && !/^\d{1,15}$/.test(since)) throw wrong('The cursor is not right.');
+    const now = ctx.now(), data = await feed(ctx.db, since === null ? null : Number(since), now);
+    return send(200, `{"ok":true,"serverTime":"${ist(now)}","source":null,"fetchedAt":"${ist(now)}","data":${data}}`);
+  }],
+  ['GET', /^\/v1\/live\/([^/]+)$/, (ctx, m, q) => answer(ctx, 'live', { train: trainNo(m[1]), date: day(q.get('date'), ctx.now(), { optional: true }) })],
+  ['GET', /^\/v1\/board\/([^/]+)$/, (ctx, m) => answer(ctx, 'board', { station: station(m[1], 'board') })],
+  ['GET', /^\/v1\/coach\/([^/]+)$/, (ctx, m) => answer(ctx, 'coach', { train: trainNo(m[1]) })],
+  ['GET', /^\/v1\/schedule\/([^/]+)$/, (ctx, m) => answer(ctx, 'schedule', { train: trainNo(m[1]) })],
+  ['GET', /^\/v1\/between$/, (ctx, _, q) => {
+    const p = { from: station(q.get('from'), 'first'), to: station(q.get('to'), 'second'), date: day(q.get('date'), ctx.now()) };
+    if (p.from === p.to) throw wrong('The two stations are the same.');
+    return answer(ctx, 'between', p);
+  }],
+  ['POST', /^\/v1\/pnr$/, async (ctx, _, __, request) => {
+    const { pnr } = await body(request);
+    if (typeof pnr !== 'string' || !/^\d{10}$/.test(pnr)) throw wrong('A PNR has ten digits.');
+    return answer(ctx, 'pnr', { pnr });
+  }],
+  ['GET', /^\/v1\/seats$/, (ctx, _, q) => answer(ctx, 'seats', trip(q, ctx.now(), false))],
+  ['GET', /^\/v1\/fare$/, (ctx, _, q) => answer(ctx, 'fare', trip(q, ctx.now(), true))],
+];
+
+const trip = (q, now, dateOptional) => ({
+  train: trainNo(q.get('train')), from: station(q.get('from'), 'first'), to: station(q.get('to'), 'second'),
+  date: day(q.get('date'), now, { optional: dateOptional }),
+  class: pick(q.get('class'), CLASSES, null, 'That class is not known.'), quota: pick(q.get('quota'), QUOTAS, 'GN', 'That quota is not known.'),
+});
+
+/** `tools` lets the tests supply a clock, a dice and a pretend internet. */
+export function server(tools = {}) {
+  const now = tools.now ?? Date.now, random = tools.random ?? Math.random;
+  const pestering = doorkeeper();
+  const context = (env) => ({ env, db: env.DB, now, random, fetch: tools.fetch ?? ((...a) => fetch(...a)) });
+  return {
+    async fetch(request, env) {
+      const at = now();
+      try {
+        if (!allowed(request, env)) {
+          return pestering(request, at) ? send(429, { ok: false, serverTime: ist(at) }) : refused(at);
+        }
+        const ctx = context(env), url = new URL(request.url);
+        if (await tooFast(ctx.db, at)) throw new Fail('quota', 'Too many requests in one minute. Wait a moment.');
+        const here = ROUTES.map(([method, re, run]) => [method, re.exec(url.pathname), run]).filter(([, m]) => m);
+        if (!here.length) throw new Fail('not_found', 'There is nothing at this address.');
+        const route = here.find(([method]) => method === request.method);
+        if (!route) throw new Fail('bad_request', 'This address does not take that kind of request.', 405);
+        return await route[2](ctx, route[1], url.searchParams, request);
+      } catch (e) {
+        // Only our own wording leaves the server; an unexpected error is not described or logged,
+        // because its text could hold an address with a PNR or a key in it.
+        return failure(at, e instanceof Fail ? e : new Fail('down', 'The server had a problem. Try again in a moment.', 500));
+      }
+    },
+    async scheduled(controller, env) {
+      await onClock({ ...context(env), now: tools.now ?? (() => Math.max(controller.scheduledTime ?? 0, 0) || Date.now()) }, controller.cron);
+    },
+  };
+}
+
+export default server();
