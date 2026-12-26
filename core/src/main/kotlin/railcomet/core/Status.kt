@@ -21,6 +21,8 @@ import java.time.LocalDate
 @Serializable data class Quota(val period: String? = null, val used: Int? = null, val limit: Int? = null, val resetAt: String? = null, val today: Int? = null, val todayLimit: Int? = null)
 @Serializable data class Health(val id: String, val name: String, val label: Label = Label.THIRD_PARTY, val state: String = "unknown", val message: String? = null, val lastSuccess: String? = null, val lastErrorAt: String? = null, val quota: Quota? = null)
 @Serializable data class Healths(val sources: List<Health> = emptyList())
+@Serializable data class FirebaseConfig(val projectId: String, val senderId: String, val appId: String, val apiKey: String)
+@Serializable data class EventPage(val events: List<RailEvent> = emptyList(), val cursor: String = "0")
 
 /** Something fetched, with who said it and when. Nothing is shown without these two. */
 @Serializable data class Kept<T>(val data: T, val source: Source, val at: String) { val time: Instant get() = instant(at) ?: Instant.EPOCH }

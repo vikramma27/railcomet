@@ -1,0 +1,33 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railradar",
+  "name": "RailRadar",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trainNo": "12952",
+  "trainName": "MUMBAI RAJDHANI",
+  "date": "2026-08-20",
+  "from": "KOTA",
+  "to": "MMCT",
+  "class": "3A",
+  "chart": false,
+  "passengers": [
+   {
+    "booking": "WL/14/GN",
+    "current": "CNF",
+    "coach": "B4",
+    "berth": "58 LB"
+   },
+   {
+    "booking": "WL/15/GN",
+    "current": "WL/2",
+    "coach": null,
+    "berth": null
+   }
+  ]
+ }
+}

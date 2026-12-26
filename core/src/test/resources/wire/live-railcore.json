@@ -1,0 +1,69 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railcore",
+  "name": "RailCore",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trainNo": "12723",
+  "trainName": "Telangana Express",
+  "startDate": "2026-12-26",
+  "state": "running",
+  "delayMin": 23,
+  "lastStation": "MKDI",
+  "lastStationTime": null,
+  "nextStation": "BPQ",
+  "lat": 19.551,
+  "lon": 79.476,
+  "reportedAt": "2026-12-26T11:34:11+05:30",
+  "stops": [
+   {
+    "code": "HYB",
+    "schArr": null,
+    "schDep": "2026-12-26T06:00:00+05:30",
+    "expArr": null,
+    "expDep": "2026-12-26T06:43:14+05:30",
+    "delayMin": 43,
+    "platform": "5",
+    "platformConfirmed": false,
+    "done": true
+   },
+   {
+    "code": "SKZR",
+    "schArr": "2026-12-26T10:39:00+05:30",
+    "schDep": "2026-12-26T10:40:00+05:30",
+    "expArr": "2026-12-26T11:13:18+05:30",
+    "expDep": "2026-12-26T11:17:07+05:30",
+    "delayMin": 37,
+    "platform": "1",
+    "platformConfirmed": false,
+    "done": true
+   },
+   {
+    "code": "BPQ",
+    "schArr": "2026-12-26T11:55:00+05:30",
+    "schDep": "2026-12-26T12:00:00+05:30",
+    "expArr": "2026-12-26T12:01:00+05:30",
+    "expDep": "2026-12-26T12:06:00+05:30",
+    "delayMin": 6,
+    "platform": "4",
+    "platformConfirmed": false,
+    "done": false
+   },
+   {
+    "code": "NDLS",
+    "schArr": "2026-12-27T07:45:00+05:30",
+    "schDep": null,
+    "expArr": "2026-12-27T08:07:00+05:30",
+    "expDep": null,
+    "delayMin": 22,
+    "platform": null,
+    "platformConfirmed": false,
+    "done": false
+   }
+  ]
+ }
+}

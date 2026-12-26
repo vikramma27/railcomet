@@ -1,0 +1,22 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railradar",
+  "name": "RailRadar",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trainNo": "12952",
+  "coaches": [
+   "ENG",
+   "EOG",
+   "B1",
+   "A1",
+   "H1",
+   "EOG"
+  ],
+  "confirmed": false
+ }
+}

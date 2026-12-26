@@ -1,0 +1,24 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railradar",
+  "name": "RailRadar",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "days": [
+   {
+    "date": "2026-10-29",
+    "status": "RAC 84/RAC 50",
+    "count": 50
+   },
+   {
+    "date": "2026-10-30",
+    "status": "AVAILABLE-0002",
+    "count": 2
+   }
+  ]
+ }
+}

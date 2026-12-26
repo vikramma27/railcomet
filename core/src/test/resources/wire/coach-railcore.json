@@ -1,0 +1,21 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railcore",
+  "name": "RailCore",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trainNo": "12656",
+  "coaches": [
+   "ENG",
+   "SLRD",
+   "GEN",
+   "GEN",
+   "S5"
+  ],
+  "confirmed": false
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railradar",
+  "name": "RailRadar",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trains": [
+   {
+    "no": "19304",
+    "name": "Bhopal - Indore Express",
+    "type": "EXP",
+    "from": "UJN",
+    "to": "INDB",
+    "dep": 185,
+    "arr": 285,
+    "days": "1100000",
+    "classes": null
+   }
+  ]
+ }
+}

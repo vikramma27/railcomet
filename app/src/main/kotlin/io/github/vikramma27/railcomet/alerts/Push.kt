@@ -14,7 +14,6 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
-import io.github.vikramma27.railcomet.data.FirebaseConfig
 import io.github.vikramma27.railcomet.data.No
 import io.github.vikramma27.railcomet.data.Ok
 import io.github.vikramma27.railcomet.data.Repo

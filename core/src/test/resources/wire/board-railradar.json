@@ -1,0 +1,43 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railradar",
+  "name": "RailRadar",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "station": "INDB",
+  "rows": [
+   {
+    "trainNo": "12920",
+    "trainName": "Malwa SF Express",
+    "from": "SVDK",
+    "to": "DADN",
+    "schArr": "2026-11-02T13:35:00+05:30",
+    "schDep": "2026-11-02T13:45:00+05:30",
+    "expArr": "2026-11-02T13:35:00+05:30",
+    "expDep": "2026-11-02T13:45:00+05:30",
+    "delayMin": 0,
+    "platform": "4",
+    "platformConfirmed": false,
+    "state": "running"
+   },
+   {
+    "trainNo": "19304",
+    "trainName": "Bhopal - Indore Express",
+    "from": "BPL",
+    "to": "INDB",
+    "schArr": "2026-11-02T16:45:00+05:30",
+    "schDep": null,
+    "expArr": "2026-11-02T16:45:00+05:30",
+    "expDep": null,
+    "delayMin": null,
+    "platform": null,
+    "platformConfirmed": false,
+    "state": "cancelled"
+   }
+  ]
+ }
+}

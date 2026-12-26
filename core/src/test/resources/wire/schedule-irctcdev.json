@@ -1,0 +1,82 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "irctcdev",
+  "name": "irctc.dev",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "no": "26502",
+  "name": "VANDE BHARAT EXP",
+  "type": "VB",
+  "days": "1111101",
+  "classes": null,
+  "validFrom": null,
+  "validTo": null,
+  "src": "irctcdev",
+  "stops": [
+   {
+    "c": "GKP",
+    "a": null,
+    "d": 340,
+    "km": 0
+   },
+   {
+    "c": "CPJ",
+    "a": 384,
+    "d": 386,
+    "km": 40
+   },
+   {
+    "c": "BUG",
+    "a": 450,
+    "d": 452,
+    "km": 109
+   },
+   {
+    "c": "NKE",
+    "a": 488,
+    "d": 490,
+    "km": 151
+   },
+   {
+    "c": "BTH",
+    "a": 516,
+    "d": 518,
+    "km": 187
+   },
+   {
+    "c": "SGL",
+    "a": 534,
+    "d": 536,
+    "km": 209
+   },
+   {
+    "c": "BMKI",
+    "a": 558,
+    "d": 560,
+    "km": 231
+   },
+   {
+    "c": "MFP",
+    "a": 645,
+    "d": 650,
+    "km": 310
+   },
+   {
+    "c": "HJP",
+    "a": 703,
+    "d": 705,
+    "km": 364
+   },
+   {
+    "c": "PPTA",
+    "a": 765,
+    "d": null,
+    "km": 384
+   }
+  ]
+ }
+}

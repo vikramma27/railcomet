@@ -1,0 +1,36 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "irctcdev",
+  "name": "irctc.dev",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trains": [
+   {
+    "no": "12556",
+    "name": "GORAKHDHAM EXP",
+    "type": "SF",
+    "from": "NDLS",
+    "to": "GD",
+    "dep": 1285,
+    "arr": 1860,
+    "days": null,
+    "classes": null
+   },
+   {
+    "no": "12566",
+    "name": "BIHAR S KRANTI",
+    "type": "SF",
+    "from": "NDLS",
+    "to": "GD",
+    "dep": 765,
+    "arr": 1346,
+    "days": null,
+    "classes": null
+   }
+  ]
+ }
+}

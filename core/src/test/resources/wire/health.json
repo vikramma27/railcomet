@@ -1,0 +1,113 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": null,
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "sources": [
+   {
+    "id": "sr-press",
+    "name": "Southern Railway",
+    "label": "official",
+    "state": "not_configured",
+    "message": "Waiting for Southern Railway to allow this; nothing is requested until then",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": null
+   },
+   {
+    "id": "railcore",
+    "name": "RailCore",
+    "label": "third_party",
+    "state": "stale",
+    "message": "The key is saved but has not been used yet",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": {
+     "period": "month",
+     "used": 0,
+     "limit": 500,
+     "resetAt": "2027-01-01T00:00:00+05:30",
+     "today": 0,
+     "todayLimit": 100
+    }
+   },
+   {
+    "id": "railradar",
+    "name": "RailRadar",
+    "label": "third_party",
+    "state": "stale",
+    "message": "The key is saved but has not been used yet",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": {
+     "period": "month",
+     "used": 0,
+     "limit": 500,
+     "resetAt": "2027-01-01T00:00:00+05:30",
+     "today": 0,
+     "todayLimit": null
+    }
+   },
+   {
+    "id": "irctcdev",
+    "name": "irctc.dev",
+    "label": "third_party",
+    "state": "ok",
+    "message": "Working",
+    "lastSuccess": "2026-12-27T10:00:00+05:30",
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": {
+     "period": "total",
+     "used": 1,
+     "limit": 10000,
+     "resetAt": null,
+     "today": 1,
+     "todayLimit": null
+    }
+   },
+   {
+    "id": "indianrailapi",
+    "name": "IndianRailAPI",
+    "label": "third_party",
+    "state": "stale",
+    "message": "The key is saved but has not been used yet",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": {
+     "period": "day",
+     "used": 0,
+     "limit": 50,
+     "resetAt": "2026-12-28T00:00:00+05:30",
+     "today": 0,
+     "todayLimit": 50
+    }
+   },
+   {
+    "id": "railkit",
+    "name": "RailKit",
+    "label": "third_party",
+    "state": "not_configured",
+    "message": "RailKit's free plan works only through its own sealed Node.js package, which cannot be used here. No key is needed.",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": null
+   }
+  ],
+  "push": {
+   "state": "ok",
+   "message": "Working",
+   "lastSuccess": "2026-12-27T10:00:00+05:30",
+   "lastError": null,
+   "lastErrorAt": null,
+   "phones": 1,
+   "clientSaved": true
+  }
+ }
+}

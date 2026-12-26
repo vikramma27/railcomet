@@ -1,0 +1,30 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railcore",
+  "name": "RailCore",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trains": [
+   {
+    "no": "12656",
+    "name": "Navjeevan SF Express",
+    "type": "SF",
+    "from": "BSL",
+    "to": "ADI",
+    "dep": 625,
+    "arr": 1080,
+    "days": "1111111",
+    "classes": [
+     "SL",
+     "3A",
+     "2A",
+     "1A"
+    ]
+   }
+  ]
+ }
+}

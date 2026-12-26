@@ -1,0 +1,12 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": null,
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "projectId": "demo-project",
+  "senderId": "1234567890",
+  "appId": "1:1234567890:android:abc",
+  "apiKey": "demo-client-key"
+ }
+}

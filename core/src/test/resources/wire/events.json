@@ -1,0 +1,65 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": null,
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "events": [
+   {
+    "id": "620896d70ad4b35cf9f92c1e2646d48ab067a5b972313b7399f186a8112f305e",
+    "kind": "cancelled",
+    "trainNo": "12637",
+    "trainName": "TEST EXP",
+    "dates": [
+     "2026-12-27"
+    ],
+    "from": null,
+    "to": null,
+    "skips": [],
+    "delayMin": null,
+    "newTime": null,
+    "text": "12637 TEST EXP is cancelled on 27 Dec 2026.",
+    "original": "CANCELLED, start date 27-12-2026",
+    "source": {
+     "id": "irctcdev",
+     "name": "irctc.dev",
+     "label": "third_party",
+     "url": "https://irctc.dev"
+    },
+    "otherSources": [],
+    "publishedAt": null,
+    "fetchedAt": "2026-12-27T10:00:00+05:30",
+    "replaces": null,
+    "parsed": true
+   },
+   {
+    "id": "51bd37cf1d4a7f2ce7b47b4ad66b76e7d0053c2aa0adddd18eeade026f95abc1",
+    "kind": "partly_cancelled",
+    "trainNo": "12635",
+    "trainName": "TEST EXP",
+    "dates": [
+     "2026-12-27"
+    ],
+    "from": "TPJ",
+    "to": "MDU",
+    "skips": [],
+    "delayMin": null,
+    "newTime": null,
+    "text": "12635 TEST EXP will not run between TPJ and MDU on 27 Dec 2026.",
+    "original": "PARTIALLY_CANCELLED TPJ to MDU, start date 27-12-2026",
+    "source": {
+     "id": "irctcdev",
+     "name": "irctc.dev",
+     "label": "third_party",
+     "url": "https://irctc.dev"
+    },
+    "otherSources": [],
+    "publishedAt": null,
+    "fetchedAt": "2026-12-27T10:00:00+05:30",
+    "replaces": null,
+    "parsed": true
+   }
+  ],
+  "cursor": "2"
+ }
+}

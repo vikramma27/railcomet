@@ -3,7 +3,6 @@ package io.github.vikramma27.railcomet.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -26,8 +25,6 @@ sealed interface Got<out T>
 data class Ok<T>(val kept: Kept<T>, val server: Instant? = null) : Got<T>
 data class No(val kind: String, val say: String) : Got<Nothing> { val offline get() = kind == "offline" }
 
-@Serializable data class FirebaseConfig(val projectId: String, val senderId: String, val appId: String, val apiKey: String)
-@Serializable data class EventPage(val events: List<railcomet.core.RailEvent> = emptyList(), val cursor: String = "0")
 
 /** The owner's own server. Keys for the rail services stay there; the phone only knows its address and one password. */
 class Server(base: String, private val token: String) {

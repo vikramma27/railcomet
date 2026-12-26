@@ -1,0 +1,49 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railradar",
+  "name": "RailRadar",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "no": "19304",
+  "name": "Bhopal - Indore Express",
+  "type": "EXP",
+  "days": "1010000",
+  "classes": [
+   "SL",
+   "3A"
+  ],
+  "validFrom": null,
+  "validTo": null,
+  "src": "railradar",
+  "stops": [
+   {
+    "c": "BPL",
+    "a": null,
+    "d": 1350,
+    "km": 0
+   },
+   {
+    "c": "SHRN",
+    "a": 1439,
+    "d": 1444,
+    "km": 101
+   },
+   {
+    "c": "UJN",
+    "a": 1620,
+    "d": 1625,
+    "km": 184
+   },
+   {
+    "c": "INDB",
+    "a": 1725,
+    "d": null,
+    "km": 263.4
+   }
+  ]
+ }
+}

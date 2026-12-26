@@ -1,0 +1,47 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railcore",
+  "name": "RailCore",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "no": "12656",
+  "name": "Navjeevan SF Express",
+  "type": null,
+  "days": "1111111",
+  "classes": [
+   "1A",
+   "2A",
+   "3A",
+   "3E",
+   "SL",
+   "GS"
+  ],
+  "validFrom": null,
+  "validTo": null,
+  "src": "railcore",
+  "stops": [
+   {
+    "c": "MAS",
+    "a": null,
+    "d": 610,
+    "km": 0
+   },
+   {
+    "c": "SPE",
+    "a": 683,
+    "d": 685,
+    "km": 83
+   },
+   {
+    "c": "ADI",
+    "a": 2520,
+    "d": null,
+    "km": 1892
+   }
+  ]
+ }
+}

@@ -28,7 +28,7 @@ data class Item(val kind: String, val id: String, val json: String, val at: Long
     @Query("SELECT COUNT(*) FROM item WHERE kind = :kind") suspend fun count(kind: String): Int
 }
 
-@Database(entities = [Item::class], version = 1)
+@Database(entities = [Item::class], version = 1, exportSchema = false)
 abstract class Db : RoomDatabase() {
     abstract fun items(): Items
     companion object {

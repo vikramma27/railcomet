@@ -1,0 +1,39 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "irctcdev",
+  "name": "irctc.dev",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "days": [
+   {
+    "date": "2026-11-17",
+    "status": "REGRET/GNWL151",
+    "count": null
+   },
+   {
+    "date": "2026-11-18",
+    "status": "GNWL271/WL140",
+    "count": 140
+   },
+   {
+    "date": "2026-11-19",
+    "status": "GNWL200/WL138",
+    "count": 138
+   },
+   {
+    "date": "2026-11-20",
+    "status": "GNWL160/WL110",
+    "count": 110
+   },
+   {
+    "date": "2026-11-21",
+    "status": "AVAILABLE-0042",
+    "count": 42
+   }
+  ]
+ }
+}

@@ -1,0 +1,57 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railcore",
+  "name": "RailCore",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "station": "NDLS",
+  "rows": [
+   {
+    "trainNo": "14004",
+    "trainName": "Malda Town Express",
+    "from": "NDLS",
+    "to": "MLDT",
+    "schArr": null,
+    "schDep": "2026-12-26T18:00:00+05:30",
+    "expArr": null,
+    "expDep": "2026-12-26T18:00:00+05:30",
+    "delayMin": 0,
+    "platform": "15",
+    "platformConfirmed": true,
+    "state": "not_started"
+   },
+   {
+    "trainNo": "64426",
+    "trainName": "New Delhi - Ghaziabad EMU",
+    "from": "NDLS",
+    "to": "GZB",
+    "schArr": null,
+    "schDep": "2026-12-26T18:15:00+05:30",
+    "expArr": null,
+    "expDep": "2026-12-26T18:15:00+05:30",
+    "delayMin": 0,
+    "platform": "6",
+    "platformConfirmed": false,
+    "state": "not_started"
+   },
+   {
+    "trainNo": "22362",
+    "trainName": "Rajendra Nagar Terminal Amrit Bharat Express",
+    "from": "NDLS",
+    "to": "RJPB",
+    "schArr": null,
+    "schDep": "2026-12-26T19:10:00+05:30",
+    "expArr": null,
+    "expDep": "2026-12-27T01:30:00+05:30",
+    "delayMin": 0,
+    "platform": "16",
+    "platformConfirmed": true,
+    "state": "not_started"
+   }
+  ]
+ }
+}
