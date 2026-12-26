@@ -1,0 +1,23 @@
+# Railcomet
+
+A personal Android app that warns its owner about train cancellations, delays, changes and new special trains in Chennai and Tamil Nadu.
+
+**Unofficial.** Railcomet is not affiliated with Indian Railways, CRIS, IRCTC or Southern Railway.
+
+- Every fact shows its source and how old it is. Silence from a source never means "on time".
+- No accounts, analytics or advertising. Tickets, ID copies and the watchlist stay encrypted on the phone.
+- API keys live only as secrets on the owner's own server, never in this repository or the APK.
+- Everything runs on free plans with no billable account.
+
+| Folder | What it holds |
+|---|---|
+| `core` | Notice parser, alert engine, journey tracker and alarm rules, in plain Kotlin |
+| `app` | The Android app, in Jetpack Compose with OpenGL ES scenes |
+| `addon` | Optional add-on that reads booking SMS and railway notifications on the phone |
+| `server` | Cloudflare Worker that watches the sources and sends push messages |
+| `data` | Scripts that build the offline timetable, station and track files |
+| `design` | The approved working design |
+| `site` | Landing page |
+| `docs` | Contracts, setup guide, maintenance guide and decision log |
+
+Data credits are in [docs/credits.md](docs/credits.md).

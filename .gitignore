@@ -1,0 +1,17 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+*.jks
+*.keystore
+*.p12
+.env
+.dev.vars
+node_modules/
+.wrangler/
+google-services.json
+service-account*.json
+data/cache/
+__pycache__/
+*.pyc

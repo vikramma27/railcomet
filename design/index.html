@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Railcomet app design</title>
+<meta name="claude:search" content="Working, animated design of Railcomet, a personal Tamil Nadu train app. The whole app is one camera shot that dives from the state seen from orbit to a route, a train, the platform where a coach stops and the passenger's seat. Covers search, live tracking, station boards, coach position, tickets and PNR, the wake-up alarm, Chennai local trains and alerts. The reader can trigger a late train, a cancellation, a new special, lost data and an offline phone. Also an Android UI prototype or 3D app mock-up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main>
+<div class="phone" id="phone" data-theme="night">
+  <canvas id="c" aria-hidden="true"></canvas><div class="scrim"></div><div id="labels" aria-hidden="true"></div>
+  <div class="bar"><span id="clock"></span><span id="net"></span></div>
+  <header id="head"></header>
+  <nav id="dive" aria-label="Zoom level"></nav>
+  <section id="sheet" aria-live="polite"><button id="grip" type="button" aria-label="Make the panel taller"></button><div id="body"></div></section>
+  <nav id="tabs" aria-label="Main"></nav>
+  <div id="full" role="alertdialog" aria-labelledby="fw" hidden></div>
+</div>
+<aside>
+  <h1>Railcomet</h1>
+  <p class="lead">The whole app is one camera shot. You start above Tamil Nadu and dive: route, train, platform, your seat. Every feature lives somewhere along that dive.</p>
+  <h2>Make something happen</h2>
+  <div class="btns" id="events"></div>
+  <h2>Change the hour</h2>
+  <div class="btns" id="hours"></div>
+  <h2>Go to a feature</h2>
+  <ul id="tour"></ul>
+  <p class="fine">The 12657 cancellation comes from a Southern Railway notice, and the New Year special from a news report. All other times, positions, platforms, seats and the PNR are samples. The hills are drawn taller than life.</p>
+</aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="data.js"></script><script src="scene.js"></script><script src="station.js"></script><script src="app.js"></script>
+</body>
+</html>
