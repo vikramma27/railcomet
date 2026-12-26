@@ -59,7 +59,7 @@ class Timetable(trains: List<Train>, val stations: StationIndex) {
 @kotlinx.serialization.Serializable data class CityStop(val c: String, val t: Int? = null)
 @kotlinx.serialization.Serializable data class CityService(val no: String, val line: String, val days: String = "daily", val validFrom: String? = null, val validTo: String? = null, val stops: List<CityStop> = emptyList())
 @kotlinx.serialization.Serializable data class Every(val line: String, val days: String = "daily", val from: Int, val to: Int, val everyMin: Int)
-@kotlinx.serialization.Serializable data class City(val lines: List<CityLine> = emptyList(), val services: List<CityService> = emptyList(), val frequency: List<Every> = emptyList(), val note: String? = null) {
+@kotlinx.serialization.Serializable data class City(val lines: List<CityLine> = emptyList(), val services: List<CityService> = emptyList(), val frequency: List<Every> = emptyList(), val note: String? = null, val stations: List<Station> = emptyList()) {
     /** Holiday and temporary timetables count only on their own dates. */
     fun on(d: LocalDate, holiday: Boolean = false): List<CityService> {
         val sunday = d.dayOfWeek.value == 7 || holiday

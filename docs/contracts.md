@@ -40,6 +40,7 @@ All times of day are Indian Standard Time. Instants are ISO 8601 with an offset 
  "frequency":[{"line":"blue","days":"weekday","from":300,"to":1380,"everyMin":6}],
  "note":"what is missing and why"}
 ```
+`metro.json` also has `stations`, in the shape of `stations.json`. Codes that start with `CM-` or `OSM` are made up for this app and are never sent to a railway service.
 
 `meta.json`: for every file its sources, licence, credit line, the date fetched, the date it applies from, record counts and known gaps. The app shows this under "Where the facts come from".
 
