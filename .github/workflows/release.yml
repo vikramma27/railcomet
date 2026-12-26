@@ -1,5 +1,5 @@
 name: Release
-# Makes signed installers and publishes them. Started by hand, and only after the checks and the phone tests passed.
+# Makes signed installers and publishes them. Started by hand, and only after every check and phone test passed.
 on:
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ jobs:
       - name: Only release what passed every check
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          for w in ci.yml phone.yml; do
+          for w in ci.yml; do
             r=$(gh run list --workflow $w --limit 40 --json headSha,conclusion --jq "[.[]|select(.conclusion==\"success\")][0].headSha // \"\"")
             [ -n "$r" ] || { echo "No successful $w run yet"; exit 1; }
             git fetch -q --depth=200 origin main

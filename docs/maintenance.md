@@ -45,8 +45,8 @@ Paste keys only into that window. It sends them to your server and keeps an encr
 
 ## Publishing a new version
 
-1. Change the code and push it. GitHub runs **Build and test** and **Phone tests**.
-2. When both are green, open the **Actions** tab, choose **Release**, then **Run workflow**, and say in a sentence what changed.
+1. Change the code and push it. GitHub runs **Build and test**, which includes the tests on a phone.
+2. When it is green, open the **Actions** tab, choose **Release**, then **Run workflow**, and say in a sentence what changed.
 3. It signs the installers, opens them once on GitHub's test phone and puts them on the Releases page. The website's button finds the newest one by itself.
 
 Android accepts an update only if it has the same signature. The signing key is in GitHub's encrypted secrets, and your own copy is in `E:\Claude Projects\Rail\setup\signing-backup`. **Copy that folder to a USB stick.** If both are lost, nobody can update the app; you would have to uninstall it and start again from your backup file.

@@ -7,38 +7,66 @@ concurrency:
   cancel-in-progress: true
 permissions: { contents: read }
 jobs:
-  # Separate machines, so a mistake in one part shows up without waiting for the others.
+  # Built once. The phones below use what this makes, and do not start if it fails.
   build:
-    name: ${{ matrix.part.name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-          - { name: rules, run: ':core:test' }
-          - { name: app, run: ':app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest' }
-          - { name: lint, run: ':app:lintDebug :addon:lintDebug' }
-          - { name: addon, run: ':addon:testDebugUnitTest :addon:assembleDebug' }
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-java@v6.3.0
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6.5.0
         with: { gradle-version: 9.9.4 }
-      - run: gradle --continue --parallel ${{ matrix.part.run }}
+      - name: Rules, both apps and their unit tests
+        run: gradle --continue --parallel :core:test :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :addon:testDebugUnitTest :addon:assembleDebug
       - uses: actions/upload-artifact@v7.0.2
         if: always()
-        with: { name: 'reports-${{ matrix.part.name }}', path: '**/build/reports/**', if-no-files-found: ignore, retention-days: 7 }
+        with: { name: reports, path: '**/build/reports/**', if-no-files-found: ignore, retention-days: 7 }
       - uses: actions/upload-artifact@v7.0.2
-        if: matrix.part.name == 'app' || matrix.part.name == 'addon'
-        with: { name: 'debug-${{ matrix.part.name }}', path: '**/build/outputs/apk/debug/*.apk', if-no-files-found: ignore, retention-days: 7 }
-  server:
+        with: { name: debug-apks, path: '**/build/outputs/apk/**/*.apk', retention-days: 7 }
+  lint-and-server:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-node@v7.2.0
         with: { node-version: 24 }
       - name: Server tests
         run: cd server && npm ci --no-audit --no-fund && npm test
+      - uses: actions/setup-java@v6.3.0
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with: { gradle-version: 9.9.4 }
+      - run: gradle --continue --parallel :app:lintDebug :addon:lintDebug
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with: { name: lint, path: '**/build/reports/lint*', if-no-files-found: ignore, retention-days: 7 }
+  phone:
+    name: phone (${{ matrix.part }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Three phones side by side, so the whole set takes as long as its longest part.
+    strategy: { fail-fast: false, matrix: { part: [look, edge, trip] } }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with: { name: debug-apks }
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2.38.0
+        env: { PART: '${{ matrix.part }}' }
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: false
+          script: bash .github/phone-tests.sh
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with: { name: 'phone-${{ matrix.part }}', path: 'phone-out/**', if-no-files-found: ignore, retention-days: 14 }
