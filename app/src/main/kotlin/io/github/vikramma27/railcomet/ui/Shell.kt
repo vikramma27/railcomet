@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -72,8 +73,9 @@ private fun Modifier.glass(r: Int) = clip(RoundedCornerShape(r.dp)).background(G
             // The head.
             Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = headTop).graphicsLayer { alpha = (1 - out.value) * (1 - gone) }.onSizeChanged { headH = with(D) { it.height.toDp() } }.semantics { isTraversalGroup = true; traversalIndex = 0f }) { if (!cin) Column(Modifier.fillMaxWidth().heightIn(max = H * .5f)) { Head(ui, shown) } }
             // Five steps from the whole state down to a seat.
-            if (shown.p.main && !ui.big) Row(Modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(0, (top - 50.dp).roundToPx()) }.padding(horizontal = 12.dp).graphicsLayer { alpha = 1 - gone }.clip(RoundedCornerShape(21.dp)).background(Color(0xb8081426)).border(1.dp, Color(0x33ffffff), RoundedCornerShape(21.dp)).semantics { isTraversalGroup = true; traversalIndex = 1f }) {
-                listOf(t("State", "மாநிலம்"), t("Route", "பாதை"), t("Train", "ரயில்"), t("Platform", "நடைமேடை"), t("Seat", "இருக்கை")).forEachIndexed { i, n -> val on = shown.p.level == i; Box(Modifier.weight(if (Lang.tamil && i == 3) 1.35f else 1f).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Color(0xffffd27a) else Color.Transparent).selectable(on, role = Role.Tab) { dive(i) }.padding(horizontal = 2.dp, vertical = 6.dp), Alignment.Center) { Txt(n, size = if (Lang.tamil) 12.5f else 14.5f, w = 600, c = if (on) GoldInk else Color(0xffdbe6f5), max = 1) } }
+            val roomy = D.fontScale > if (Lang.tamil) 1.02f else 1.12f; val slide = rememberScrollState(); LaunchedEffect(shown.p.level, roomy, slide.maxValue) { if (roomy && slide.maxValue in 1 until Int.MAX_VALUE) slide.animateScrollTo(slide.maxValue * shown.p.level.coerceAtLeast(0) / 4) }
+            if (shown.p.main && !ui.big) Row(Modifier.fillMaxWidth().offset { androidx.compose.ui.unit.IntOffset(0, (top - 50.dp).roundToPx()) }.padding(horizontal = 12.dp).graphicsLayer { alpha = 1 - gone }.clip(RoundedCornerShape(21.dp)).background(Color(0xb8081426)).border(1.dp, Color(0x33ffffff), RoundedCornerShape(21.dp)).semantics { isTraversalGroup = true; traversalIndex = 1f }.then(if (roomy) Modifier.horizontalScroll(slide) else Modifier)) {
+                listOf(t("State", "மாநிலம்"), t("Route", "பாதை"), t("Train", "ரயில்"), t("Platform", "நடைமேடை"), t("Seat", "இருக்கை")).forEachIndexed { i, n -> val on = shown.p.level == i; Box((if (roomy) Modifier else Modifier.weight(if (Lang.tamil && i == 3) 1.35f else 1f)).heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Color(0xffffd27a) else Color.Transparent).selectable(on, role = Role.Tab) { dive(i) }.padding(horizontal = if (roomy) 16.dp else 2.dp, vertical = 6.dp), Alignment.Center) { Txt(n, size = if (Lang.tamil) 12.5f else 14.5f, w = 600, c = if (on) GoldInk else Color(0xffdbe6f5), max = 1) } }
             }
             // The panel.
             val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)

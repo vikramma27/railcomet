@@ -94,7 +94,7 @@ abstract class Phone {
     fun open(trains: Boolean = true) { if (trains) wait { Made.ALL.forEach { Repo.keepTrain(it) } }; dev.wakeUp(); sh("wm dismiss-keyguard"); scene = ActivityScenario.launch(MainActivity::class.java); scene!!.onActivity { act = it }; until("the stage") { act.stage != null || act.dir != null }; calm() }
     fun go(p: P, a: String? = null, b: String? = null, c: String? = null) { main { ui.say = null; Nav.go(Page(p, a, b, c)) }; calm() }
     /** Waits until the picture has stopped changing. */
-    fun calm(ms: Long = 1300) { Thread.sleep(500); act.stage?.settle(); Thread.sleep(ms - 500); ins.waitForIdleSync() }
+    fun calm() { Thread.sleep(700); val drawn = java.util.concurrent.CountDownLatch(1); act.stage?.takeIf { it.failed == null }?.let { it.settle { drawn.countDown() }; drawn.await(12, java.util.concurrent.TimeUnit.SECONDS) }; Thread.sleep(300); ins.waitForIdleSync() }
     fun sees(s: String, sec: Int = 8): Boolean = dev.wait(Until.hasObject(By.textContains(s)), sec * 1000L) || dev.hasObject(By.descContains(s))
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
     fun not(s: String) { if (dev.hasObject(By.textContains(s))) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
@@ -104,9 +104,11 @@ abstract class Phone {
     fun title(id: Int) = nm.activeNotifications.firstOrNull { it.id == id }?.notification?.extras?.getCharSequence("android.title")?.toString()
     fun big(id: Int) = nm.activeNotifications.firstOrNull { it.id == id }?.notification?.extras?.getCharSequence("android.bigText")?.toString()
 
+    /** The part of the screen a node can be seen in: whatever scrolls around it may cut it off, which is not a fault. */
+    private fun frame(n: AccessibilityNodeInfo): Rect? { var p = n.parent; while (p != null) { if (p.isScrollable) return Rect().also { r -> p!!.getBoundsInScreen(r) }; p = p.parent }; return null }
     private fun walk(n: AccessibilityNodeInfo?, f: (AccessibilityNodeInfo) -> Unit) { n ?: return; f(n); for (i in 0 until n.childCount) walk(n.getChild(i), f) }
     fun words(): List<String> { val l = ArrayList<String>(); walk(ins.uiAutomation.rootInActiveWindow) { n -> (n.text ?: n.contentDescription)?.toString()?.takeIf { it.isNotBlank() }?.let { l += it } }; return l }
     /** Every button has a name and is big enough for a thumb, the way TalkBack would find it. */
     fun reachable(where: String): List<String> { val bad = ArrayList<String>(); val d = ctx.resources.displayMetrics.density; val h = dev.displayHeight
-        walk(ins.uiAutomation.rootInActiveWindow) { n -> if (n.isClickable && n.isVisibleToUser && n.packageName == ctx.packageName) { val r = Rect().also { n.getBoundsInScreen(it) }; var name = false; walk(n) { if (!it.text.isNullOrBlank() || !it.contentDescription.isNullOrBlank()) name = true }; val at = "$where: ${n.text ?: n.contentDescription ?: "?"} $r"; if (!name) bad += "$at has no name"; if (r.top > 0 && r.bottom < h * .88 && (r.height() < 39 * d || r.width() < 39 * d) && r.height() > 0) bad += "$at is too small" } }; return bad }
+        walk(ins.uiAutomation.rootInActiveWindow) { n -> if (n.isClickable && n.isVisibleToUser && n.packageName == ctx.packageName) { val r = Rect().also { n.getBoundsInScreen(it) }; var name = false; walk(n) { if (!it.text.isNullOrBlank() || !it.contentDescription.isNullOrBlank()) name = true }; val at = "$where: ${n.text ?: n.contentDescription ?: "?"} $r"; if (!name) bad += "$at has no name"; val fr = frame(n); val cut = fr != null && (r.top <= fr.top || r.bottom >= fr.bottom || r.left <= fr.left || r.right >= fr.right); if (!cut && r.top > 0 && r.bottom < h * .88 && (r.height() < 39 * d || r.width() < 39 * d) && r.height() > 0) bad += "$at is too small" } }; return bad }
 }

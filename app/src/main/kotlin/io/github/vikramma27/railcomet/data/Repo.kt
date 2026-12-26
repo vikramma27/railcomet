@@ -96,7 +96,7 @@ object Repo {
     private fun <T> decode(s: KSerializer<T>, json: String): T? = runCatching { J.decodeFromString(s, json) }.onFailure { Log.w("Railcomet", "a saved item could not be read") }.getOrNull()
     private suspend fun <T> write(kind: String, id: String, s: KSerializer<T>, v: T) = items.put(Item(kind, id, J.encodeToString(s, v), System.currentTimeMillis()))
     private suspend fun <T> list(kind: String, s: KSerializer<T>): List<T> = items.all(kind).mapNotNull { decode(s, it.json) }
-    private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { l -> to.value = l.mapNotNull { decode(s, it.json) }; if (kind == "trip" || kind == "watch") NextTrain.refresh(app) } } }
+    private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { l -> to.value = l.mapNotNull { decode(s, it.json) }; if (kind == "trip" || kind == "watch") scope.launch { NextTrain.refresh(app) } } } }
     suspend fun <T> put(kind: String, id: String, s: KSerializer<T>, v: T) = write(kind, id, s, v)
     suspend fun drop(kind: String, id: String) = items.drop(kind, id)
     suspend fun set(f: (Settings) -> Settings) = setLock.withLock { val n = f(settings.value); settings.value = n; Lang.tamil = n.tamil; write("set", "settings", Settings.serializer(), n) }

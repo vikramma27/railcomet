@@ -55,6 +55,7 @@ Android accepts an update only if it has the same signature. The signing key is 
 
 - The app keeps the timetable of every train you look up, and by itself learns the trains on the routes you watch. It asks again after a month.
 - Suburban times come from the same services and are kept a week. On public holidays they may be wrong, and the app says so.
+- For the trial week, run `powershell -ExecutionPolicy Bypass -File "E:\Claude Projects\Rail\setup\trial.ps1"` on the PC once a day. It makes a page of the collected notices to compare with the railways' own page.
 - You can add your own timetable file in **Settings**. The format is in [contracts.md](contracts.md).
 
 ## If you want to stop

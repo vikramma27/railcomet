@@ -52,7 +52,8 @@ class Stage(ctx: Context, net: Network, font: Typeface, private val still: Boole
         val into = p != null; val going = wipe?.into ?: inStation; if (into != going) { if (still) { inStation = into; if (into) station.enter() } else wipe = Wipe(min(wipe?.t ?: 0f, .5f), into) }
     }
     /** Jumps to the finished picture. Used for reduced motion and for screenshots in tests. */
-    fun settle() = run { repeat(90) { tick(.05f) } }
+    fun settle(done: () -> Unit = {}) = run { repeat(90) { tick(.05f) }; seen = 3; onSeen = done }
+    private var seen = 0; private var onSeen: () -> Unit = {}
     fun resume() { surface.onResume(); surface.live = true; surface.next() }
     fun pause() { surface.live = false; surface.onPause() }
 
@@ -88,7 +89,7 @@ class Stage(ctx: Context, net: Network, font: Typeface, private val still: Boole
                 saver = context.getSystemService(android.os.PowerManager::class.java)?.isPowerSaveMode == true
                 glClearColor(0f, 0f, 0f, 1f); glDepthMask(true); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); if (inStation) station.draw(pw, ph, map.day, map.dusk) else map.draw()
                 wipe?.let { val k = if (it.t < .62f) ss(0f, .6f, it.t) else 1 - ss(.7f, 1.5f, it.t); map.cloud(k, (if (it.into) 1 else -1) * it.t) }
-                place(); frames++; if (frames == 2) ready = true
+                place(); frames++; if (frames == 2) ready = true; if (seen > 0 && --seen == 0) onSeen()
                 // A phone that cannot keep up gets a slightly softer picture instead of a jerky one.
                 if (real > .034f && real < .5f && scale > .5f && frames > 30) { if (++slow > 40) { scale *= .85f; slow = 0; post { resize(width, height) } } } else if (slow > 0) slow--
             } catch (e: Exception) { Log.e("Railcomet", "3D stopped", e); failed = e.message ?: e.toString(); main.post { onFail() } }

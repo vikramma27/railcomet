@@ -3,8 +3,17 @@
 set -u
 PKG=io.github.vikramma27.railcomet; OUT=phone-out; mkdir -p $OUT; BAD=0
 clock() { adb root >/dev/null 2>&1; adb wait-for-device; adb shell settings put global auto_time 0; adb shell settings put global auto_time_zone 0; adb shell setprop persist.sys.timezone Asia/Kolkata; adb shell cmd alarm set-timezone Asia/Kolkata >/dev/null 2>&1; adb shell date @1799062200 >/dev/null; adb shell date; }
-# run <name> <classes>: one round of tests; fails unless Android says OK
-run() { adb shell am instrument -w -r -e class "$2" "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' > "$OUT/$1.txt"; grep -E "^OK \(|^Tests run|INSTRUMENTATION_STATUS: stack|^There (was|were)|Error|shortMsg" "$OUT/$1.txt" | cut -c1-700 | awk '!s[$0]++' | head -60; { grep -q "^OK (" "$OUT/$1.txt" && ! grep -qE "Process crashed|INSTRUMENTATION_FAILED" "$OUT/$1.txt"; } || { echo "PROBLEM in $1"; BAD=1; }; }
+# run <name> <class>: one round of tests; fails unless Android says OK. If a test takes the app down, the tests after it still run.
+run() {
+  local f="$OUT/$1.txt" skip="" again=0 t; : > "$f"
+  while :; do
+    adb shell am instrument -w -r -e class "$2" ${skip:+-e notClass "$skip"} "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' > "$f.now"; cat "$f.now" >> "$f"
+    grep -qE "Process crashed|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$f.now" || break
+    t=$(sed -n 's/^INSTRUMENTATION_STATUS: test=//p' "$f.now" | awk '!s[$0]++' | sed "s/^/$2#/" | paste -sd, -); again=$((again+1)); [ -n "$t" ] && [ $again -lt 9 ] || break; skip="${skip:+$skip,}$t"
+  done
+  grep -E "^OK \(|^Tests run|INSTRUMENTATION_STATUS: stack|^There (was|were)|Error|shortMsg" "$f" | cut -c1-700 | awk '!s[$0]++' | head -60
+  { grep -q "^OK (" "$f" && ! grep -qE "Process crashed|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|^FAILURES" "$f"; } || { echo "PROBLEM in $1"; BAD=1; }; rm -f "$f.now"
+}
 P=io.github.vikramma27.railcomet
 clock; adb shell wm dismiss-keyguard
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk && adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
