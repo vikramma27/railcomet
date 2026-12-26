@@ -1,0 +1,26 @@
+package io.github.vikramma27.railcomet
+
+import android.app.AlarmManager
+import io.github.vikramma27.railcomet.alerts.Notify
+import io.github.vikramma27.railcomet.data.*
+import io.github.vikramma27.railcomet.trip.Journeys
+import io.github.vikramma27.railcomet.ui.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import railcomet.core.*
+import java.time.LocalDate
+
+/** Run by the script one at a time, because the phone is changed or restarted in between. */
+class DeniedTest : Phone() {
+    /** Notifications and location were refused in the script before this. */
+    @Test fun refusalsAreExplained() { assumeTrue(!Notify.allowed(ctx)); wait { Repo.saveTicket(Made.TICKET) }; open(); shot("denied-home"); go(P.CHECKS); see("Notifications are off"); shot("denied-checks"); go(P.ALARM, "12635", Made.DAY, "MDU"); see("Notifications are off"); go(P.NEARBY); see("needs your location"); shot("denied-nearby"); go(P.ALERTS); shot("denied-alerts") }
+}
+class BeforeRestart : Phone() {
+    @Test fun leaveAJourneyRunning() { wait { Made.ALL.forEach { Repo.keepTrain(it) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")); val t = Journeys.save("12635", LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU"), "D4")!!; Repo.saveTrip(t.copy(tracking = true)); Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.trips.value.any { it.tracking } }; assertNotNull(ctx.getSystemService(AlarmManager::class.java).nextAlarmClock); Thread.sleep(1500) }
+}
+class AfterRestart {
+    private val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+    /** Nobody opened the app after the restart, so what is found here was put back by the app itself. */
+    @Test fun everythingIsBack() { kotlinx.coroutines.runBlocking { Repo.ready.await() }; assertTrue("the watch is kept", Repo.watches.value.any { it.train == "12635" }); assertEquals("the ticket opens", "4512345678", Repo.tickets.value.single().pnr); val t = Repo.trips.value.single(); assertFalse("the owner is asked before GPS starts again", t.tracking); assertNotNull("the alarm is set again", ctx.getSystemService(AlarmManager::class.java).nextAlarmClock) }
+}

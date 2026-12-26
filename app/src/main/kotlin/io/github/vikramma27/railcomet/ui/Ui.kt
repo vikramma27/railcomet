@@ -92,5 +92,6 @@ class Ui(val act: MainActivity) {
         val word = when (a.kind) { Kind.CANCELLED -> t("Cancelled", "ரத்து"); Kind.PARTLY -> t("Cut short", "பகுதி ரத்து"); Kind.DELAYED -> t("${a.delayMin} min late", "${a.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> t("New time", "புதிய நேரம்"); Kind.DIVERTED -> t("Diverted", "மாற்றுப் பாதை"); Kind.REGULATED -> t("Held up", "நிறுத்தம்"); Kind.SPECIAL -> t("New special", "புதிய சிறப்பு ரயில்"); Kind.RESTORED -> t("Running again", "மீண்டும் ஓடும்"); Kind.PLATFORM -> t("Platform ${a.newTime}", "நடைமேடை ${a.newTime}"); Kind.BLOCK -> t("Line work", "பாதைப் பணி"); Kind.NOTICE -> t("Notice", "அறிவிப்பு") }
         moment = Moment(kind, a.train, word, if (a.train == null) a.title else name, if (a.train == null) "" else if (a.kind == Kind.CANCELLED) a.body else a.title, src, when (kind) { "cancel" -> 0xff6a5b; "late" -> 0xffb02e; else -> 0xa9d6ff }, page)
     }
-    companion object { /** Set by the phone tests so that screenshots show the finished picture. */ @Volatile var quietForTests = false }
+    companion object { /** Set by the phone tests so that screenshots show the finished picture. */ @Volatile var quietForTests = false
+        /** Words that did not fit, noted only during the phone tests. */ val cut: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet()) }
 }

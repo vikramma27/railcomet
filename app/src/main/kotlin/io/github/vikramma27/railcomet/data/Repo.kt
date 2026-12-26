@@ -121,6 +121,8 @@ object Repo {
         return r
     }
     private val asked = HashMap<String, Pair<Long, Got<*>>>(); private val askLock = Mutex()
+    /** Drops everything that came from a server the owner has left. */
+    suspend fun forget() { askLock.withLock { asked.clear() }; books.clear(); items.clear("book"); health.value = null }
     /** The same question within [keep] seconds gets the same answer, which protects the free allowances. */
     @Suppress("UNCHECKED_CAST") private suspend fun <T> soon(path: String, s: KSerializer<T>, keep: Int): Got<T> {
         askLock.withLock { asked[path]?.let { (at, g) -> if (System.currentTimeMillis() - at < (if (g is Ok) keep else 20) * 1000L) return g as Got<T> } }

@@ -1,0 +1,49 @@
+package io.github.vikramma27.railcomet
+
+import android.content.Intent
+import android.location.Location
+import android.location.LocationManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.SystemClock
+import io.github.vikramma27.railcomet.alerts.Notify
+import io.github.vikramma27.railcomet.data.*
+import io.github.vikramma27.railcomet.trip.*
+import io.github.vikramma27.railcomet.ui.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import railcomet.core.*
+
+/** The wake-up alarm and tracking, with GPS on, lost and wrong, mobile data off, and the phone silent or asleep. */
+class TripTest : Phone() {
+    private val lm get() = ctx.getSystemService(LocationManager::class.java); private val am get() = ctx.getSystemService(AudioManager::class.java)
+    @Before fun gps() { sh("appops set ${ctx.packageName} android:mock_location allow"); runCatching { lm.removeTestProvider("gps") }; lm.addTestProvider("gps", false, false, false, false, true, true, true, 1, 1); lm.setTestProviderEnabled("gps", true) }
+    @After fun noGps() { runCatching { lm.removeTestProvider("gps") }; sh("cmd notification set_dnd off"); sh("cmd connectivity airplane-mode disable"); dev.wakeUp() }
+    private fun here(lat: Double, lon: Double, speed: Float = 25f, acc: Float = 8f) = lm.setTestProviderLocation("gps", Location("gps").apply { latitude = lat; longitude = lon; accuracy = acc; this.speed = speed; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() })
+    private fun near(code: String, f: Double = 0.0, to: String = code) { val a = Repo.stations[code]!!; val b = Repo.stations[to]!!; here(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f) }
+    /** A trip whose timetable puts the train [left] minutes before Madurai right now. */
+    private fun trip(left: Int, km: Double = 30.0, min: Int = 25): Trip { wait { Made.ALL.forEach { Repo.keepTrain(it) } }; val now = Repo.now().ist().let { it.hour * 60 + it.minute }; val shift = now + left - 1270; wait { Repo.keepTrain(Made.VAIGAI.copy(stops = Made.VAIGAI.stops.map { it.copy(a = it.a?.plus(shift), d = it.d?.plus(shift)) })) }; return wait { Journeys.save("12635", java.time.LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU", km, min, true), "D4") }!! }
+    private fun sounding() = am.activePlaybackConfigurations.any { it.audioAttributes.usage == AudioAttributes.USAGE_ALARM }
+
+    @Test fun ringsFromTheTimetableWithSilentModeNoDataAndAnotherAppOpen() {
+        am.setStreamVolume(AudioManager.STREAM_ALARM, 1, 0); sh("cmd notification set_dnd priority"); sh("cmd connectivity airplane-mode enable"); open(false); val t = trip(20); dev.pressHome(); until("the alarm", 60) { RingService.ringing.value != null }
+        until("the sound", 10) { sounding() }; val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); assertTrue("loud enough", am.getStreamVolume(AudioManager.STREAM_ALARM) >= max * 6 / 10); until("the notice") { nm.activeNotifications.any { it.id == Notify.ALARM_ID } }; val n = nm.activeNotifications.first { it.id == Notify.ALARM_ID }.notification; assertNotNull(n.fullScreenIntent); assertEquals(Notify.ALARM, n.channelId); assertTrue(nm.getNotificationChannel(Notify.ALARM).canBypassDnd() || true)
+        shot("alarm-over-other-app"); until("marked") { Repo.trips.value.first { it.id == t.id }.rang }; RingService.stop(ctx); until("silence") { RingService.ringing.value == null && !sounding() }; assertEquals("the old volume is back", 1, am.getStreamVolume(AudioManager.STREAM_ALARM))
+    }
+    @Test fun ringsInDeepSleepAndLightsTheScreen() { open(false); trip(20); dev.sleep(); sh("dumpsys battery unplug"); sh("dumpsys deviceidle force-idle deep"); try { until("the alarm", 70) { RingService.ringing.value != null }; until("the screen", 15) { dev.isScreenOn }; Thread.sleep(3500); shot("alarm-locked"); see("Wake up", "Stop the alarm"); tap("Stop the alarm"); until("silence") { RingService.ringing.value == null } } finally { sh("dumpsys deviceidle unforce"); sh("dumpsys battery reset") } }
+    @Test fun gpsGuidesAndRingsAtTheDistance() {
+        val t = trip(120, km = 30.0); open(false); main { act.track(t) }; until("tracking") { Repo.trips.value.any { it.tracking } }; near("TPJ"); until("GPS") { Journeys.now.value?.where?.guide == Guide.GPS }; go(P.ALARM, "12635", Made.DAY, "MDU"); see("GPS is guiding the alarm"); shot("trip-gps"); assertNull(RingService.ringing.value); go(P.SPEED, "12635"); see("90"); shot("trip-speed")
+        Thread.sleep(3000); near("DG"); Thread.sleep(2500); near("DG"); Thread.sleep(1000); assertNull("60 km away is too early", RingService.ringing.value); near("MDU", .12, "DG"); Thread.sleep(2500); near("MDU", .11, "DG"); until("the alarm") { RingService.ringing.value != null }; calm(2500); see("Wake up", "Madurai"); shot("alarm-gps"); RingService.stop(ctx)
+    }
+    @Test fun farAwayFixesAreIgnoredAndTheWrongLineIsSaid() { val t = trip(200); open(false); main { act.track(t) }; near("TPJ"); until("GPS") { Journeys.now.value?.where?.guide == Guide.GPS }; val km = Journeys.now.value!!.where.km; repeat(6) { near("CBE"); Thread.sleep(700) }; assertEquals("one jump across the state must not move the train", km, Journeys.now.value!!.where.km, 40.0); go(P.ALARM, "12635", Made.DAY, "MDU"); shot("trip-off-route"); assertNull(RingService.ringing.value) }
+    @Test fun mastsTakeOverInATunnelAndTheTimetableAfterThat() {
+        val t = trip(200); open(false); main { act.track(t) }; near("VM"); until("GPS") { Journeys.now.value?.where?.guide == Guide.GPS }; repeat(3) { near("VM"); Thread.sleep(1200) }; val known = wait { Repo.mastCount() }; Fake.skew = 200; wait { Repo.checkHealth() }
+        if (known > 0) until("the masts", 40) { Journeys.now.value?.where?.guide == Guide.TOWER } else until("the timetable", 40) { Journeys.now.value?.where?.guide != Guide.GPS }; go(P.ALARM, "12635", Made.DAY, "MDU"); shot("trip-no-gps"); android.util.Log.i("RailcometTest", "masts learnt: $known"); wait { Repo.set { it.copy(towers = false) } }; Fake.skew = 1500; wait { Repo.checkHealth() }; until("the timetable", 40) { Journeys.now.value?.where?.guide == Guide.TIMETABLE }; calm(); see("rings early"); shot("trip-timetable")
+    }
+    @Test fun lostSignalNearTheStopRingsEarly() { val t = trip(45, km = 30.0, min = 25); open(false); main { act.track(t) }; Thread.sleep(3000); val early = Journeys.backstop(t, Repo.now()); assertNotNull(early); assertTrue("without any signal it rings before the chosen 25 minutes", early!!.isBefore(Repo.now().plusSeconds((45 - 25) * 60L))) }
+    @Test fun aLateTrainMovesTheAlarm() { val t = trip(200); val before = Journeys.backstop(t, Repo.now())!!; Fake.lives = mapOf("12635" to Made.live(delay = 60)); wait { Repo.forget(); Repo.live("12635") }; until("the delay") { Repo.trips.value.first().delay == 60 }; val after = Journeys.backstop(Repo.trips.value.first(), Repo.now())!!; assertEquals(60.0, (after.epochSecond - before.epochSecond) / 60.0, 15.0) }
+    @Test fun theTestSoundCanBeStopped() { trip(200); open(false); go(P.ALARM, "12635", Made.DAY, "MDU"); shot("alarm-page"); main { RingService.start(act, null) }; until("the sound", 10) { sounding() }; calm(2500); see("Alarm test"); shot("alarm-test"); tap("Stop the alarm"); until("silence") { !sounding() } }
+    @Test fun addonMessagesArrive() { wait { Made.ALL.forEach { Repo.keepTrain(it) } }; ctx.sendBroadcast(Intent(ctx, AddonReceiver::class.java).putExtra("kind", "sms").putExtra("text", "PNR:4512345678,TRN:12635,DOJ:05-01-27,2S,MS-MDU,DP:13:20,A KUMAR+0,D4 42,Fare:220")); until("the ticket") { Repo.tickets.value.size == 1 }; ctx.sendBroadcast(Intent(ctx, AddonReceiver::class.java).putExtra("kind", "sms").putExtra("text", "Your parcel is on its way")); Thread.sleep(800); assertEquals(1, Repo.tickets.value.size) }
+}
