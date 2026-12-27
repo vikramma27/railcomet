@@ -10,6 +10,7 @@ Most of it runs by itself. This page says what to do when something changes.
 | Database | Cloudflare D1 Free | ₹0 |
 | Push messages | Firebase Cloud Messaging, Spark plan | ₹0 |
 | Live train facts | Free allowances of RailRadar, RailCore, irctc.dev and IndianRailAPI | ₹0 |
+| Railway posts on X | FxTwitter's free public service, no account | ₹0 |
 | Code, tests, installers, web page | GitHub Free | ₹0 |
 | Map, stations, typeface | Open licences | ₹0 |
 | **Total** | | **₹0** |
@@ -25,6 +26,7 @@ Open **More**, **Where the facts come from** in the app. Each source shows its s
 | Used up | The free allowance is finished | Nothing. It starts again by itself. irctc.dev is different: see below |
 | Needs you | The service rejected your key | Make a new key on that service's site and save it (next section) |
 | Not answering | The service is down or its answers changed shape | Wait a day. If it stays, the code needs a change |
+| Railway posts: not answering | FxTwitter often fails for a few minutes. The server keeps trying and catches up | Nothing. If it lasts days, use the X app's notifications as in the setup guide |
 | No word from your server | The phone cannot reach your server | Check the internet, then <https://www.cloudflarestatus.com> |
 
 ### Saving a new key

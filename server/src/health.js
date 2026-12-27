@@ -23,6 +23,8 @@ function stateOf(env, source, row, now) {
   if (stop) return [stop.kind, stop.say];
   if (source.id === 'sr-press' && !granted(env)) return ['not_configured', 'Waiting for Southern Railway to allow this; nothing is requested until then'];
   const resting = row.open_until > now;
+  // X counts everyone who uses Cloudflare's addresses together, so its page mostly refuses this server. That is no fault to report.
+  if (source.id === 'x-embed' && (row.err_kind || !row.last_ok)) return ['stale', row.err_kind ? 'Backup only. X does not let this server in just now' : 'Backup only. Not needed so far'];
   if (row.err_kind === 'key') return ['needs_attention', row.err_text];
   if (row.err_kind === 'quota' && (resting || !row.last_ok)) return ['quota', row.err_text];
   if (source.quota.month || source.quota.total) {
@@ -31,7 +33,7 @@ function stateOf(env, source, row, now) {
   }
   if (source.quota.day && row.day_used >= source.quota.day && allowance(env, source, row, now).dayUsed >= source.quota.day) return ['quota', 'The free requests for today are used up'];
   if (row.err_kind === 'bad_data' || (row.err_kind === 'down' && (resting || row.fails >= 3 || !row.last_ok))) return ['down', row.err_text];
-  if (!row.last_ok) return ['stale', source.id === 'x-embed' ? 'Not needed so far' : source.keyName === null ? 'Not asked yet' : 'The key is saved but has not been used yet'];
+  if (!row.last_ok) return ['stale', source.keyName === null ? 'Not asked yet' : 'The key is saved but has not been used yet'];
   if (silent(source.id, row, now)) return ['stale', `Nothing new since ${ist(row.last_ok).slice(11, 16)} on ${ist(row.last_ok).slice(0, 10)}`];
   return ['ok', source.note ?? 'Working'];
 }

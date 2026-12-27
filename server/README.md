@@ -111,6 +111,9 @@ After changing `APP_TOKEN`, type the new one into each phone.
 four months. `CANCELLED_EVERY = "30"` or `"60"` makes that about eight or sixteen. The last 500 credits are kept
 for your own questions.
 
+**Railway posts.** They need no key and no X account. `SOURCE_XPOSTS = "off"` and `SOURCE_XEMBED = "off"` stop them. X's page usually refuses Cloudflare's
+shared addresses, so "asked too often" beside the backup is normal. The accounts are listed in `src/sources/xposts.js`.
+
 **Southern Railway says yes.** Set `SR_PERMISSION = "granted"` and deploy. Before that, not one request goes to their site.
 The part that reads their page was written without seeing it, so look at the source in `/v1/health` the same day.
 
@@ -119,6 +122,7 @@ The part that reads their page was written without seeing it, so look at the sou
 | Question | Order |
 |---|---|
 | Cancelled trains | irctc.dev every 15 minutes, 04:00 to 22:00; RailRadar 8 times a day, also for diverted and re-timed trains |
+| Railway posts on X | FxTwitter, @GMSRailway every 5 minutes and each division every 15; X's own page if it fails |
 | Live | RailCore, RailRadar |
 | Station board | RailCore, RailRadar, irctc.dev |
 | Coach order | RailCore, RailRadar |

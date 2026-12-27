@@ -133,6 +133,7 @@ test('trouble of any kind never stops the clock, is asked about less and less, a
     const h = await w.health('x-posts');
     assert.ok(['down', 'quota'].includes(h.state), `${h.state}: ${h.message}`);
     assert.doesNotMatch(h.message, /key/, 'there is no key to look after');
+    const b = await w.health('x-embed'); assert.equal(b.state, 'stale'); assert.match(b.message, /^Backup only/);
     w.time += 20 * MINUTE; w.replies = set(feed([fx(LATE, { at: w.time - 3 * HOUR })]));
     await tick(w);
     assert.equal((await w.events()).length, 1, 'a post from the time of the trouble still comes');

@@ -24,7 +24,14 @@ Every situation in the product document has a designed state and a test. Tests e
 | The first questions fail when the connection returns | Asks again after 3, 10, 30, 60 and 120 seconds | `offlineForHoursThenBack` (phone) |
 | Android stops the app in the middle of reading notices | Notices count as read only after their alerts are out, so they come again | `stoppedHalfwayNothingIsLost`, `aPostSurvivesTheAppBeingStopped` (phone) |
 | A notice arrives but the train's stops cannot be asked for | The notice is kept and tried again for three days | `aNoticeWaitsForItsTrainWhenTheLineDrops` (phone) |
-| Railway post on X | Read only from the X app's own notification, only from Southern Railway, once, and only if allowed. A post that was already on the screen counts too | `aRailwayPostOnTheScreenBecomesAnAlert` (phone), `onlyTheRailwaysPosts` (app rules) |
+| Railway post on X | The server reads it within 5 minutes for Southern Railway and 15 for a division, and the phone turns it into an alert about your train | `aPostReadByTheServerBecomesAnAlert` (phone), `a railway post becomes a notice…` (server) |
+| The post service fails | Asked once more at once, then X's own page, then less often, never longer than 15 minutes apart. Posts from that time still come | `one failed answer…`, `trouble of any kind…`, `FxTwitter fails…` (server) |
+| Many posts at once, or days without the server | Older pages are read back to the last known post, up to seven days | `many new posts…`, `after days without the server…` (server) |
+| An account is renamed, copied or shares another's post | Known by X's number, so it is followed, ignored or told once | `a renamed account…`, `only the seven official accounts…`, `a post shared by a division…` (server) |
+| A post that was cut short | The whole text is fetched. If that fails, it is shown as cut and a missing day is not guessed | `X's page cuts long posts…` (server), `aPostThatWasCutShortIsNotGuessedAt` (rules) |
+| A train leaves after midnight | It stays the train of the day it was due, and the new day is written out | `leavingAfterMidnightStaysTheSameDaysTrain` (rules) |
+| Three offices announce the same special train | One alert, with the railway's own words on top | `aSpecialTrainToldByThreeOfficesIsOneAlert` (rules) |
+| The X app shows a railway post | Read too, only from Southern Railway, once, and only if allowed. A post that was already on the screen counts | `aRailwayPostOnTheScreenBecomesAnAlert` (phone), `onlyTheRailwaysPosts` (app rules) |
 | The app is not opened for months | Warns that Android may take its permissions away, and opens the setting | the page "Will alerts reach me?" in every look test (phone) |
 | Late message | Shows when it happened and marks it as old | `lateNewsIsMarkedOldAndPastDaysStaySilent` (phone) |
 | Nothing heard | Never shown as "on time" | `silenceIsNeverOnTime` (rules), `longSilenceFromTheServerShows` (phone) |

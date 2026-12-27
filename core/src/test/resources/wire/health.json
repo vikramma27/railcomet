@@ -32,7 +32,7 @@
     "name": "Railway posts on X (X's own page, backup)",
     "label": "official",
     "state": "stale",
-    "message": "Not needed so far",
+    "message": "Backup only. Not needed so far",
     "lastSuccess": null,
     "lastError": null,
     "lastErrorAt": null,

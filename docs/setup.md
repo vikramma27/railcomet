@@ -49,12 +49,14 @@ Menu names can differ a little between software versions.
 
 ## 4. Optional: booking SMS and railway posts
 
-Railcomet can pick up two things by itself: tickets from booking SMS, and alerts from posts by Southern Railway's General Manager on X. Both are off until you allow them, and everything else works without them.
+Your server already reads the posts of Southern Railway and its divisions on X. You need no X account and no X app for that.
+
+The phone can pick up two more things by itself: tickets from booking SMS, and posts by Southern Railway that the X app shows, as a second way for when the server cannot reach them. Both are off until you allow them, and everything else works without them.
 
 1. Open **More**, **Booking SMS and posts**.
 2. Tap **Allow SMS**, then **Allow notifications to be read**.
 3. If Android says the setting is restricted, let it refuse once. Then tap **Open App info**, the three dots at the top right, **Allow restricted settings**, and try again.
-4. For the posts: install the X app, follow **@GMSRailway** and switch on its bell for all posts.
+4. Only if you want the second way for posts: install the X app, follow **@GMSRailway** and switch on its bell for all posts.
 
 An SMS that arrives after a restart, before you unlock the phone for the first time, is missed. Share it to Railcomet instead.
 
