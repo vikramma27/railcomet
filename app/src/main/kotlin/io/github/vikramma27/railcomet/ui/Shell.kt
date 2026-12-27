@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.gl.Stage
@@ -52,6 +53,8 @@ private fun Modifier.glass(r: Int) = clip(RoundedCornerShape(r.dp)).background(G
 /** The body of a panel that is short enough to lay out at once. */
 @Composable fun Sheet(content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 118.dp + WindowInsets.ime.asPaddingValues().calculateBottomPadding()), content = content)
 
+/** Shown only when the key to the saved data takes long. The language is not known yet, so it says both. */
+@Composable fun Stuck() { val on by Repo.stuck.collectAsState(); if (on) Column(Modifier.fillMaxSize().background(Color(0xff0c1a30)).padding(28.dp), Arrangement.Center) { for (x in listOf("Android has not opened your saved data yet. If this stays, restart the phone. Nothing has been deleted.", "சேமித்த தரவை Android இன்னும் திறக்கவில்லை. இது நீடித்தால் மொபைலை மறுதொடக்கம் செய்யவும். எதுவும் நீக்கப்படவில்லை.")) androidx.compose.foundation.text.BasicText(x, Modifier.padding(vertical = 10.dp), androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 18.sp)) } }
 @Composable fun Shell(ui: Ui, stage: Stage?, dir: Director?) {
     val set by Repo.settings.collectAsState(); val min = ui.now.ist().let { it.hour * 60 + it.minute }; val day = when (set.theme) { "day" -> true; "night" -> false; else -> min in 370..1019 }; val still = ui.still; val ring by RingService.ringing.collectAsState()
     val page = Nav.page; var shown by remember { mutableStateOf(page) }; val out = remember { Animatable(0f) }; val holder = rememberSaveableStateHolder(); val D = LocalDensity.current; var focus by remember { mutableStateOf<String?>(null) }

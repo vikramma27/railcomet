@@ -102,6 +102,22 @@ class EdgeTest : Phone() {
         assertEquals("Own Train 540", Repo.tt.train("30540")!!.name); assertEquals(540, Repo.db.items().let { d -> wait { d.all("train") } }.count { it.id.startsWith("30") }); val size = Repo.tt.size
         for (bad in listOf("", "hello", "{}", "[]", "[{\"no\":\"12\",\"name\":\"x\"}]")) assertNull(bad, wait { Repo.addTimetable(bad) }); assertEquals(size, Repo.tt.size)
     }
+    /** Some phones' key stores do not answer for a moment, often right after starting. That must never cost the owner their tickets. */
+    @Test fun aBusyKeyStoreNeverCostsTheTickets() {
+        wait { Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.tickets.value.size == 1 }; val real = Vault.kept; val before = ctx.getSharedPreferences("wrapped", 0).all.toString(); var asked = 0
+        fun opens(): Int = wait { val d = Db.open(ctx); val n = d.items().count("ticket"); d.close(); n }
+        try {
+            Vault.kept = { throw java.security.ProviderException("Keystore operation failed") }; assertEquals(Vault.Look.Busy, Vault.look(ctx, "db")); assertEquals(Vault.Look.Busy, Vault.look(ctx, "a-new-one"))
+            Vault.kept = { null }; assertEquals("only a missing key is final", Vault.Look.Gone, Vault.look(ctx, "db")); assertEquals("and no new one takes its place", Vault.Look.Busy, Vault.look(ctx, "a-new-one"))
+            Vault.kept = { if (++asked <= 5) throw java.security.ProviderException("Keystore operation failed") else real() }; val a = opens(); assertEquals(1, a)
+            asked = 0; Vault.kept = { if (++asked <= 3) null else real() }; val b = opens(); assertEquals(1, b)
+        } finally { Vault.kept = real }
+        assertFalse(Db.lost); assertEquals("the saved secrets are untouched", before, ctx.getSharedPreferences("wrapped", 0).all.toString())
+    }
+    @Test fun aDamagedFileIsPutAsideAndTheAppStarts() {
+        val f = ctx.getDatabasePath("broken-test.db"); f.parentFile!!.mkdirs(); f.writeBytes(ByteArray(20_000) { (it * 7).toByte() })
+        try { val n: Int = wait { val d = Db.open(ctx, "broken-test.db"); val c = d.items().count("ticket"); d.close(); c }; assertEquals(0, n); assertTrue("the owner is told", Notify.problems(ctx).any { it.title == "Saved data could not be opened" }); assertTrue("nothing is thrown away", File(f.path + ".damaged").length() == 20_000L) } finally { Db.lost = false; ctx.deleteDatabase("broken-test.db"); File(f.path + ".damaged").delete() }
+    }
     @Test fun backupBringsEverythingBack() { wait { Repo.saveTicket(Made.TICKET.copy(pdf = "pdf-abc")); Vault.save(ctx, "pdf-abc", "%PDF hello".toByteArray()); Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")) }; until("saved") { Repo.tickets.value.size == 1 }; val file = wait { Repo.backup("correct horse".toCharArray()) }; assertFalse(file.toString(Charsets.ISO_8859_1).contains("4512345678")); wait { Repo.db.items().clear("ticket"); Repo.db.items().clear("watch"); Vault.drop(ctx, "pdf-abc") }; assertNull(wait { Repo.restore(file, "wrong password".toCharArray()) }); assertNull(wait { Repo.restore(file.copyOf(file.size - 5), "correct horse".toCharArray()) }); assertTrue(wait { Repo.restore(file, "correct horse".toCharArray()) }!! > 0); until("the ticket") { Repo.tickets.value.any { it.pnr == "4512345678" } }; assertEquals("%PDF hello", Vault.load(ctx, "pdf-abc")!!.toString(Charsets.UTF_8)); assertTrue(Repo.watches.value.any { it.train == "12635" }) }
     @Test fun pageStateSurvivesTheSystemClosingTheScreen() { open(); go(P.TRAIN, "12635", Made.DAY); scene!!.recreate(); scene!!.onActivity { act = it }; Thread.sleep(2500); see("Vaigai"); assertEquals(P.TRAIN, Nav.page.p) }
     @Test fun notificationsOpenTheRightPage() { keep(); news(Made.event(Kind.CANCELLED, "12637")); until("the alert") { notes().size == 1 }; open(); notes()[0].notification.contentIntent.send(null as android.content.Context?, 0, null, null, null, null, android.app.ActivityOptions.makeBasic().apply { if (android.os.Build.VERSION.SDK_INT >= 34) setPendingIntentBackgroundActivityStartMode(android.app.ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED) }.toBundle() ?: Bundle()); see("Cancelled"); tap("See the details"); see("Southern Railway") }

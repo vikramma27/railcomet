@@ -67,9 +67,12 @@ object Repo {
     var city: City = City(); private set; var metro: City = City(); private set
     private val routes = HashMap<String, Route?>()
 
+    /** Android has not handed over the key to the saved data yet. */
+    val stuck = MutableStateFlow(false)
     fun start(a: Application) {
-        if (::app.isInitialized) return; app = a; db = Db.open(a)
+        if (::app.isInitialized) return; app = a
         scope.launch {
+            db = Db.open(a, slow = { stuck.value = true }); stuck.value = false
             settings.value = read("set", "settings", Settings.serializer()) ?: Settings().also { write("set", "settings", Settings.serializer(), it) }; memory.value = read("set", "memory", Memory.serializer()) ?: Memory(); Lang.tamil = settings.value.tamil
             stations = Timetable.stations(asset("rail/stations.json") ?: "[]"); net = Network(asset("rail/lines.json")?.let { J.decodeFromString(Net.serializer(), it) } ?: Net(), stations)
             tt = Timetable(asset("rail/trains.json")?.let { Timetable.parse(it) } ?: emptyList(), stations); tt.plus(list("train", Train.serializer()))

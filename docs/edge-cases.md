@@ -62,6 +62,8 @@ Every situation in the product document has a designed state and a test. Tests e
 | SMS permission refused | Sharing and files still work, because the app itself never reads SMS | `sharedMessageBecomesATicketOnce`, `ticketPdfIsReadAndKeptEncrypted` (phone) |
 | No fingerprint, or it changed | The phone's PIN opens them | `phonePinOpensTicketsWhenThereIsNoFingerprint` (phone) |
 | Lost or new phone | An encrypted backup file you keep | `backupBringsEverythingBack`, `damagedAndForeignFilesAreRefused` (phone) |
+| Android's key store does not answer for a moment | Waits and asks again. Saved data is given up only when its key is gone for certain | `aBusyKeyStoreNeverCostsTheTickets` (phone) |
+| The saved data file is damaged | It is put aside, the app starts again and says so | `aDamagedFileIsPutAsideAndTheAppStarts` (phone) |
 | Private details | Encrypted, never logged, sent only when you ask for the status | `databaseAndSettingsAreNotReadable` (phone), `a PNR is never logged…` (server) |
 | Official page not working | Offers 139 and copies the details | `pnrCheckUpdatesAndFailsPolitely` (phone) |
 

@@ -1,6 +1,7 @@
 package io.github.vikramma27.railcomet.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -8,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 
@@ -33,14 +35,25 @@ abstract class Db : RoomDatabase() {
     abstract fun items(): Items
     companion object {
         /** True when saved data could not be opened and the app had to start again. The app tells the owner. */
-        @Volatile var lost = false; private set
-        fun open(ctx: Context): Db {
-            System.loadLibrary("sqlcipher")
-            val key = Vault.secret(ctx, "db") ?: run {
-                // The phone's key store was reset, so the old data can no longer be read by anyone.
-                lost = true; ctx.deleteDatabase("railcomet.db"); Vault.wipe(ctx); Vault.forget(ctx, "db"); Vault.forget(ctx, "files"); Vault.secret(ctx, "db")!!
+        @Volatile var lost = false
+        private const val FILE = "railcomet.db"
+        /** Waits for a key store that does not answer yet, as happens on some phones right after starting. Saved data is given up only when its key is gone for certain. */
+        suspend fun open(ctx: Context, file: String = FILE, slow: () -> Unit = {}): Db {
+            System.loadLibrary("sqlcipher"); var gone = 0; var tries = 0; var key: ByteArray? = null
+            while (key == null) {
+                when (val r = Vault.look(ctx, "db")) {
+                    is Vault.Look.Here -> key = r.key
+                    Vault.Look.Busy -> gone = 0
+                    Vault.Look.Gone -> if (++gone >= 5) { gone = 0; lost = true; Log.w("Railcomet", "the key of the saved data is gone"); ctx.deleteDatabase(file); Vault.wipe(ctx); Vault.forget(ctx, "db"); Vault.forget(ctx, "files") }
+                }
+                if (key == null) { if (++tries == 4) slow(); delay(minOf(300L * tries, 5_000L)) }
             }
-            return Room.databaseBuilder(ctx, Db::class.java, "railcomet.db").openHelperFactory(SupportOpenHelperFactory(key)).build()
+            val k = requireNotNull(key); val db = make(ctx, file, k)
+            // A damaged file would stop the app at every start. It is put aside, not deleted, and the app begins again.
+            val bad = runCatching { db.items().count("set") }.exceptionOrNull() ?: return db
+            if (generateSequence<Throwable>(bad) { it.cause }.take(6).none { x -> (x.javaClass.simpleName + " " + x.message).let { "NotADatabase" in it || "Corrupt" in it || "not a database" in it || "malformed" in it } }) throw bad
+            lost = true; runCatching { db.close() }; val f = ctx.getDatabasePath(file); f.renameTo(java.io.File(f.path + ".damaged")); ctx.deleteDatabase(file); return make(ctx, file, k)
         }
+        private fun make(ctx: Context, file: String, key: ByteArray) = Room.databaseBuilder(ctx, Db::class.java, file).openHelperFactory(SupportOpenHelperFactory(key)).build()
     }
 }

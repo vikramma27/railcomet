@@ -2,11 +2,14 @@ package io.github.vikramma27.railcomet.data
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import android.util.Log
 import java.io.File
 import java.security.KeyStore
 import java.security.SecureRandom
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -21,26 +24,34 @@ object Vault {
     private val rnd = SecureRandom()
     fun random(n: Int) = ByteArray(n).also { rnd.nextBytes(it) }
 
-    private fun master(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
-        }.generateKey()
-    }
+    /** Reads the master key and never makes one. A test can put a key store that does not answer in its place. */
+    @Volatile var kept: () -> SecretKey? = { KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(ALIAS, null) as? SecretKey }
+    private fun make(): SecretKey = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+        init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
+    }.generateKey()
     fun seal(key: SecretKey, data: ByteArray): ByteArray { val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.ENCRYPT_MODE, key); return byteArrayOf(c.iv.size.toByte()) + c.iv + c.doFinal(data) }
     fun open(key: SecretKey, box: ByteArray): ByteArray { val n = box[0].toInt(); val c = Cipher.getInstance("AES/GCM/NoPadding"); c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, box, 1, n)); return c.doFinal(box, 1 + n, box.size - 1 - n) }
 
-    /** A random secret made once and kept wrapped by the master key. Null when an old one can no longer be opened. */
-    @Synchronized fun secret(ctx: Context, name: String): ByteArray? {
-        val p = ctx.getSharedPreferences("wrapped", Context.MODE_PRIVATE); val had = p.getString(name, null)
-        if (had != null) return runCatching { open(master(), Base64.decode(had, Base64.NO_WRAP)) }.getOrNull()
-        val s = random(32); p.edit().putString(name, Base64.encodeToString(seal(master(), s), Base64.NO_WRAP)).commit(); return s
+    /** What became of a saved secret. Busy means that the key store did not answer properly, which passes. Only Gone is final. */
+    sealed interface Look { class Here(val key: ByteArray) : Look; data object Gone : Look; data object Busy : Look }
+    /** A random secret made once and kept wrapped by the master key. */
+    @Synchronized fun look(ctx: Context, name: String): Look {
+        val p = ctx.getSharedPreferences("wrapped", Context.MODE_PRIVATE); val had = p.getString(name, null)?.let { runCatching { Base64.decode(it, Base64.NO_WRAP) }.getOrNull()?.takeIf { b -> b.size > 28 } ?: return Look.Gone }
+        return try {
+            val key = kept()
+            if (had != null) { if (key == null) Look.Gone else Look.Here(open(key, had)) }
+            // A new master key replaces the old one for good, so it is made only while nothing depends on an old one.
+            else if (key == null && p.all.isNotEmpty()) Look.Busy
+            else { val s = random(32); if (p.edit().putString(name, Base64.encodeToString(seal(key ?: make(), s), Base64.NO_WRAP)).commit()) Look.Here(s) else Look.Busy }
+        } catch (e: Exception) {
+            Log.w("Railcomet", "key store: ${e.javaClass.simpleName}")
+            if (generateSequence<Throwable>(e) { it.cause }.take(6).any { it is KeyPermanentlyInvalidatedException || it is AEADBadTagException }) Look.Gone else Look.Busy
+        }
     }
     fun forget(ctx: Context, name: String) { ctx.getSharedPreferences("wrapped", Context.MODE_PRIVATE).edit().remove(name).commit() }
 
     // Ticket PDFs and ID copies.
-    private fun fileKey(ctx: Context) = SecretKeySpec(secret(ctx, "files") ?: error("files key lost"), "AES")
+    private fun fileKey(ctx: Context): SecretKey { repeat(5) { val r = look(ctx, "files"); if (r is Look.Here) return SecretKeySpec(r.key, "AES"); Thread.sleep(200) }; error("The key for files cannot be read") }
     private fun dir(ctx: Context) = File(ctx.filesDir, "vault").apply { mkdirs() }
     fun save(ctx: Context, id: String, data: ByteArray) { val f = File(dir(ctx), id); val part = File(dir(ctx), "$id.part"); part.writeBytes(seal(fileKey(ctx), data)); if (!part.renameTo(f)) { f.delete(); part.renameTo(f) } }
     fun load(ctx: Context, id: String): ByteArray? = runCatching { open(fileKey(ctx), File(dir(ctx), id).readBytes()) }.getOrNull()
