@@ -12,6 +12,8 @@ Most of it runs by itself. This page says what to do when something changes.
 | Live train facts | Free allowances of RailRadar, RailCore, irctc.dev and IndianRailAPI | ₹0 |
 | Railway posts on X | FxTwitter's free public service, no account | ₹0 |
 | Code, tests, installers, web page | GitHub Free | ₹0 |
+| Live traffic (optional) | TomTom, free plan without a card | ₹0 |
+| Weather at the station | Open-Meteo, free for private use | ₹0 |
 | Map, stations, typeface | Open licences | ₹0 |
 | **Total** | | **₹0** |
 
@@ -58,6 +60,16 @@ Paste keys only into that window. It keeps them encrypted, and only your Windows
 ```powershell
 powershell -ExecutionPolicy Bypass -File "setup\push-keys.ps1"
 ```
+
+### Live traffic
+
+The app works out when to leave by itself. With a TomTom key on the server it uses measured traffic instead, for whoever allows it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "setup\add-traffic.ps1"
+```
+
+The key of Nearly There works here too. TomTom's free plan counts 20,000 ways a month for one key, and Railcomet's server stops at 10,000. To switch it off, set `SOURCE_TOMTOM = "off"` in `server/wrangler.toml` and deploy.
 
 ### Things that run out
 

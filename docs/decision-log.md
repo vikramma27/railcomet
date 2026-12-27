@@ -52,6 +52,20 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **Only the railway's own SMS sender names can change a ticket.** A message that somebody passed on can add one, marked as passed on. See `coaches.md`.
 - **A seat is drawn only when it is certain.** (Owner, 27 Dec 2026, asked that nothing about seats may go wrong.) Otherwise the app shows the railway's own words and says why nothing is drawn. See `coaches.md`.
 
+## Before a journey
+
+The owner asked on 27 December 2026 that the app think ahead: remind, name the right station and say when to leave.
+
+- **The right station is always said together with the wrong one**, because Egmore and Central are what people mix up.
+- **The time to leave** is the way, plus something in reserve (a tenth when TomTom measured it, a fifth when it is an estimate, at least 10 minutes), plus the time you want at the station (30 minutes unless you change it), plus 10 minutes when rain is likely.
+- **Ways are estimates unless TomTom measured them.** The app's own estimate uses published average speeds for Chennai: 17.7 km/h in the morning rush and 14.6 km/h in the evening ([TomTom Traffic Index](https://www.tomtom.com/traffic-index/city/chennai/), [DT Next](https://www.dtnext.in/news/chennai/taxing-ride-bengaluru-2nd-most-congested-globally-chennai-ranked-32)). Local trains and the metro are worked out from the length of the line, not from a timetable, and are called estimates too.
+- **A position leaves the phone only for live traffic, and only after a yes.** It is rounded to about 100 metres and goes through the server to TomTom with nothing else beside it. Nobody keeps it.
+- **Live traffic is TomTom's free plan**, the same service the owner's other app uses: no payment card, 20,000 ways a month for both together. Its answers are never stored and its name is shown beside them.
+- **Weather is from Open-Meteo**, free for private use, licence CC BY 4.0. The server asks for the station's place, never for yours.
+- **IRCTC sign-in is not stored to fetch bookings.** The PRD forbids it, and IRCTC asks for a captcha each time. Tickets come from the booking SMS, a shared mail or message, a PDF or by hand, and all of them start the same reminders.
+- **Chart times** follow the Railway Board's rule for journeys from 30 December 2025: by 20:00 the evening before for trains that start between 05:01 and 14:00, at least ten hours before for all others ([The Hitavada](https://www.thehitavada.com/Encyc/2025/12/27/now-railway-reservation-charts-to-be-ready-one-day-in-advance.html), [Oneindia](https://www.oneindia.com/india/railways-brings-relief-to-passengers-reservation-charts-to-be-released-10-hours-early-7945009.html)).
+- **Changing the boarding station** is named only as far as the rule goes: once, until 30 minutes before departure, for confirmed and RAC tickets ([DT Next](https://www.dtnext.in/news/national/railways-allow-boarding-point-change-till-30-mins-before-departure)).
+
 ## Building
 
 - **Everything is built and tested on GitHub.** The owner's PC never runs an Android emulator.

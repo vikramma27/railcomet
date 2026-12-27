@@ -105,7 +105,7 @@ object Planner {
     /** [ask] false uses only what is known already. */
     suspend fun outlook(o: Outing, all: List<Outing>, now: Instant = Repo.now(), ask: Boolean = true): Outlook {
         val set = Repo.settings.value; val mem = Repo.memory.value; val b = base(o, now); val far = o.leaves.epochSecond - now.epochSecond; val sky = if (ask && far in -3600..72 * 3600) (withTimeoutOrNull(7_000) { Repo.sky(o.from) } as? Ok)?.kept else null
-        val f = Facts(now, set.early, set.quiet, b?.first, null, null, Ahead.link(all, o), Repo.trips.value.any { it.train == o.train.no && it.start == o.start.toString() && it.on }, mem.told, Repo.track(o.train, o.start, o.from.code, now)?.let { it.words + "." }, b?.second); if (b == null) return Outlook(o, f, emptyList(), null, sky, null)
+        val f = Facts(now, set.early, set.quiet, b?.first, null, null, Ahead.link(all.filter { !it.hush }, o), Repo.trips.value.any { it.train == o.train.no && it.start == o.start.toString() && it.on }, mem.told, Repo.track(o.train, o.start, o.from.code, now)?.let { it.words + "." }, b?.second); if (b == null) return Outlook(o, f, emptyList(), null, sky, null)
         // What the road is like now says nothing about tonight, so for later the usual traffic at that hour is asked for.
         val est = Ahead.road(b.first.km(o.from), now); val leave = Ahead.goal(o, set.early).minusSeconds((est + 10) * 60L); val soon = leave.epochSecond - now.epochSecond < 3 * 3600; val d = if (ask && !f.riding && far in 0..7 * 86_400) drive(b.first, o.from, if (soon) null else Ahead.goal(o, set.early)) else null
         val ways = Ahead.ways(b.first, o.from, maxOf(now, leave), Repo.city, Repo.metro, Repo.stations, d?.first); val at = maxOf(now, leave); return Outlook(o, f.copy(way = ways.firstOrNull { it.by == set.by } ?: ways.first(), rain = sky?.data?.rain(at)), ways, b.first, sky, d?.second)
@@ -119,8 +119,8 @@ object Planner {
     /** Looks at every journey, says what is due, and sets the next look. Safe to call at any time and from anywhere. */
     suspend fun look(c: Context, sec: Int = 8): Unit = turn.withLock {
         Repo.ready.await(); val set = Repo.settings.value; val told = Repo.memory.value.told.keys.map { it.substringBeforeLast('|') }.toSet(); if (!set.ahead) { told.forEach { quiet(c, it) }; return arm(c, null) }
-        var now = Repo.now(); var all = journeys(now); for (gone in told - all.filter { !it.off }.map { it.id }.toSet()) quiet(c, gone); var next: Instant? = null; fun at(i: Instant?) { if (i != null && (next == null || i.isBefore(next))) next = i }
-        for (id in all.filter { !it.off }.map { it.id }) {
+        var now = Repo.now(); var all = journeys(now); for (gone in told - all.filter { !it.off && !it.hush }.map { it.id }.toSet()) quiet(c, gone); var next: Instant? = null; fun at(i: Instant?) { if (i != null && (next == null || i.isBefore(next))) next = i }
+        for (id in all.filter { !it.off && !it.hush }.map { it.id }) {
             at(chart(c, id, all)); all = journeys(now); val o = all.firstOrNull { it.id == id && !it.off } ?: continue; var v = outlook(o, all, now, false)
             // Where the phone is, how the road runs and whether it rains matter only when something is about to be said.
             if (Ahead.hot(o, v.f) || Ahead.say(o, v.f, Repo.stations).isNotEmpty()) { if (Ahead.hot(o, v.f) || o.leaves.epochSecond - now.epochSecond < 30 * 3600) locate(c, sec); now = Repo.now(); v = outlook(o, all, now) }
@@ -135,8 +135,11 @@ object Planner {
         val n = id(o.id, door); val where = when (w.what) { Tell.CHART -> "ticket:${(o.tickets.firstOrNull { Ahead.open(it) } ?: o.ticket).id}"; Tell.WAKE -> "alarm:${o.train.no}|${o.start}"; else -> "plan:${o.id}" }; val loud = !w.what.calm && w.what != Tell.WAKE && w.what != Tell.THERE
         val b = Notify.base(c, if (loud) Notify.GO else Notify.AHEAD).setContentTitle(w.title).setContentText(w.text).setStyle(NotificationCompat.BigTextStyle().bigText(w.text)).setContentIntent(Notify.open(c, where, n)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER).setTimeoutAfter(((if (w.what == Tell.WAKE) o.arrive ?: o.leaves else o.leaves.plusSeconds(900)).toEpochMilli() - now.toEpochMilli()).coerceAtLeast(600_000))
         if (door == "go" && w.what != Tell.THERE) { b.addAction(0, t("Directions", "வழி"), PendingIntent.getActivity(c, n, Intent(Intent.ACTION_VIEW, way(o.from)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)); if (w.what != Tell.WRONG) b.addAction(0, t("I'm on my way", "புறப்பட்டுவிட்டேன்"), PendingIntent.getBroadcast(c, n, Journeys.call(c, o.id, "left"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }
+        if (door == "day") b.addAction(0, t("I'm not travelling", "நான் பயணிக்கவில்லை"), PendingIntent.getBroadcast(c, n, Journeys.call(c, o.id, "hush"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         Notify.post(c, n, b.build())
     }
+    /** For a ticket that was booked for somebody else: no more reminders about it, or again after all. */
+    suspend fun hush(c: Context, id: String, yes: Boolean) { val o = journey(id) ?: return; if (yes) quiet(c, o.id); for (k in o.tickets) Repo.changeTicket(k.id) { it.copy(hush = yes) } }
     fun way(s: Station): Uri = Uri.parse("geo:${s.lat},${s.lon}?q=${s.lat},${s.lon}(" + Uri.encode(s.name) + ")")
     /** Its owner has set off, or has not after all. Whoever is on the way hears nothing more about leaving, only when it gets too late or it is the wrong station. */
     suspend fun left(c: Context, id: String, yes: Boolean = true) { val k = "$id|${Ahead.LEFT}"; Repo.remember { it.copy(told = if (yes) it.told + (k to Repo.now().toString()) else it.told - k) }; if (yes) quiet(c, id, listOf("go", "day")) }

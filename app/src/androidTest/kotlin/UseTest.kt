@@ -106,7 +106,7 @@ class UseTest : Phone() {
 
     // ---- Around the train
     @Test fun seatsFaresAndSharing() {
-        Fake.lives = mapOf("12635" to Made.live()); keep(); wait { Repo.live("12635", LocalDate.parse(Made.DAY)) }; open(); go(P.SEATS, "12635", "MS", "MDU"); tap("Check seats and fare"); find("126"); find("RAC"); find("215"); find("Railcomet does not book tickets"); shot("use-seats"); find("Open IRCTC to book"); tap("Open IRCTC to book"); hands("IRCTC's own page") { it.dataString!!.startsWith("https://www.irctc.co.in/") }
+        Fake.lives = mapOf("12635" to Made.live()); keep(); wait { Repo.live("12635", LocalDate.parse(Made.DAY)) }; open(); go(P.SEATS, "12635", "MS", "MDU"); tap("Check seats and fare"); find("126"); find("RAC"); find("215"); find("Railcomet does not book tickets"); shot("use-seats"); find("Open my browser"); tap("Open my browser"); hands("the owner's own browser, on no page of IRCTC") { it.dataString == null && it.selector?.categories?.contains(Intent.CATEGORY_APP_BROWSER) == true }
         go(P.TRAIN, "12635", Made.DAY); tap("Share"); hands("the words to share") { i -> (i.extras?.get(Intent.EXTRA_INTENT) as? Intent)?.getStringExtra(Intent.EXTRA_TEXT)!!.let { "Vaigai Express (12635)" in it && "18 min late" in it && "Expected at Madurai" in it } }
     }
     @Test fun localTrainsAndTheMetro() {

@@ -11,6 +11,7 @@ class TimetableTest {
         val r = Thread { try { while (go.get()) { tt.all.size; tt.board("MDU", LocalDate.parse("2027-01-04")) } } catch (e: Throwable) { bad.set(e) } }.apply { start() }
         repeat(3000) { tt.plus(DAYTRAIN.copy(no = "${30000 + it}")) }; go.set(false); r.join(); assertNull(bad.get()); assertEquals(3001, tt.size)
     }
+    @Test fun oneLetterHeldDownFindsNothing() { assertTrue(s.search("qqqqqq").isEmpty()); assertTrue(TT.search("aaaa").isEmpty()) }
     @Test fun misspeltStations() { for ((q, c) in listOf("trichy" to "TPJ", "Thiruchirapalli" to "TPJ", "tirunelvelli" to "TEN", "villipuram" to "VM", "chenglpattu" to "CGL", "egmore" to "MS", "madras egmore" to "MS", "dindugal" to "DG", "மதுரை" to "MDU", "tuticorin" to "TN", "mdu" to "MDU")) assertEquals(q, c, STN.search(q).firstOrNull()?.code) }
     /** The shortest name used to win, so "Chennai to Madurai" went from Chennai Park, where no such train has ever stopped. */
     @Test fun aCityMeansItsMainStation() {

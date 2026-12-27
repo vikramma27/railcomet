@@ -104,6 +104,8 @@ abstract class Phone {
         // A new app looks for news at once, so some may still arrive after the clearing above.
         fun left() = mapOf("alert" to Repo.alerts.value.size, "ticket" to Repo.tickets.value.size, "trip" to Repo.trips.value.size, "news" to Repo.news.value.size, "paper" to Repo.papers.value.size).filterValues { it > 0 }
         val end = System.currentTimeMillis() + 40_000; while (left().isNotEmpty() || Repo.watches.value.size != 1) { assertTrue("still there: ${left()}, watches ${Repo.watches.value.map { it.id }}", System.currentTimeMillis() < end); left().keys.forEach { Repo.db.items().clear(it) }; Thread.sleep(400) }
+        // Messages of an earlier test would become tickets again.
+        sh("appops set ${ctx.packageName} WRITE_SMS allow"); runCatching { ctx.contentResolver.delete(android.provider.Telephony.Sms.CONTENT_URI, null, null) }
         nm.cancelAll(); ins.runOnMainSync { Nav.stack.clear(); Nav.stack.add(Page(P.HOME)); Nav.train = null; Nav.station = null; Nav.coach = null; Nav.route = "MS" to "MDU"; Seen.clear() }; Ui.cut.clear()
     }
     @After fun shut() { runCatching { scene?.close() }; RingService.stop(ctx); TripService.stop(ctx); sh("settings put system font_scale 1.0") }
@@ -118,15 +120,17 @@ abstract class Phone {
     fun calm() { Thread.sleep(700); val drawn = java.util.concurrent.CountDownLatch(1); act.stage?.takeIf { it.failed == null }?.let { it.settle { drawn.countDown() }; drawn.await(12, java.util.concurrent.TimeUnit.SECONDS) }; Thread.sleep(300); ins.waitForIdleSync() }
     /** The app joins a number and its unit with a space that never breaks, so either kind of space counts. */
     private fun like(s: String, whole: Boolean = false): Pattern { val w = s.split(' ', '\u00a0').joinToString("[ \\u00a0]") { Pattern.quote(it) }; return Pattern.compile(if (whole) w else ".*$w.*", Pattern.DOTALL) }
+    /** Android keeps a copy of what is on the screen, and on a slow phone that copy can stay old for good. */
+    private fun fresh() { if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { ins.uiAutomation.clearCache() } }
     private fun shown(s: String) = dev.hasObject(By.text(like(s))) || dev.hasObject(By.desc(like(s)))
-    fun sees(s: String, sec: Int = 8): Boolean { val end = System.currentTimeMillis() + sec * 1000L; while (!shown(s)) { if (System.currentTimeMillis() > end) return false; Thread.sleep(150) }; return true }
+    fun sees(s: String, sec: Int = 15): Boolean { val end = System.currentTimeMillis() + sec * 1000L; while (!shown(s)) { if (System.currentTimeMillis() > end) return false; Thread.sleep(250); fresh() }; return true }
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
     /** Short messages go away by themselves after a few seconds, and Android's own window system can hang longer than that on a slow test phone. So the app is asked what it is showing. It takes a message away only after it was on the screen. */
     fun told(s: String) { until("the message \"$s\"", 60) { ui.say?.contains(s) == true }; until("the message to go away") { ui.say?.contains(s) != true } }
     /** A slow test phone needs a moment to draw what has changed. What stays for five seconds is really there. The status bar names every notification, also old ones, and does not count. */
     fun not(s: String) { if (!gone(5) { (dev.findObjects(By.text(like(s))) + dev.findObjects(By.desc(like(s)))).any { runCatching { it.applicationPackage }.getOrNull() == ctx.packageName } }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
-    fun tap(s: String) { val o = dev.wait(Until.findObject(By.text(like(s, true))), 6000) ?: dev.wait(Until.findObject(By.desc(like(s, true))), 1500) ?: dev.wait(Until.findObject(By.text(like(s))), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
-    private fun swipe(a: Double, b: Double) { dev.swipe(dev.displayWidth / 2, (dev.displayHeight * a).toInt(), dev.displayWidth / 2, (dev.displayHeight * b).toInt(), 14); Thread.sleep(500) }
+    fun tap(s: String) { fresh(); val o = dev.wait(Until.findObject(By.text(like(s, true))), 6000) ?: dev.wait(Until.findObject(By.desc(like(s, true))), 1500) ?: dev.wait(Until.findObject(By.text(like(s))), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
+    private fun swipe(a: Double, b: Double) { dev.swipe(dev.displayWidth / 2, (dev.displayHeight * a).toInt(), dev.displayWidth / 2, (dev.displayHeight * b).toInt(), 14); Thread.sleep(500); fresh() }
     /** Scrolls the panel down until the words can be seen. */
     fun find(s: String) { repeat(16) { if (shown(s)) return; swipe(.76, .58) }; see(s) }
     fun up() = repeat(6) { swipe(.66, .86) }
@@ -141,8 +145,8 @@ abstract class Phone {
     /** The part of the screen a node can be seen in: whatever scrolls around it may cut it off, which is not a fault. */
     private fun frame(n: AccessibilityNodeInfo): Rect? { var p = n.parent; while (p != null) { if (p.isScrollable) return Rect().also { r -> p!!.getBoundsInScreen(r) }; p = p.parent }; return null }
     private fun walk(n: AccessibilityNodeInfo?, f: (AccessibilityNodeInfo) -> Unit) { n ?: return; f(n); for (i in 0 until n.childCount) walk(n.getChild(i), f) }
-    fun words(): List<String> { val l = ArrayList<String>(); walk(ins.uiAutomation.rootInActiveWindow) { n -> (n.text ?: n.contentDescription)?.toString()?.takeIf { it.isNotBlank() }?.let { l += it } }; return l }
+    fun words(): List<String> { fresh(); val l = ArrayList<String>(); walk(ins.uiAutomation.rootInActiveWindow) { n -> (n.text ?: n.contentDescription)?.toString()?.takeIf { it.isNotBlank() }?.let { l += it } }; return l }
     /** Every button has a name and is big enough for a thumb, the way TalkBack would find it. */
-    fun reachable(where: String): List<String> { val bad = ArrayList<String>(); val d = ctx.resources.displayMetrics.density; val h = dev.displayHeight
+    fun reachable(where: String): List<String> { fresh(); val bad = ArrayList<String>(); val d = ctx.resources.displayMetrics.density; val h = dev.displayHeight
         walk(ins.uiAutomation.rootInActiveWindow) { n -> if (n.isClickable && n.isVisibleToUser && n.packageName == ctx.packageName) { val r = Rect().also { n.getBoundsInScreen(it) }; var name = false; walk(n) { if (!it.text.isNullOrBlank() || !it.contentDescription.isNullOrBlank()) name = true }; val at = "$where: ${n.text ?: n.contentDescription ?: "?"} $r"; if (!name && r.bottom < h * .88) bad += "$at has no name"; val fr = frame(n); val cut = fr != null && (r.top <= fr.top || r.bottom >= fr.bottom || r.left <= fr.left || r.right >= fr.right); if (!cut && r.top > 0 && r.bottom < h * .88 && (r.height() < 39 * d || r.width() < 39 * d) && r.height() > 0) bad += "$at is too small" } }; return bad }
 }

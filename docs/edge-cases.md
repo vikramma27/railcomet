@@ -135,6 +135,36 @@ Every situation in the product document has a designed state and a test. Tests e
 | The railway's own message lacks a part | The ticket is kept and says what to fill in. A half message from anybody else is not | `aRailwayMessageWithAPartMissingIsKeptAndAPrivateOneIsNot` (phone) |
 | An old backup is restored on a phone that knows more by now | Nothing newer is undone, and no journey starts to be followed by itself | `anOldBackupUndoesNothing` (phone) |
 
+## Before a journey
+
+| Situation | What Railcomet does | Test |
+| --- | --- | --- |
+| Two stations are easily mixed up: Egmore and Central | Every reminder names the right one and the wrong one: "from Chennai Egmore, not MGR Chennai Central" | `theStationThatIsMixedUpIsNamed` (rules), `theDaysBefore` (phone) |
+| You are standing at the wrong station | Says so at once, how far the right one is, and whether the train also stops where you are | `standingAtTheWrongStation`, `atTheWrongStationWhereTheTrainStopsToo` (rules), `atTheWrongStationAndThenAtTheRightOne` (phone) |
+| The phone's position is rough or old | It proves nothing, so nobody is told that they are at the wrong station | `aRoughPlaceProvesNothing`, `anOldPlaceProvesNothing` (rules) |
+| Traffic gets worse while you wait | "Leave in …" comes earlier. The way is worked out again in the last hours | `moreTrafficMovesItForward` (rules) |
+| The train is late | The time to leave moves too, but only part of a reported delay is trusted, because trains catch up | `aLateTrainIsOnlyTrustedInPart`, `whenTheTrainIsLateNobodyHasToHurry` (rules) |
+| The railway sets a new time, later or earlier | Every reminder moves with it | `theRailwaysNewTime`, `aTrainThatLeavesEarlier` (rules), `aNewTimeMovesEverything` (phone) |
+| The train is cancelled, or does not come to your station | Nobody is sent to the station. The page says to stay home and leads to other trains | `nobodyIsSentToATrainThatDoesNotCome` (rules), `aCancelledTrainCallsNobodyToTheStation` (phone) |
+| You will not make it to your station | Says so, and names a later stop of the same train that you can still reach, with the rule for changing the boarding station | `tooLateForTheStationButNotForTheTrain` (rules) |
+| You booked the ticket for somebody else | "I'm not travelling" on the first reminder, or a switch on the page, ends the reminders. Changes of the train still come | `aTicketBookedForSomebodyElse` (rules), `aTicketForSomebodyElse` (phone) |
+| You delete the ticket | Its reminders go with it | `aDeletedTicketTakesItsRemindersWithIt` (phone) |
+| You have left already | One tap ends the reminders about leaving | `whoeverIsOnTheWayIsLeftInPeace` (rules), `timeToLeave` (phone) |
+| The app may not know where you are | It uses the starting place you saved, or says when to be at the station and claims nothing about the way | `withoutAnyPlaceTheWayIsLeftToPlan` (rules), `refusalsAreExplained` (phone) |
+| You are in another city, days before | Starts from the place you usually start from, or says that you are away | `farFromEveryStation` (phone) |
+| No seat after the chart | Nobody is sent to the station with a waiting ticket. The page says what still helps | `whoeverGotNoSeatIsNotSentToTheStation` (rules), `aTicketWithoutASeatAndAJourneyThatIsOver` (phone) |
+| The chart is due | Reminds you to look. It looks by itself only if you switched that on, at most three times | `theChartIsLookedUpOnlyWithAYes` (phone) |
+| Two journeys in a row, from different stations | Says how long the change takes and warns when it is tight. Nobody is told to leave home while still on the first train | `changingInChennai`, `nobodyIsHurriedWhileStillOnTheTrainBefore` (rules), `twoTrainsInARow` (phone) |
+| An early train | The reminder on the evening before names the hour to get up, and one tap hands it to the phone's clock app | `anEarlyTrainNeedsAnAlarm` (rules), `anEarlyTrain` (phone) |
+| A train after midnight | "Tonight at 00:15", with both dates, and the reminders come on the evening before | `aTrainAfterMidnightBelongsToTheEveningBefore` (rules) |
+| The ticket and the timetable name different times | The earlier one counts, and both are shown | `twoTimes` (rules) |
+| A special train without known times | Reminds you of the day and says that the time is not known | `aTrainNobodyKnowsTheTimesOf` (rules) |
+| Live traffic is not set up on the server, or its month is used up | The app's own estimate, called an estimate. The server is not asked again for an hour | `without a key the app is told so…` (server), `aServerWithoutTheKeyIsNotAskedAgainAndAgain` (phone) |
+| Live traffic is not wanted | No position leaves the phone | `liveTrafficOnlyAfterAYes` (phone), `a place leaves no trace…` (server) |
+| Quiet hours | Hold back what can wait. "Leave now" is never held back | `quietHoursHoldBackOnlyWhatCanWait` (rules) |
+| The phone is locked | A reminder names the coach, never the berth, a passenger or the PNR | `theDaysBefore` (phone) |
+| The phone restarts | The next reminder is set again before anybody opens the app | the restart run on the phone |
+
 ## Timetables
 
 | Situation | What Railcomet does | Test |

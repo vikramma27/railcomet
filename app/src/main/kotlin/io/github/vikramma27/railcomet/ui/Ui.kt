@@ -18,6 +18,8 @@ import androidx.core.content.ContextCompat
 import io.github.vikramma27.railcomet.MainActivity
 import io.github.vikramma27.railcomet.alerts.Notify
 import io.github.vikramma27.railcomet.data.Repo
+import io.github.vikramma27.railcomet.trip.Auto
+import io.github.vikramma27.railcomet.trip.Importer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -28,7 +30,7 @@ import java.time.LocalDate
 /** Every screen: where its panel starts, which tab it belongs to, and how deep the camera has dived. */
 enum class P(val top: Float, val tab: Int, val level: Int, val world: Boolean = false, val main: Boolean = false) {
     HOME(.52f, 0, 0, main = true), ROUTE(.45f, 0, 1, main = true), TRAIN(.47f, 0, 2, main = true), PLATFORM(.52f, 0, 3, true, true), TICKETS(.5f, 1, 4, true, true), TICKET(.5f, 1, 4, true, true), ALARM(.5f, 0, 2, main = true), PLAN(.5f, 0, 2, main = true), LOCAL(.5f, 0, 1, main = true), ALERTS(.44f, 2, 0, main = true), ALERT(.44f, 2, 0, main = true), SEARCH(.4f, 0, 0), MORE(.3f, 3, 0, main = true),
-    SEATS(.36f, 0, 2), NEARBY(.42f, 0, 1), SPEED(.5f, 0, 2), WATCHES(.3f, 2, 0), WATCH(.24f, 2, 0), LINK(.24f, 3, 0), CHECKS(.24f, 3, 0), HELP(.24f, 3, 0), PAPERS(.24f, 1, 4), BACKUP(.24f, 3, 0), SETTINGS(.24f, 3, 0), SOURCES(.24f, 3, 0), ABOUT(.24f, 3, 0), EDIT(.2f, 1, 4), HISTORY(.24f, 2, 0), AUTO(.24f, 3, 0);
+    SEATS(.36f, 0, 2), NEARBY(.42f, 0, 1), SPEED(.5f, 0, 2), WATCHES(.3f, 2, 0), WATCH(.24f, 2, 0), LINK(.24f, 3, 0), CHECKS(.24f, 3, 0), HELP(.24f, 3, 0), PAPERS(.24f, 1, 4), BACKUP(.24f, 3, 0), SETTINGS(.24f, 3, 0), SOURCES(.24f, 3, 0), ABOUT(.24f, 3, 0), EDIT(.2f, 1, 4), IRCTC(.24f, 1, 4), HISTORY(.24f, 2, 0), AUTO(.24f, 3, 0);
     /** Where the five steps from the state down to a seat mean something. */
     val steps get() = main && this != MORE && this != ALERTS && this != ALERT && this != PLAN
     /** Here the list itself flies the camera along the line, so scrolling must not cover the map. */
@@ -89,6 +91,26 @@ class Ui(val act: MainActivity) {
     fun pickTime(m: Int, then: (Int) -> Unit) = TimePickerDialog(act, look, { _, h, k -> then(h * 60 + k) }, m / 60, m % 60, true).show()
     fun map(lat: Double, lon: Double, name: String) = runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon(" + Uri.encode(name) + ")"))) }.onFailure { toast(t("No maps app found on this phone.", "வரைபட ஆப் இல்லை.")) }
     fun web(url: String) = runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) }.onFailure { toast(t("No browser found on this phone.", "இந்த மொபைலில் உலாவி இல்லை.")) }
+    /** The owner's own browser, on whatever page it was. Railcomet opens no page of IRCTC itself: IRCTC wants nobody to link to its site without being asked, and nothing of this app has any business there. */
+    fun browser() = runCatching { act.startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)) }.onFailure { toast(t("No browser found on this phone.", "இந்த மொபைலில் உலாவி இல்லை.")) }
+    /** The railway's own booking apps on this phone. */
+    fun railApps(): List<Pair<String, String>> = listOf("cris.org.in.prs.ima" to t("the IRCTC app", "IRCTC ஆப்"), "org.cris.aikyam" to "RailOne").filter { Auto.has(act, it.first) }
+    fun start(pkg: String) { val i = act.packageManager.getLaunchIntentForPackage(pkg); if (i == null || runCatching { act.startActivity(i) }.isFailure) toast(t("That app could not be opened.", "அந்த ஆப்பைத் திறக்க முடியவில்லை.")) }
+    /** Looks at what was copied last, and only when somebody taps for it. */
+    fun paste() = run { val d = act.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0); val s = d?.text?.toString() ?: d?.htmlText?.let { android.text.Html.fromHtml(it, android.text.Html.FROM_HTML_MODE_LEGACY).toString() }; val u = d?.uri
+        if (s.isNullOrBlank() && u == null) toast(t("Nothing is copied yet. Copy the message or the page first, then tap here.", "இன்னும் எதுவும் நகலெடுக்கப்படவில்லை. முதலில் செய்தியை நகலெடுத்து, பின் இங்கே தட்டவும்."))
+        else { val r = if (s.isNullOrBlank()) Importer.file(act, u!!) else Importer.text(s, "paste"); if (r is Importer.Result.Fill && r.draft.pnr == null && r.draft.pdf == null) fail(t("There is no PNR in what you copied. Nothing of it was kept. Copy the whole ticket or message and try again.", "நகலெடுத்ததில் PNR இல்லை; எதுவும் சேமிக்கப்படவில்லை. முழு டிக்கெட் அல்லது செய்தியை நகலெடுத்து மீண்டும் முயலவும்.")) else act.imported(r) } }
+    fun openPdf() = act.pick(arrayOf("application/pdf", "text/plain")) { u -> run { act.imported(Importer.file(act, u)) } }
+    /** Goes through all the railway's messages because somebody asked for it, and says what came of it. */
+    fun searchMessages() = act.need(Auto.ASK) { if (!Auto.reads(act)) { go(P.AUTO); toast(t("Railcomet may not read messages yet. This page says how to allow it.", "செய்திகளைப் படிக்க இன்னும் அனுமதி இல்லை. அனுமதிப்பது எப்படி என்று இந்தப் பக்கம் சொல்லும்.")) } else run { val h = Auto.inbox(act, true)
+        if (h == null) fail(t("The messages could not be read. Share or paste the booking message instead.", "செய்திகளைப் படிக்க முடியவில்லை. முன்பதிவுச் செய்தியைப் பகிரவும் அல்லது ஒட்டவும்."))
+        else if (h.added > 0) done(if (h.added == 1) t("1 ticket added from your messages", "உங்கள் செய்திகளிலிருந்து 1 டிக்கெட் சேர்க்கப்பட்டது") else t("${h.added} tickets added from your messages", "உங்கள் செய்திகளிலிருந்து ${h.added} டிக்கெட்டுகள் சேர்க்கப்பட்டன"))
+        else if (h.seen == 0) toast(t("There are no booking messages from the railway on this phone. Tickets booked in another app may have come by email or WhatsApp; share those.", "இந்த மொபைலில் ரயில்வே முன்பதிவுச் செய்திகள் இல்லை. மின்னஞ்சல் அல்லது WhatsApp-இல் வந்திருந்தால் அதைப் பகிரவும்."))
+        else toast(t("Nothing new. Every coming journey in the railway's messages is here already.", "புதிதாக எதுவும் இல்லை. ரயில்வே செய்திகளில் உள்ள வரவிருக்கும் பயணங்கள் அனைத்தும் ஏற்கனவே உள்ளன.")) } }
+    /** Hands the time to the phone's own clock app, where it can be seen and changed. */
+    fun clock(at: java.time.Instant, name: String) = runCatching { val h = at.atZone(java.time.ZoneId.systemDefault()); act.startActivity(Intent(android.provider.AlarmClock.ACTION_SET_ALARM).putExtra(android.provider.AlarmClock.EXTRA_HOUR, h.hour).putExtra(android.provider.AlarmClock.EXTRA_MINUTES, h.minute).putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, name)) }.onFailure { toast(t("No clock app took it. Please set the alarm by hand.", "கடிகார ஆப் ஏற்கவில்லை. அலாரத்தை நீங்களே வைக்கவும்.")) }
+    /** Opens the phone's calendar with the journey filled in. Nothing is saved until the owner says so there. */
+    fun calendar(title: String, place: String, from: java.time.Instant, to: java.time.Instant?, text: String) = runCatching { act.startActivity(Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI).putExtra(android.provider.CalendarContract.Events.TITLE, title).putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, place).putExtra(android.provider.CalendarContract.Events.DESCRIPTION, text).putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, from.toEpochMilli()).putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, (to ?: from.plusSeconds(3600)).toEpochMilli())) }.onFailure { toast(t("No calendar app found on this phone.", "இந்த மொபைலில் நாட்காட்டி ஆப் இல்லை.")) }
     fun dial(no: String) = runCatching { act.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$no"))) }.onFailure { toast(t("This device cannot make calls. The number is $no.", "இந்தச் சாதனத்தில் அழைக்க முடியாது. எண்: $no.")) }
     fun share(text: String) = act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
     fun copy(text: String, private: Boolean = false) { val c = act.getSystemService(android.content.ClipboardManager::class.java); c.setPrimaryClip(android.content.ClipData.newPlainText("Railcomet", text).apply { if (private && android.os.Build.VERSION.SDK_INT >= 33) description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) } }); toast(t("Copied", "நகலெடுக்கப்பட்டது")) }

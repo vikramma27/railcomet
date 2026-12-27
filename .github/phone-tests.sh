@@ -26,7 +26,7 @@ case "${PART:-look}" in
   edge*) run edge $P.EdgeTest ;;
   odd*) run odd $P.OddTest ;;
   use*) run use $P.UseTest ;;
-  plan) run plan $P.PlanTest ;;
+  plan) run plan $P.PlanTest; run bring $P.BringTest ;;
   trip)
     # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
     # Nothing may stand between the log and the loop: a filter would hold short lines back until the phone is switched off.
@@ -63,7 +63,7 @@ case "${PART:-look}" in
     adb exec-out screencap -p > $OUT/stopped-while-locked.png
     adb shell input keyevent 82; sleep 2; adb shell input text 1234; sleep 1; adb shell input keyevent 66; sleep 12; adb shell dumpsys user | grep -i "State:" | head -2; adb shell locksettings clear --old 1234
     run after-pin $P.AfterLockedRing; clock; run muted $P.MutedTest
-    adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
+    adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.READ_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
     run denied $P.DeniedTest ;;
 esac
 adb logcat -d > $OUT/logcat.txt; grep -E "FATAL EXCEPTION|AndroidRuntime: |RailcometTest|Railcomet:" $OUT/logcat.txt | cut -c1-300 | head -40

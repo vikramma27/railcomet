@@ -48,7 +48,7 @@ class MainActivity : FragmentActivity() {
     var stage by mutableStateOf<Stage?>(null); private set
     var dir by mutableStateOf<Director?>(null); private set
     private var granted: (() -> Unit)? = null; private var picked: ((Uri) -> Unit)? = null; private var made: ((Uri) -> Unit)? = null
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted?.invoke(); granted = null; ui.redraw() }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { val f = granted; granted = null; f?.invoke(); post(); ui.redraw() }
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) picked?.invoke(u); picked = null }
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> if (u != null) made?.invoke(u); made = null }
 
@@ -59,7 +59,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch { Repo.ready.await(); build(); if (saved == null) handle(intent) }
         lifecycleScope.launch { RingService.ringing.collect { r -> val on = r != null; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) } else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { ui.now = Repo.now(); delay(15_000) } } }
-        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; Repo.sync(); Repo.fetchTimetable() } } else Stuck() }
+        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable() } } else Stuck() }
     }
     private fun build() {
         val font = ResourcesCompat.getFont(this, if (Lang.tamil) R.font.anek_tamil else R.font.anek_latin)!!
@@ -72,13 +72,14 @@ class MainActivity : FragmentActivity() {
 
     private suspend fun handle(i: Intent) {
         i.getStringExtra("go")?.let { i.removeExtra("go"); ui.follow(it); return }
-        when (i.action) {
-            Intent.ACTION_SEND -> runCatching { val (text, uri) = Importer.shared(i); i.action = null; val r = when { uri != null && (i.type ?: contentResolver.getType(uri) ?: "").startsWith("image/") -> { val e = Importer.paper(this, uri); ui.toast(e ?: t("Kept in Documents, encrypted", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது")); go(P.PAPERS); return }; uri != null -> Importer.file(this, uri); text != null -> Importer.text(text, "share"); else -> return }; imported(r) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "a shared item could not be kept", it); ui.fail(Repo.trouble(it)) }
+        if (i.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_VIEW)) {
+            runCatching { val g = Importer.shared(i); i.action = null; imported(Importer.take(this, g) ?: return) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "a shared item could not be kept", it); ui.fail(Repo.trouble(it)) }
         }
     }
     fun imported(r: Importer.Result) = when (r) {
         is Importer.Result.Added -> { ui.toast(if (r.merged) t("This ticket was already here. It is up to date now.", "இந்த டிக்கெட் ஏற்கனவே உள்ளது. புதுப்பிக்கப்பட்டது.") else t("Ticket added", "டிக்கெட் சேர்க்கப்பட்டது")); go(P.TICKET, r.id) }
-        is Importer.Result.Many -> { ui.toast(t("${r.count} tickets are here now", "${r.count} டிக்கெட்டுகள் சேர்க்கப்பட்டன")); go(P.TICKETS) }
+        is Importer.Result.Many -> { ui.toast(listOfNotNull(t("${r.count} tickets are here now.", "${r.count} டிக்கெட்டுகள் சேர்க்கப்பட்டன."), if (r.short > 0) t("${r.short} still need something filled in.", "${r.short} டிக்கெட்டில் சில விவரங்கள் இல்லை.") else null, if (r.past > 0) t("Journeys that are over were left out.", "முடிந்த பயணங்கள் சேர்க்கப்படவில்லை.") else null).joinToString(" ")); go(P.TICKETS) }
+        is Importer.Result.Kept -> { ui.toast(t("Kept in Documents, encrypted. A ticket can be read from a PDF or a message, not from a picture.", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது. PDF அல்லது செய்தியிலிருந்து மட்டுமே டிக்கெட்டைப் படிக்க முடியும்.")); go(P.PAPERS) }
         is Importer.Result.Fill -> { ui.draft = r.draft; if (r.draft.pnr != null) go(P.EDIT, r.draft.id) else go(P.EDIT) }
         is Importer.Result.Failed -> ui.toast(r.say)
     }
@@ -117,8 +118,10 @@ class MainActivity : FragmentActivity() {
     /** Goes to a page of the phone's settings, says what to do there, and carries on when the person comes back. */
     private fun visit(n: Need) { away = n; left = false; n.hint?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }; n.open(this); lifecycleScope.launch { delay(3000); if (away == n && !left && lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
     fun details(pkg: String = packageName) { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))) } }
-    /** Asks for new booking messages. When Android does not even show its question, the app's own settings page is the only way left. */
-    fun allowSms() = need(listOf(Manifest.permission.RECEIVE_SMS)) { if (!Auto.sms(this) && !shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)) details() }
+    /** Asks for the booking messages. When Android does not even show its question, the app's own settings page is the only way left. */
+    fun allowSms() = need(Auto.ASK) { if (!Auto.sms(this) && Auto.ASK.none { shouldShowRequestPermissionRationale(it) }) details() }
+    /** Goes on through the railway's messages from the last time, without being asked. Says something only when there is a ticket to show. */
+    private fun post() { if (Auto.reads(this)) ui.run { val n = Auto.inbox(this)?.added ?: 0; if (n > 0) ui.done(if (n == 1) t("1 ticket added from your messages", "உங்கள் செய்திகளிலிருந்து 1 டிக்கெட் சேர்க்கப்பட்டது") else t("$n tickets added from your messages", "உங்கள் செய்திகளிலிருந்து $n டிக்கெட்டுகள் சேர்க்கப்பட்டன")) } }
     /** Android keeps this switch on a page of its own. */
     fun allowPosts() { val all = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS); val one = if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, android.content.ComponentName(this, PostListener::class.java).flattenToString()) else all; runCatching { startActivity(one) }.onFailure { runCatching { startActivity(all) }.onFailure { details() } } }
 }

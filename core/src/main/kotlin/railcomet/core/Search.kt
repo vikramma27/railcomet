@@ -37,6 +37,8 @@ object Fuzzy {
     fun score(q: String, name: String): Int? {
         val a = ask(q); if (a.isEmpty()) return null; val h = heard(name); val b = h.whole
         if (a == b) return 0
+        // "qqqqqq" sounds like one letter, but nobody means every name with a q by it.
+        if (a.length < 2 && q.count(Char::isLetterOrDigit) > 2) return null
         if (b.startsWith(a)) return 1
         if (h.words.any { it.startsWith(a) }) return 2
         if (a.length >= 3 && b.contains(a)) return 3

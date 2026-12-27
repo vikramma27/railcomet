@@ -11,14 +11,22 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.provider.Telephony
+import android.util.Log
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.github.vikramma27.railcomet.data.Repo
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import railcomet.core.Ticket
 import railcomet.core.TicketReader
+import railcomet.core.instant
+import railcomet.core.ist
+import java.security.MessageDigest
+import java.time.Duration
 import java.time.Instant
 
 /** Decides what may be read at all. Everything else is dropped at once: not kept, not logged and never sent anywhere. */
@@ -32,6 +40,8 @@ object Pass {
     fun sms(from: String?, text: String): Boolean = rail.matches(from.orEmpty().trim()) && !secret.containsMatchIn(text) && !TicketReader.trap(text) && (pnr.containsMatchIn(text) || ten.containsMatchIn(text))
     /** A booking that somebody else passed on, such as a friend or a travel agent. It may add a ticket, marked as passed on, but never change one. */
     fun friend(from: String?, text: String): Boolean = !rail.matches(from.orEmpty().trim()) && !from.orEmpty().trim().uppercase().endsWith("-P") && !secret.containsMatchIn(text) && !TicketReader.trap(text) && pnr.containsMatchIn(text)
+    /** Enough to know a message or a PNR again, without keeping it. */
+    fun mark(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.trim().toByteArray()).take(8).joinToString("") { "%02x".format(it) }
     /** Only posts by the General Manager of Southern Railway, as shown by the X app. */
     fun post(pkg: String, title: String?, text: String, apps: Set<String> = X): Boolean = pkg in apps && text.length > 20 && title.orEmpty().lowercase().let { "gmsrailway" in it || "southern railway" in it || "southernrailway" in it } && !Regex("""\b(liked|followed|reposted) (you|your)\b""").containsMatchIn(text)
 }
@@ -44,13 +54,50 @@ object Auto {
     @Volatile var apps = Pass.X
     /** The booking and its first change can arrive in the same second. One after the other, the change finds its ticket. */
     private val turn = Mutex()
+    /** Android asks for both with one question. */
+    val ASK = listOf(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS)
+    /** New messages are noticed as they come. */
     fun sms(c: Context) = c.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
+    /** The railway's messages that are already on the phone may be looked through. */
+    fun reads(c: Context) = c.checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
     fun posts(c: Context): Boolean { val me = ComponentName(c, PostListener::class.java); return if (Build.VERSION.SDK_INT >= 27) c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(me) else Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners").orEmpty().split(':').any { ComponentName.unflattenFromString(it) == me } }
     fun has(c: Context, pkg: String) = runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
     /** [passed] is true for a message that did not come from the railway. An unknown booking is only added when the message says everything about it. */
-    suspend fun ticket(text: String, passed: Boolean = false) = turn.withLock { Repo.ready.await(); val saved = Repo.withTickets { it }; val l = TicketReader(Repo.stations).all(text, if (passed) "forwarded" else "sms", Instant.now()).filter { x -> val old = saved.firstOrNull { it.pnr == x.pnr }; if (old != null) !passed else !x.cancelled && !x.doubt && if (passed) x.complete && x.riders.isNotEmpty() else x.train != null && x.date != null }
-        // What the railway itself writes about a booking is kept even when a part is missing. The ticket then says what to fill in.
+    suspend fun ticket(text: String, passed: Boolean = false): Unit = turn.withLock { Repo.ready.await(); val saved = Repo.withTickets { it }; val gone = Repo.memory.value.gone
+        val l = TicketReader(Repo.stations).all(text, if (passed) "forwarded" else "sms", Instant.now()).filter { x -> val old = saved.firstOrNull { it.pnr == x.pnr }; if (old != null) !passed else x.pnr?.let(Pass::mark) !in gone && if (passed) !x.cancelled && !x.doubt && x.complete && x.riders.isNotEmpty() else fits(x) }
+        if (!passed) Repo.remember { it.copy(heard = (it.heard + Pass.mark(text)).distinct().takeLast(HEARD)) }
         if (l.isEmpty()) return@withLock; for (x in l) Importer.add(x, null, x.from_); Repo.remember { it.copy(smsAt = Instant.now().toString()) } }
+    /** What the railway itself writes about a booking is kept even when a part is missing. The ticket then says what to fill in. */
+    private fun fits(x: Ticket) = !x.cancelled && !x.doubt && x.train != null && x.date != null
+
+    // ---- Messages that are already on the phone
+    /** What came of looking through them. [seen] counts the railway's own messages. */
+    data class Haul(val added: Int, val changed: Int, val seen: Int)
+    private const val HEARD = 400
+    /** Tickets can be booked about two months ahead, some four months. */
+    private val BACK = Duration.ofDays(130)
+    /**
+     * Finds the tickets in the railway's booking messages that are already here: what was booked before Railcomet was installed, and what the phone kept back while it slept.
+     * Android is asked only for messages sent under the railway's own names, so nobody else's are ever opened. By itself it goes on from the last time and leaves deleted tickets alone; [all] starts from the beginning. Null when the messages cannot be read.
+     */
+    suspend fun inbox(c: Context, all: Boolean = false): Haul? {
+        if (!reads(c)) return null; Repo.ready.await()
+        return turn.withLock {
+            val m = Repo.memory.value; val now = Instant.now(); val first = now.minus(BACK); val since = instant(m.smsTo)?.minus(Duration.ofDays(1))?.takeIf { !all && it.isAfter(first) && it.isBefore(now) } ?: first
+            val l = withContext(Dispatchers.IO) { rows(c, since) } ?: return@withLock null; val heard = m.heard.toSet(); val saved = Repo.withTickets { it }.mapNotNull { it.pnr }.toSet(); val found = LinkedHashMap<String, Ticket>(); val more = ArrayList<Ticket>()
+            // One after the other, as they came: a booking, then its chart, then perhaps its cancellation.
+            withContext(Dispatchers.Default) { val r = TicketReader(Repo.stations); for ((at, text) in l) { val old = Pass.mark(text) in heard; for (x in r.all(text, "sms", at)) { val p = x.pnr ?: continue; val k = found[p]
+                if (p in saved) { if (!old) more += x } else if (k != null) found[p] = TicketReader.merge(k, x) else if (fits(x) && (all || !(old || Pass.mark(p) in m.gone))) found[p] = x } } }
+            val today = now.ist().toLocalDate(); val due = found.values.filter { !it.cancelled && it.day?.isBefore(today.minusDays(1)) == false }; for (x in more + due) Importer.add(x, null, "sms")
+            Repo.remember { it.copy(smsTo = now.toString(), heard = (it.heard + l.map { (_, s) -> Pass.mark(s) }).distinct().takeLast(HEARD), smsAt = if (due.isEmpty() && more.isEmpty()) it.smsAt else now.toString()) }
+            Haul(due.size, more.map { it.pnr }.distinct().size, l.size)
+        }
+    }
+    private fun rows(c: Context, since: Instant): List<Pair<Instant, String>>? = runCatching {
+        val at = Telephony.Sms.DATE; val by = Telephony.Sms.ADDRESS
+        c.contentResolver.query(Telephony.Sms.Inbox.CONTENT_URI, arrayOf(at, by, Telephony.Sms.BODY), "$at > ? AND ($by LIKE '%IRCTC%' OR $by LIKE '%IRSMS%' OR $by = '139')", arrayOf(since.toEpochMilli().toString()), "$at ASC")?.use { q -> val l = ArrayList<Pair<Instant, String>>(); while (q.moveToNext()) { val s = q.getString(2) ?: continue; if (Pass.sms(q.getString(1), s)) l += Instant.ofEpochMilli(q.getLong(0)) to s }; l }
+    }.onFailure { Log.w("Railcomet", "the messages could not be read: ${it.javaClass.simpleName}") }.getOrNull()
+
     suspend fun post(text: String, at: Instant) { Repo.ready.await(); Repo.remember { it.copy(postAt = Instant.now().toString()) }; Repo.post(text, at) }
 }
 

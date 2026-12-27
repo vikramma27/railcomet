@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_about">உங்கள் அடுத்த பயணம், மூலம் மற்றும் நேரத்துடன்</string>
+    <string name="add">Railcomet-இல் சேர்</string>
     <string name="listener">Railcomet: தெற்கு ரயில்வே பதிவுகள்</string>
 </resources>

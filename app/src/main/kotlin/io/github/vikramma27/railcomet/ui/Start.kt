@@ -54,7 +54,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
     PLACE(Ic.PIN, listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
     /** Only when the place was allowed at all. Android asks for this one by itself, on a page where "all the time" is chosen. */
     ALWAYS(Ic.CAR, if (Build.VERSION.SDK_INT >= 29) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else emptyList()),
-    SMS(Ic.TICKET, listOf(Manifest.permission.RECEIVE_SMS)),
+    SMS(Ic.TICKET, Auto.ASK),
     BATTERY(Ic.SYNC), EXACT(Ic.ALARM), FULL(Ic.ALARM), KEEP(Ic.SHIELD), AUTOSTART(Ic.FLAG), POSTS(Ic.CHAT);
 
     val title get() = when (this) { NOTICES -> t("Notifications", "அறிவிப்புகள்"); PLACE -> t("Precise location", "துல்லிய இருப்பிடம்"); ALWAYS -> t("Location all the time", "எந்நேரமும் இருப்பிடம்"); SMS -> t("Booking messages", "முன்பதிவுச் செய்திகள்"); BATTERY -> t("Work while the phone sleeps", "மொபைல் உறங்கும்போதும் இயங்க"); EXACT -> t("Alarms on the minute", "சரியான நிமிடத்தில் அலாரம்"); FULL -> t("Alarm over the lock screen", "பூட்டுத் திரை மேல் அலாரம்"); KEEP -> t("Keep these permissions", "இந்த அனுமதிகளைத் தக்கவை"); AUTOSTART -> t("Start by itself", "தானாகத் தொடங்க"); POSTS -> t("Railway posts in the X app", "X ஆப்பின் ரயில்வே பதிவுகள்") }
@@ -62,7 +62,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
         NOTICES -> t("Tells you at once when your train is cancelled, late or changed.", "உங்கள் ரயில் ரத்து, தாமதம் அல்லது மாற்றம் என்றால் உடனே தெரிவிக்கும்.")
         PLACE -> t("Wakes you before your station and finds stations near you. It leaves the phone only if you turn on live traffic.", "உங்கள் நிலையத்திற்கு முன் எழுப்பும்; அருகிலுள்ள நிலையங்களைக் காட்டும். நேரலைப் போக்குவரத்தை இயக்கினால் மட்டுமே மொபைலை விட்டு வெளியேறும்.")
         ALWAYS -> t("Tells you when to leave for your train, and warns you at the wrong station, while Railcomet is closed. Looked at only in the hours before a train on your ticket.", "Railcomet மூடியிருக்கும்போதும் எப்போது புறப்படுவது என்று சொல்லும்; தவறான நிலையத்தில் எச்சரிக்கும். உங்கள் டிக்கெட்டின் ரயிலுக்கு முந்தைய சில மணி நேரம் மட்டுமே பார்க்கப்படும்.")
-        SMS -> t("Turns new booking messages into tickets. Others, and codes, are never read or kept.", "புதிய முன்பதிவுச் செய்திகளை டிக்கெட்டாக மாற்றும். மற்றவை, OTP குறியீடுகள் படிக்கப்படாது.")
+        SMS -> t("Finds your tickets in the railway's booking messages, those already here and new ones. Codes are never read, and nothing else is kept.", "ரயில்வே முன்பதிவுச் செய்திகளில் (ஏற்கனவே உள்ளவை, புதியவை) உங்கள் டிக்கெட்டுகளைக் கண்டறியும். OTP படிக்கப்படாது; வேறு எதுவும் சேமிக்கப்படாது.")
         BATTERY -> t("Without it, Android may hold alerts back for hours.", "இது இல்லாமல் Android அறிவிப்புகளை மணிக்கணக்கில் தாமதிக்கலாம்.")
         EXACT -> t("The wake-up alarm would otherwise ring late.", "இல்லையெனில் எழுப்பும் அலாரம் தாமதமாக ஒலிக்கும்.")
         FULL -> t("Shows the wake-up alarm on the whole screen.", "எழுப்பும் அலாரத்தை முழுத்திரையில் காட்டும்.")
@@ -80,7 +80,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
     }
     fun have(c: Context): Boolean = when (this) {
         NOTICES -> c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && asks.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        PLACE -> c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; ALWAYS -> Planner.always(c); SMS -> Auto.sms(c)
+        PLACE -> c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; ALWAYS -> Planner.always(c); SMS -> Auto.sms(c) && Auto.reads(c)
         BATTERY -> c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
         EXACT -> Build.VERSION.SDK_INT < 31 || Build.VERSION.SDK_INT > 32 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(); FULL -> Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         KEEP -> Build.VERSION.SDK_INT < 30 || c.packageManager.isAutoRevokeWhitelisted; AUTOSTART -> Repo.settings.value.autostart; POSTS -> Auto.posts(c)

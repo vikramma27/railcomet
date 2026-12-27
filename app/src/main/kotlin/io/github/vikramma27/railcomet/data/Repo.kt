@@ -10,6 +10,7 @@ import io.github.vikramma27.railcomet.alerts.Notify
 import io.github.vikramma27.railcomet.alerts.Push
 import io.github.vikramma27.railcomet.widget.NextTrain
 import io.github.vikramma27.railcomet.trip.Journeys
+import io.github.vikramma27.railcomet.trip.Pass
 import io.github.vikramma27.railcomet.trip.Planner
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,7 @@ import java.util.UUID
     /** The platforms known so far where the owner boards, by train, day and station. */ val tracks: Map<String, Shown> = emptyMap(),
     /** What the reminders have said already, and where the phone last was. Neither is part of a backup. */ val told: Map<String, String> = emptyMap(), val spot: Spotted? = null,
     /** What has been packed for a journey, by its name and the thing. */ val packed: Set<String> = emptySet(),
+    /** Up to when the railway's messages were looked through, and the marks of those that were read and of deleted tickets. A mark cannot be turned back into what it stands for. */ val smsTo: String? = null, val heard: List<String> = emptyList(), val gone: List<String> = emptyList(),
 )
 @Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false,
     /** When [delay] was true. */ val delayAt: String? = null, /** The owner put the alarm off until then. */ val hold: String? = null, /** What the alarm went by when it rang. */ val rungBy: Guide? = null)
@@ -152,7 +154,7 @@ object Repo {
     private suspend fun <T> renew(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) = turns.getOrPut(kind) { Mutex() }.withLock { to.value = list(kind, s) }
     private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { renew(kind, s, to); if (kind == "trip" || kind == "watch") scope.launch { NextTrain.refresh(app) } } } }
     suspend fun <T> put(kind: String, id: String, s: KSerializer<T>, v: T) { write(kind, id, s, v) }
-    suspend fun drop(kind: String, id: String) = items.drop(kind, id)
+    suspend fun drop(kind: String, id: String) { val pnr = if (kind == "ticket") read("ticket", id, Ticket.serializer())?.pnr else null; items.drop(kind, id); if (pnr != null) remember { it.copy(gone = (it.gone + Pass.mark(pnr)).distinct().takeLast(60)) }; if (kind == "ticket") scope.launch { Planner.look(app) } }
     suspend fun set(f: (Settings) -> Settings) = setLock.withLock { val n = f(settings.value); settings.value = n; Lang.tamil = n.tamil; write("set", "settings", Settings.serializer(), n) }
     suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
     suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }
@@ -171,7 +173,7 @@ object Repo {
     suspend fun changeTicket(id: String, f: (Ticket) -> Ticket): Ticket? = withTickets { l -> l.firstOrNull { it.id == id }?.let(f)?.also { keep(it) } }
     /** Only from inside [withTickets]. */
     suspend fun keep(t: Ticket) {
-        val was = read("ticket", t.id, Ticket.serializer()); put("ticket", t.id, Ticket.serializer(), t); renew("ticket", Ticket.serializer(), tickets); fun plan(x: Ticket?) = x?.let { listOf(it.train, it.date, it.from, it.to, it.complete, it.cancelled) }
+        val was = read("ticket", t.id, Ticket.serializer()); put("ticket", t.id, Ticket.serializer(), t); renew("ticket", Ticket.serializer(), tickets); fun plan(x: Ticket?) = x?.let { listOf(it.train, it.date, it.from, it.to, it.complete, it.cancelled, it.hush) }
         if (plan(was) == plan(t)) return; scope.launch { Planner.look(app) }
         // An alarm for a ticket that is gone would wake somebody who is not on the train, or tell them too late that they have no seat.
         if (t.cancelled && was?.cancelled == false) trips.value.on(t.train, t.day?.let { startOf(t.train!!, t.from, it, t.dep).toString() } ?: "")?.takeIf { it.on && !it.rang }?.let { Journeys.about(app, it, t("Your ticket for ${tt.train(it.train)?.name ?: it.train} was cancelled", "${tt.train(it.train)?.name ?: it.train} டிக்கெட் ரத்தானது"), t("The alarm for ${stations.name(it.plan.stop)} is still on. Tap to look at it.", "${stations.name(it.plan.stop)} அலாரம் இன்னும் இயங்குகிறது. பார்க்கத் தட்டவும்.")) }

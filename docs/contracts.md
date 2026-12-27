@@ -107,6 +107,8 @@ The app finds the server's address in the app itself and, should it ever move, i
 | `GET /v1/between?from=&to=&date=` | Trains between two stations on a date. Cached 7 days |
 | `GET /v1/seats?train=&from=&to=&date=&class=&quota=` | Seat availability |
 | `GET /v1/fare?train=&from=&to=&class=&quota=` | Fare |
+| `POST /v1/way` `{"from":[lat,lon],"to":[lat,lon],"till":null}` | How long the way takes by road, measured by TomTom. `till` asks for the way that arrives by then. Never logged, stored or cached. `not_configured` without a key |
+| `GET /v1/sky?lat=&lon=` | The weather at a station, hour by hour. Cached 1 hour |
 
 Success: `{"ok":true,"serverTime":"...","source":{"id","name","label"},"fetchedAt":"...","data":{}}`.
 Failure: `{"ok":false,"serverTime":"...","error":"quota|down|not_found|not_configured|bad_data|bad_request","message":"plain words"}` with a fitting HTTP status.
@@ -118,6 +120,7 @@ Failure: `{"ok":false,"serverTime":"...","error":"quota|down|not_found|not_confi
 - pnr: `{"trainNo","trainName","date","from","to","class","chart":true,"passengers":[{"booking","current","coach","berth","spot"}]}`. `booking` and `current` are the railway's own words (`CNF/S5/42/UB`, `RAC/12/GN`, `WL/3`). `berth` is a number as text and `spot` the berth word; both are null while the railway gives none (it writes 0 or -1). The app also reads the older form with both in `berth` ("42 LB")
 - schedule: one train object as in `trains.json`. A stop can have `p`, its usual platform
 - between: `{"trains":[{"no","name","type","from","to","dep","arr","days","classes"}]}`; `dep` is minutes after midnight of the travel date at `from`, `arr` counts from the same midnight, `days` is for leaving `from`
+- way: `{"seconds":2700,"usual":1980,"metres":11200}`; sky: `{"from","rain":[],"mm":[],"temp":[]}`, one entry an hour
 - seats: `{"days":[{"date","status","count"}]}`; fare: `{"total":0,"parts":[{"name","amount"}]}`
 
 Push messages are data-only and high priority: `{"type":"events","cursor":"...","count":"3"}` or `{"type":"test"}`. The phone then calls `/v1/events` and matches its own watchlist, which never leaves the phone.

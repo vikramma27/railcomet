@@ -19,7 +19,8 @@ Newer versions install over the old one the same way. Your tickets and settings 
 | It asks for | Because |
 |---|---|
 | Notifications | Alerts about your trains |
-| Precise location | The alarm before your station, and stations near you. Your position never leaves the phone |
+| Precise location | The alarm before your station, stations near you, and when to leave. Your position stays on the phone unless you switch on live traffic |
+| Location all the time (optional) | "Leave now" and "This is the wrong station" while the app is closed |
 | Booking messages | Turns the railway's SMS into tickets. Codes and other messages are never read or kept |
 | Work while the phone sleeps, exact alarms, alarm over the lock screen | Alerts and the alarm come on time |
 | Keep these permissions, start by itself | Some phones switch apps off that were not opened for a while |
@@ -40,6 +41,15 @@ Open **More**, **Will alerts reach me?** It lists everything that could stop an 
 Menu names can differ a little between software versions.
 
 ## 4. Before a journey
+
+Add the ticket: the booking SMS comes in by itself, and you can share the mail, the message or the PDF to Railcomet, paste it, or type it in. From then on the app thinks ahead:
+
+- It reminds you two days before and on the evening before, and names the right station.
+- On the day it says when to leave, from where you are, and moves that time when the traffic, the weather or the train changes.
+- It tells you if you are standing at the wrong station, and where your coach stops once you are at the right one.
+- **More**, **Settings**, **Before a journey** has the switches. Live traffic and looking up the PNR after the chart are off until you allow them.
+
+To be woken before your stop:
 
 1. Open the train and tap **Wake me**. Choose your stop, the distance and the minutes.
 2. Tap **Try the alarm sound** once.
