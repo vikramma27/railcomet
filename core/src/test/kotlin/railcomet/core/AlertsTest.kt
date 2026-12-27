@@ -27,7 +27,8 @@ class AlertsTest {
     @Test fun aSecondSourceIsNamedWithoutASecondAlert() {
         val a = d(ev(Kind.CANCELLED, "12635", src = RR))!!.alert; assertTrue(a.also.isEmpty())
         val b = d(ev(Kind.CANCELLED, "12635"), known = listOf(a))!!; assertFalse(b.notify); assertEquals(SR, b.alert.source); assertEquals(listOf(RR), b.alert.also)
-        val c = d(ev(Kind.CANCELLED, "12635", src = RR, pub = "2027-01-04T11:50:00+05:30"), known = listOf(b.alert))!!; assertFalse(c.notify); assertEquals(SR, c.alert.source); assertEquals(listOf(RR), c.alert.also)
+        assertNull("already heard", d(ev(Kind.CANCELLED, "12635", src = RR, pub = "2027-01-04T11:50:00+05:30"), known = listOf(b.alert)))
+        val first = d(ev(Kind.CANCELLED, "12635"))!!.alert; val c = d(ev(Kind.CANCELLED, "12635", src = RR, pub = "2027-01-04T11:50:00+05:30"), known = listOf(first))!!; assertFalse(c.notify); assertEquals(SR, c.alert.source); assertEquals(listOf(RR), c.alert.also)
         val e = ev(Kind.CANCELLED, "12637", src = RR).copy(otherSources = listOf(RR, SR)); assertEquals(listOf(SR), d(e, listOf(train.copy(train = "12637")))!!.alert.also)
         // Someone who said something else does not confirm the new word.
         assertTrue(d(ev(Kind.PARTLY, "12635", from = "TPJ", to = "MDU", pub = "2027-01-04T11:55:00+05:30"), known = listOf(b.alert))!!.alert.also.isEmpty())
