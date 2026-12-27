@@ -2,7 +2,7 @@ name: Uptime
 # Asks the server every ten minutes whether it is working. When it is not, an issue is opened here, and GitHub mails
 # the owner about it. When it works again, the issue is closed. GitHub may start a planned run some minutes late.
 on:
-  schedule: [{ cron: '4,14,24,34,44,54 * * * *' }]
+  schedule: [{ cron: '7,17,27,37,47,57 * * * *' }]
   workflow_dispatch:
   push: { paths: ['.github/workflows/uptime.yml'], branches: [main] }
 permissions: { issues: write, actions: write }
