@@ -42,7 +42,7 @@
 
 | Feature | Checked by | Live |
 |---|---|---|
-| PNR status | `aPnrIsFoundHoweverItIsTyped`, `pnrCheckUpdatesAndFailsPolitely` (phone) | The service answers and refuses a made-up number. Never tried with a real PNR |
+| PNR status | `aPnrIsFoundHoweverItIsTyped`, `pnrCheckUpdatesAndFailsPolitely`, `lokoIsAskedFirstAndNamed` (phone) | irctc.dev answers and refuses a made-up number. Loko has not been tried live: it turns away GitHub's test phones. Never tried with a real PNR |
 | Seats and fares | `seatsFaresAndSharing` (phone) | Yes |
 | Tickets found in the messages already on the phone | `messagesFromBeforeTheAppWasHere`, `aMessageThePhoneKeptBack` (phone) | On the phone itself, with made-up messages in the railway's own wording |
 | Bookings from an IRCTC account: sign in there, then "Add to Railcomet", paste or PDF | `theWayFromAnIrctcAccount`, `addToRailcometFromAnyApp` (phone), `TicketsTest` (rules) | On the phone itself, with made-up lists. The real page can only be seen by signing in, so its layout is not proven |

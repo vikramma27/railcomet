@@ -1,6 +1,7 @@
 // RailRadar. Documented at https://railradar.in/docs and https://api.railradar.in/openapi.json
 // (read 27 Dec 2026). 500 requests a month, 30 a minute; failed requests count.
 // PNR, seats and fares need a paid plan, which only its answer says (PLAN_UPGRADE_REQUIRED), so they are not used.
+// Its website has since said that every plan includes them. Asked again on 28 Dec 2026, all four questions were refused with the same answer.
 import * as c from '../check.js';
 import { SourceError } from '../call.js';
 import { addDays, at, clock, istDate, MONTHS, toIst } from '../time.js';

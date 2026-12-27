@@ -147,6 +147,7 @@ object Planner {
         val b = Notify.base(c, if (still) Notify.HUSH else if (loud) Notify.GO else Notify.AHEAD).setContentTitle(w.title).setContentText(w.text).setStyle(NotificationCompat.BigTextStyle().bigText(w.text)).setContentIntent(Notify.open(c, where, n)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER).setTimeoutAfter(((if (w.what == Tell.WAKE) o.arrive ?: o.leaves else o.leaves.plusSeconds(900)).toEpochMilli() - now.toEpochMilli()).coerceAtLeast(600_000))
         if (door == "go" && w.what != Tell.THERE) { b.addAction(0, t("Directions", "வழி"), PendingIntent.getActivity(c, n, Intent(Intent.ACTION_VIEW, way(o.from)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)); if (w.what != Tell.WRONG) b.addAction(0, t("I'm on my way", "புறப்பட்டுவிட்டேன்"), PendingIntent.getBroadcast(c, n, Journeys.call(c, o.id, "left"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }
         if (door == "day") b.addAction(0, t("I'm not travelling", "நான் பயணிக்கவில்லை"), PendingIntent.getBroadcast(c, n, Journeys.call(c, o.id, "hush"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        if (o.tickets.any { it.checkedBy == Loko.NAME }) b.setSubText(Loko.written)
         return Notify.post(c, n, b.build())
     }
     /** For a ticket that was booked for somebody else: no more reminders about it, or again after all. */
@@ -163,7 +164,7 @@ object Planner {
     private suspend fun chart(c: Context, id: String, all: List<Outing>): Instant? {
         val o = all.firstOrNull { it.id == id } ?: return null; val now = Repo.now(); if (Repo.settings.value.chart != true || !o.open || !o.timed || !now.isBefore(o.leaves)) return null; val due = Ahead.chart(o.train, o.start)?.plusSeconds(1200) ?: return null; val had = tried(o); if (had.size >= 3) return null
         val at = maxOf(due, had.values.mapNotNull { instant(it) }.maxOrNull()?.plusSeconds(5400) ?: due); if (now.isBefore(at)) return at; if (!Repo.online.value || !Repo.reachable) return now.plusSeconds(900)
-        val l = o.tickets.filter { Ahead.open(it) && it.pnr != null }; if (l.isEmpty()) return null; Repo.remember { it.copy(told = it.told + ("$id|PNR${had.size}" to now.toString())) }; for (k in l) withTimeoutOrNull(15_000) { Repo.checkTicket(k) }
+        val l = o.tickets.filter { Ahead.open(it) && it.pnr != null }; if (l.isEmpty()) return null; Repo.remember { it.copy(told = it.told + ("$id|PNR${had.size}" to now.toString())) }; for (k in l) withTimeoutOrNull(15_000) { Repo.checkTicket(k, waiting = false) }
         val n = journeys(now, Repo.withTickets { it }).firstOrNull { it.id == id } ?: return null; if (n.open || n.tickets.none { it.chart == true }) return if (had.size < 2) now.plusSeconds(5400) else null
         val w = Ahead.charted(n, now); post(c, n, w, "ticket", now, Ahead.asleep(now, Repo.settings.value.quiet)); Repo.remember { it.copy(told = Ahead.note(it.told, listOf(w), now)) }; return null
     }

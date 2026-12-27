@@ -31,6 +31,8 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **No metro times.** The operator's terms forbid copying them and it publishes no open feed. The app lists the lines and stations and links to the operator.
 - **Platforms carry how sure they are.** (Owner, 27 Dec 2026, asked for accurate platforms and coach positions.) "Announced" is only what the station's own board names; "expected" and "usual" are called that. The owner is told of a change only when another platform is announced.
 - **The coach order is asked from two services.** Nobody publishes an official one. On 27 Dec 2026 they disagreed on which end is in front for one of the trains looked at. So the page says whether they agree, and always that the board on the platform decides.
+- **A PNR is asked of Loko first, by the phone itself.** (Owner, 28 Dec 2026, named Loko, RailCore, API.SH, PNRNow and a self-hosted NTES reader.) [Loko](https://loko.devh.in/docs) is free for apps, without a key or a monthly limit. Its rules: a person must be asking, servers stay out, and its name stands beside its data. So the check after the chart, which nobody waits for, still goes to irctc.dev. Its privacy page says a number is kept five minutes at most; its API page says a lookup adds the PNR to background tracking. The app names Loko beside every button that sends it a number.
+- **The others do not help with PNR or seats.** RailRadar and RailCore refuse both on the free plan, asked on 28 Dec 2026. PNRNow publishes no free plan. No PNR or seat question was found at API.SH. The NTES reader gets past a captcha, which this project does not do.
 - **irctc.dev answers are kept for one day only**, because its terms allow only temporary keeping.
 
 ## Privacy and safety

@@ -3,6 +3,7 @@
 - Station positions, station names, track shapes, suburban and metro lines: © OpenStreetMap contributors, Open Database Licence.
 - Some Tamil station names: Wikidata, CC0.
 - Train, suburban and live times: asked for when you use the app from RailRadar, RailCore and irctc.dev, all third-party services, through your own server. None are in this repository.
+- PNR status: Train data by [Loko](https://loko.devh.in), asked by the phone when you check a PNR.
 - Posts by Southern Railway's own accounts on X: through FxTwitter, the free public service of the open project FxEmbed.
 - Live traffic, if switched on: © TomTom, asked for each time and never stored.
 - Weather: Open-Meteo.com, CC BY 4.0.

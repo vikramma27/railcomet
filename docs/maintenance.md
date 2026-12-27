@@ -9,7 +9,7 @@ Most of it runs by itself. This page says what to do when something changes.
 | Server | Cloudflare Workers Free: 100,000 requests a day | ₹0 |
 | Database | Cloudflare D1 Free | ₹0 |
 | Push messages | Firebase Cloud Messaging, Spark plan | ₹0 |
-| Live train facts | Free allowances of RailRadar, RailCore, irctc.dev and IndianRailAPI | ₹0 |
+| Live train facts | Free allowances of RailRadar, RailCore, irctc.dev and IndianRailAPI; Loko for a PNR, without a key | ₹0 |
 | Railway posts on X | FxTwitter's free public service, no account | ₹0 |
 | Code, tests, installers, web page | GitHub Free | ₹0 |
 | Live traffic (optional) | TomTom, free plan without a card | ₹0 |
@@ -84,7 +84,8 @@ The key of Nearly There works here too. TomTom's free plan counts 20,000 ways a 
 
 ### Things that run out
 
-- **irctc.dev** gave 10,000 credits once, not every month. At one check every 15 minutes in the daytime the automatic checks use them for about three months. After that, country-wide cancellation lists come only from RailRadar, about 8 times a day. The last 1,500 credits are kept for PNR, seat and fare questions, because no other free service answers PNR and seats. When those are gone too, the app leads to the official PNR page and to 139.
+- **irctc.dev** gave 10,000 credits once, not every month. At one check every 15 minutes in the daytime the automatic checks use them for about three months. After that, country-wide cancellation lists come only from RailRadar, about 8 times a day. The last 1,500 credits are kept for seat questions, and for a PNR when Loko does not answer, because no other free service has seats. When those are gone too, seats are no longer shown; a PNR is still asked of Loko.
+- **Loko** has no monthly limit. It answers phones, not servers, and only while somebody is looking. It wants its name on every page with its data. If it ever blocks the app, irctc.dev is asked instead.
 - **IndianRailAPI** showed "Valid until 12/27/2026". The server checks the key once a day and tells you if it stops.
 - **RailRadar and RailCore** give 500 checks a month each.
 

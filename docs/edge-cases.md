@@ -237,6 +237,8 @@ Every situation in the product document has a designed state and a test. Tests e
 | "Chennai Central to Avadi": the local trains there have a station code of their own | Both parts of Central are offered, and the page from Central leads to the local trains | `localTrainsAndTheMetro` (phone), `aCityMeansItsMainStation` |
 | A service refuses one kind of question on its free plan (RailRadar: PNR, seats, fares) | It is not asked that again, and goes on answering everything else | `one refused kind of question does not switch the service off for the others` (server) |
 | A PNR nobody knows, or one the railway has deleted after the journey | "Not accepted", why, and the way to the official page | `a PNR is asked of irctc.dev only, and an unknown one is explained` (server), `aPnrIsFoundHoweverItIsTyped` (phone) |
+| Loko turns the phone away, is slow, or answers in another form or about another ticket | Nothing of it is shown. The question goes to irctc.dev | `nothingOddIsShown` (rules), `lokoIsAskedFirstAndNamed` (phone) |
+| A seat came from Loko | "Train data by Loko" stands on every page that shows it and opens its website; a reminder says so too | `lokoIsAskedFirstAndNamed` (phone) |
 
 ## What a test phone cannot prove
 

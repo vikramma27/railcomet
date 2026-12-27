@@ -13,6 +13,8 @@ import railcomet.core.IST
 import railcomet.core.J
 import railcomet.core.Kept
 import railcomet.core.Label
+import railcomet.core.Loko
+import railcomet.core.Pnr
 import railcomet.core.Source
 import railcomet.core.instant
 import railcomet.core.t
@@ -57,5 +59,23 @@ class Server(base: String, internal val token: String) {
         /** A phone whose date is months off takes every safe connection for a false one. "No connection" would send its owner looking in the wrong place. */
         fun lost(e: java.io.IOException): No = if (generateSequence<Throwable>(e) { it.cause }.take(10).any { it is java.security.cert.CertificateNotYetValidException || it is java.security.cert.CertificateExpiredException }) No("clock", t("The date on this phone is wrong, so no safe connection is possible. Set date and time to automatic in the phone's settings.", "இந்த மொபைலின் தேதி தவறு; எனவே பாதுகாப்பான இணைப்பு இயலாது. மொபைல் அமைப்பில் தேதி, நேரத்தைத் தானியங்கியாக்கவும்."))
             else No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை."))
+    }
+}
+
+/** The way to Loko. It is asked by the phone itself, because it turns servers away, and only while somebody waits for the answer: both are its rules. */
+object LokoLine {
+    @Volatile internal var base = "https://lokox.devh.in"
+    /** Null when it does not answer, does not let this phone in, or says something that cannot be trusted. Then another service is asked. */
+    suspend fun pnr(no: String): Kept<Pnr>? = withContext(Dispatchers.IO) {
+        try {
+            val c = URL("$base/api/v1/pnr-details").openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = "POST"; c.connectTimeout = 6_000; c.readTimeout = 12_000; c.instanceFollowRedirects = false; c.useCaches = false; c.doOutput = true
+                // Every app has to say which one it is. It is the name of the app, never of its owner.
+                c.setRequestProperty("Origin", "https://io.github.vikramma27.railcomet"); c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Accept", "application/json")
+                c.outputStream.use { it.write("{\"pnr\":\"$no\"}".toByteArray()) }
+                if (c.responseCode != 200) null else c.inputStream.use { it.readBytes() }.takeIf { it.size < 200_000 }?.toString(Charsets.UTF_8)?.let { Loko.read(it, no) }?.let { Kept(it, Source("loko", Loko.NAME, Label.THIRD_PARTY, Loko.HOME), Repo.now().toString()) }
+            } finally { c.disconnect() }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
     }
 }

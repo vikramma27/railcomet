@@ -336,12 +336,12 @@ object Repo {
     suspend fun way(p: Spotted, to: Station, till: Instant? = null): Got<Drive> { val r = { v: Double -> Math.round(v * 1000) / 1000.0 }; return reach { it.post("/v1/way", buildJsonObject { putJsonArray("from") { add(r(p.lat)); add(r(p.lon)) }; putJsonArray("to") { add(to.lat); add(to.lon) }; if (till != null) put("till", till.toString()) }, Drive.serializer()) } }
     /** The weather at a station. Only the station's place is sent. */
     suspend fun sky(s: Station): Got<Sky> = soon("/v1/sky?lat=%.2f&lon=%.2f".format(java.util.Locale.ROOT, s.lat, s.lon), Sky.serializer(), 3600)
-    /** Never remembered here either, unless it belongs to a ticket the owner saved. */
-    suspend fun pnr(p: String): Got<Pnr> = reach { it.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
+    /** Never remembered here either, unless it belongs to a ticket the owner saved. [waiting]: somebody looks at the screen. Loko allows no other questions; the check after the chart goes to the server alone. */
+    suspend fun pnr(p: String, waiting: Boolean = true): Got<Pnr> = (if (waiting) LokoLine.pnr(p)?.let { Ok(it) } else null) ?: reach { it.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
     /** Without a connection the last known list stays, and the page marks it as offline. */
     suspend fun checkHealth(): Got<Healths> { val r = ask("/v1/health", Healths.serializer()); if (!(r is No && r.offline && health.value is Ok)) health.value = r; return r }
     /** The answer takes a while. A ticket that was changed or deleted meanwhile stays that way. */
-    suspend fun checkTicket(t: Ticket): Got<Pnr> { val r = pnr(t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை."))); if (r is Ok) changeTicket(t.id) { if (it.pnr == t.pnr) applied(it, r.kept) else it }; return r }
+    suspend fun checkTicket(t: Ticket, waiting: Boolean = true): Got<Pnr> { val no = t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை.")); val r = pnr(no, waiting); if (r is Ok) changeTicket(t.id) { if (it.pnr == t.pnr) applied(it, r.kept) else it }; return r }
     fun applied(x: Ticket, k: Kept<Pnr>): Ticket = x.checked(k.data, k.at, k.source.name)
 
     fun route(x: Train): Route? = route(x.stops.map { it.c })
