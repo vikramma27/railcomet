@@ -317,7 +317,7 @@ object Repo {
     suspend fun seats(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/seats?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Seats.serializer(), 600)
     suspend fun fare(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/fare?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Fare.serializer(), 86_400)
     /** The road from here to a station, measured now, or as it usually is for being there at [till]. The place goes out rounded to about a hundred metres, and only after its owner has allowed it. Nobody keeps the answer: that is a rule of the service. */
-    suspend fun way(p: Spotted, to: Station, till: Instant? = null): Got<Drive> { fun r(v: Double) = Math.round(v * 1000) / 1000.0; return reach { it.post("/v1/way", buildJsonObject { putJsonArray("from") { add(r(p.lat)); add(r(p.lon)) }; putJsonArray("to") { add(to.lat); add(to.lon) }; if (till != null) put("till", till.toString()) }, Drive.serializer()) } }
+    suspend fun way(p: Spotted, to: Station, till: Instant? = null): Got<Drive> { val r = { v: Double -> Math.round(v * 1000) / 1000.0 }; return reach { it.post("/v1/way", buildJsonObject { putJsonArray("from") { add(r(p.lat)); add(r(p.lon)) }; putJsonArray("to") { add(to.lat); add(to.lon) }; if (till != null) put("till", till.toString()) }, Drive.serializer()) } }
     /** The weather at a station. Only the station's place is sent. */
     suspend fun sky(s: Station): Got<Sky> = soon("/v1/sky?lat=%.2f&lon=%.2f".format(java.util.Locale.ROOT, s.lat, s.lon), Sky.serializer(), 3600)
     /** Never remembered here either, unless it belongs to a ticket the owner saved. */

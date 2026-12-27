@@ -53,6 +53,8 @@ data class Outing(
 
 /** What there is to say. The calm ones wait for the end of the quiet hours; without the others the train would be missed. */
 enum class Tell(val calm: Boolean = false) { TWO(true), TATKAL(true), ONE(true), TODAY(true), CHART(true), CHANGED(true), LINK(true), READY, GO, HOLD, RISK, WRONG, THERE, WAKE }
+/** How the day of the journey stands right now: the one thing its page says in large letters. */
+enum class Step { OFF, STUCK, GONE, RIDING, THERE, WRONG, RISK, LEFT, NOW, SOON, LATER, BLIND }
 data class Cue(val what: Tell, val at: Instant, val until: Instant)
 data class Word(val what: Tell, val key: String, val title: String, val text: String, /** What is remembered about it: the leaving time that was named, or when it was said. */ val mark: String)
 /** Everything the rules look at besides the journey itself. */
@@ -162,7 +164,8 @@ object Ahead {
     // ---- What to say, and when
     /** The reminders whose time can be known beforehand. */
     fun moments(o: Outing, f: Facts): List<Cue> {
-        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(IST).toInstant(); val go = go(o, f); val last = go ?: goal(o, f.early).minusSeconds(3600); val out = ArrayList<Cue>()
+        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(IST).toInstant()
+        val go = go(o, f); val last = go ?: goal(o, f.early).minusSeconds(3600); val out = ArrayList<Cue>()
         out += Cue(Tell.TWO, at(o.eve.minusDays(2), 10), at(o.eve.minusDays(1), 0)); out += Cue(Tell.ONE, at(o.eve.minusDays(1), 19), at(o.eve, 0))
         if (waiting(o) && !o.stuck) tatkal(o).let { out += Cue(Tell.TATKAL, it.minusSeconds(1800), it.plusSeconds(3600)) }
         if (!o.timed) return out
@@ -227,6 +230,16 @@ object Ahead {
     /** The chart has come and says where they sit. */
     fun charted(o: Outing, now: Instant): Word = Word(Tell.CHART, key(o, Tell.CHART), if (o.stuck) t("No seat on ${o.train.name}", "${o.train.name}: இடம் இல்லை") else t("The chart for ${o.train.name} is ready", "${o.train.name} அட்டவணை தயார்"),
         if (o.stuck) status(o) else listOfNotNull(coach(o), t("Tap to see your berth on the ticket.", "உங்கள் படுக்கையை டிக்கெட்டில் பார்க்கத் தட்டவும்.")).joinToString(" "), now.toString())
+
+    fun step(o: Outing, f: Facts, all: StationIndex): Step {
+        if (o.off) return Step.OFF; if (o.stuck) return Step.STUCK; if (!f.now.isBefore(if (o.timed) o.leaves else o.day.plusDays(1).atStartOfDay(IST).toInstant())) return Step.GONE; if (f.riding) return Step.RIDING; if (!o.timed) return Step.BLIND
+        val left = (o.leaves.epochSecond - f.now.epochSecond) / 60; val fresh = f.spot?.takeIf { f.now.epochSecond - it.time.epochSecond in -60..1200 }; val at = fresh?.takeIf { left <= 180 }?.let { here(it, o, all) }
+        if (at?.here == Here.WRONG) return Step.WRONG; if (at?.here == Here.RIGHT || (left <= 180 && key(o, Tell.THERE) in f.told)) return Step.THERE
+        val w = f.way; val go = go(o, f); if (w == null || go == null) return Step.BLIND; if (fresh != null && left < w.min + 3 && f.now.isAfter(go)) return Step.RISK; if (w.km > 200 && f.now.isBefore(go)) return Step.BLIND
+        return if ("${o.id}|$LEFT" in f.told) Step.LEFT else if (!f.now.isBefore(go)) Step.NOW else if (go.epochSecond - f.now.epochSecond <= 12 * 3600) Step.SOON else Step.LATER
+    }
+    /** The reminders that are still to come, with the time each will be heard. */
+    fun upcoming(o: Outing, f: Facts): List<Pair<Tell, Instant>> = if (o.off || o.stuck) emptyList() else moments(o, f).filter { key(o, it.what) !in f.told && it.until.isAfter(f.now) && it.at.isAfter(f.now) && !(it.what in setOf(Tell.READY, Tell.GO) && "${o.id}|$LEFT" in f.told) }.map { it.what to if (it.what.calm) quietEnd(it.at, f.quiet) else it.at }.sortedBy { it.second }
 
     // ---- The words
     private val WEEK_EN = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"); private val WEEK_TA = listOf("திங்கள்", "செவ்வாய்", "புதன்", "வியாழன்", "வெள்ளி", "சனி", "ஞாயிறு")

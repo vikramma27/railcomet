@@ -51,7 +51,8 @@ object Planner {
     val spot = MutableStateFlow<Spotted?>(null)
     private val turn = Mutex()
     /** Measured ways, in memory only and for three minutes: the road service allows no keeping. */
-    private val roads = ConcurrentHashMap<String, Pair<Long, Drive>>()
+    private class Road(val at: Long, val from: Spotted, val drive: Drive)
+    private val roads = ConcurrentHashMap<String, Road>()
     /** No use asking before then. */
     @Volatile private var shut = 0L
     fun forget() { roads.clear(); shut = 0; spot.value = null }
@@ -95,9 +96,9 @@ object Planner {
     private const val NEAR = 120.0
     /** The way by road with the traffic as it is, or as it usually is at that hour when [till] is still far off. Null without permission, without a connection, or when the service does not answer. */
     private suspend fun drive(p: Spotted, to: Station, till: Instant?): Pair<Drive, Instant>? {
-        if (Repo.settings.value.traffic != true || p.km(to) !in .3..250.0) return null; val key = "%.3f|%.3f|${to.code}|${till?.epochSecond?.div(900)}".format(java.util.Locale.ROOT, p.lat, p.lon); val ms = System.currentTimeMillis()
-        roads.entries.removeAll { ms - it.value.first > 180_000 }; roads[key]?.let { return it.second to Instant.ofEpochMilli(it.first) }; if (ms < shut || !Repo.online.value || !Repo.reachable) return null
-        return when (val r = withTimeoutOrNull(9_000) { Repo.way(p, to, till) }) { is Ok -> { roads[key] = ms to r.kept.data; r.kept.data to r.kept.time }; is No -> { if (!r.offline) shut = ms + if (r.kind == "not_configured") 3_600_000 else 300_000; null }; null -> null }
+        if (Repo.settings.value.traffic != true || p.km(to) !in .3..250.0) return null; val key = "${to.code}|${till?.epochSecond?.div(900)}"; val ms = System.currentTimeMillis()
+        roads.entries.removeAll { ms - it.value.at > 180_000 }; roads[key]?.takeIf { Geo.km(it.from.lat, it.from.lon, p.lat, p.lon) < 1 }?.let { return it.drive to Instant.ofEpochMilli(it.at) }; if (ms < shut || !Repo.online.value || !Repo.reachable) return null
+        return when (val r = withTimeoutOrNull(9_000) { Repo.way(p, to, till) }) { is Ok -> { roads[key] = Road(ms, p, r.kept.data); r.kept.data to r.kept.time }; is No -> { if (!r.offline) shut = ms + if (r.kind == "not_configured") 3_600_000 else 300_000; null }; null -> null }
     }
     /** [ask] false uses only what is known already. */
     suspend fun outlook(o: Outing, all: List<Outing>, now: Instant = Repo.now(), ask: Boolean = true): Outlook {
