@@ -62,7 +62,7 @@ async function newestPosts(ctx, account, was) {
   const posts = [];
   let cursor = null, top = was.newest ?? 0;
   for (let page = 0; page < 3; page++) {
-    const got = await callSource(ctx, xposts, xposts.posts.ask(account, was.newest, cursor), (_, json) => xposts.posts.read(json), { user: false });
+    const got = await callSource(ctx, xposts, xposts.posts.ask(account, was.newest, cursor), (_, json) => xposts.posts.read(json), { user: false, timeout: 15_000 });
     if (!got) break; // nothing newer
     posts.push(...got.posts);
     top = Math.max(top, got.top);
@@ -83,7 +83,8 @@ export async function railwayPosts(ctx) {
   for (const account of [main, divisions[turn % divisions.length], divisions[(turn + 1) % divisions.length]]) {
     const was = known.get(account.x) ?? {};
     let got = null;
-    if (fx) await calmly(newestPosts(ctx, account, was).then((r) => { got = r; }));
+    // About one answer in four fails there, mostly at random, so a second question right away usually helps.
+    for (let go = 0; fx && !got && go < 2; go++) await calmly(newestPosts(ctx, account, was).then((r) => { got = r; }));
     if (!got && page && account.embed) {
       await calmly(callSource(ctx, xembed, xembed.posts.ask(was.handle ?? account.handle), (html) => xembed.posts.read(html), { user: false, page: true }).then((r) => {
         // The backup may leave posts out, so it never moves the mark up to which everything is known.

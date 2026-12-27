@@ -95,6 +95,14 @@ test('FxTwitter fails: X\'s own page is used at once, and nothing is told twice 
   assert.deepEqual(e.map((x) => x.original.slice(10, 15)), ['12636', '12638'], 'what the backup had missed still comes');
 });
 
+test('one failed answer is asked again at once, and the backup is left alone', async () => {
+  const w = world({ env: ON, replies: set([broken, feed([fx(LATE)])]) });
+  await tick(w);
+  assert.equal((await w.events()).length, 1);
+  assert.equal(w.to(of(GM)).length, 2); assert.equal(w.to('syndication').length, 0);
+  assert.equal((await w.health('x-posts')).state, 'ok');
+});
+
 test('X\'s page cuts long posts: the whole text is fetched, or waited for, and at last shown as cut', async () => {
   const key = id(), start = LATE.slice(0, 270), long = () => embed([tweet(start + ' https://t.co/abc', { key, at: T0 - MINUTE })]);
   const w = world({ env: { ...ON }, replies: [['/status/', json({ code: 200, status: fx(LATE, { key }) })], ['api.fxtwitter.com', broken], ['syndication', long()]] });

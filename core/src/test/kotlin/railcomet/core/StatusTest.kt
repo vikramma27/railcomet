@@ -31,7 +31,8 @@ class StatusTest {
         assertNull(News.original(e("Happy to flag off the cleanliness drive today", Label.OFFICIAL))); assertNull(News.original(e("Train 12635 cancelled", Label.UNCONFIRMED))); assertNull(News.original(e("Train 12635 cancelled", Label.OFFICIAL, true)))
     }
     @Test fun theSamePostTwiceIsShownOnce() {
-        fun n(id: String, s: String, at: String, by: String = "Chennai Division on X", off: Boolean = true) = NewsItem(id, s, by, "https://x.com/DrmChennai/status/$id", at, off); val a = n("1", "CHANGES IN TRAIN SERVICES at Kodambakkam Yard", "2026-12-26T17:48:52+05:30")
+        fun n(id: String, s: String, at: String, by: String = "Chennai Division on X", off: Boolean = true) = NewsItem(id, s, by, "https://x.com/DrmChennai/status/$id", at, off)
+        val a = n("1", "CHANGES IN TRAIN SERVICES at Kodambakkam Yard", "2026-12-26T17:48:52+05:30")
         assertTrue(News.twin(a, a.copy(id = "2", at = "2026-12-26T17:50:32+05:30"))); assertFalse(News.twin(a, a.copy(id = "2", at = "2026-12-28T17:50:32+05:30"))); assertFalse(News.twin(a, n("2", "Line block at Perambur", a.at))); assertFalse(News.twin(a, n("2", a.title, a.at, "Salem Division on X"))); assertFalse(News.twin(a, n("2", a.title, a.at, off = false)))
     }
 }
