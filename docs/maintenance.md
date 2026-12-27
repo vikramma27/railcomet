@@ -51,16 +51,21 @@ powershell -ExecutionPolicy Bypass -File "setup\push-keys.ps1"
 
 1. Change the code and push it. GitHub runs **Build and test**, which includes the tests on a phone.
 2. When it is green, open the **Actions** tab, choose **Release**, then **Run workflow**, and say in a sentence what changed.
-3. It signs the installers, opens them once on GitHub's test phone and puts them on the Releases page. The website's button finds the newest one by itself.
+3. It signs the installer, opens it once on GitHub's test phone and puts it on the Releases page. The website's button finds the newest one by itself.
 
 Android accepts an update only if it has the same signature. The signing key is in GitHub's encrypted secrets, and your own copy is in `setup\signing-backup`. **Copy that folder to a USB stick.** If both are lost, nobody can update the app; you would have to uninstall it and start again from your backup file.
+
+## Android's rule on unknown developers
+
+Google will ask that every Android app comes from a verified developer. It started in four countries on 30 September 2026 and is planned worldwide in 2027; no date for India was named by 27 December 2026. [Google's page](https://developer.android.com/developer-verification) offers a free account for hobbyists, for up to 50 devices, without an ID. When a phone starts to refuse updates for this reason, make that account and register the app's name, `io.github.vikramma27.railcomet`.
 
 ## Timetables
 
 - The app keeps the timetable of every train you look up, and by itself learns the trains on the routes you watch. It asks again after a month.
 - Suburban times come from the same services and are kept a week. On public holidays they may be wrong, and the app says so.
 - For the trial week, run `powershell -ExecutionPolicy Bypass -File "setup\trial.ps1"` on the PC once a day. It makes a page of the collected notices to compare with the railways' own page.
-- You can add your own timetable file in **Settings**. The format is in [contracts.md](contracts.md).
+- The printed timetable is on your server, and the phones fetch it by themselves. After a new edition, build the file as [data/README.md](../data/README.md) says and run `powershell -ExecutionPolicy Bypass -File "setup\timetable.ps1"`. With `-Remove` it is taken off, and each phone drops it within a day.
+- You can also add your own timetable file in **Settings**. The format is in [contracts.md](contracts.md).
 
 ## If you want to stop
 

@@ -1,6 +1,6 @@
 # Edge cases and the tests that cover them
 
-Every situation in the product document has a designed state and a test. Tests ending in *(phone)* run on GitHub's Android phone, *(rules)* on the shared rules in `core`, and *(server)* on the server. All of them run on every change, and an installer is only published when all pass.
+Every situation in the product document has a designed state and a test. Tests ending in *(phone)* run on GitHub's Android phone, *(rules)* on the shared rules in `core`, *(app rules)* on the app's own rules without a phone, and *(server)* on the server. All of them run on every change, and an installer is only published when all pass.
 
 ## Alerts and sources
 
@@ -24,6 +24,8 @@ Every situation in the product document has a designed state and a test. Tests e
 | The first questions fail when the connection returns | Asks again after 3, 10, 30, 60 and 120 seconds | `offlineForHoursThenBack` (phone) |
 | Android stops the app in the middle of reading notices | Notices count as read only after their alerts are out, so they come again | `stoppedHalfwayNothingIsLost`, `aPostSurvivesTheAppBeingStopped` (phone) |
 | A notice arrives but the train's stops cannot be asked for | The notice is kept and tried again for three days | `aNoticeWaitsForItsTrainWhenTheLineDrops` (phone) |
+| Railway post on X | Read only from the X app's own notification, only from Southern Railway, once, and only if allowed. A post that was already on the screen counts too | `aRailwayPostOnTheScreenBecomesAnAlert` (phone), `onlyTheRailwaysPosts` (app rules) |
+| The app is not opened for months | Warns that Android may take its permissions away, and opens the setting | the page "Will alerts reach me?" in every look test (phone) |
 | Late message | Shows when it happened and marks it as old | `lateNewsIsMarkedOldAndPastDaysStaySilent` (phone) |
 | Nothing heard | Never shown as "on time" | `silenceIsNeverOnTime` (rules), `longSilenceFromTheServerShows` (phone) |
 | Notifications refused or a channel muted | A clear warning in the app | `refusalsAreExplained`, `channelsSayWhenTheyAreOff` (phone) |
@@ -66,7 +68,9 @@ Every situation in the product document has a designed state and a test. Tests e
 | Unreadable or old message | Opens a form to type it in | `unreadableMessageOpensTheForm` (phone), `unreadableGivesNothing` (rules) |
 | Same ticket twice | Joined into one | `sharedMessageBecomesATicketOnce` (phone), `duplicatesMerge` (rules) |
 | Cancelled or changed after import | Shows when it was imported, and never as the status now | `cancelledTicketIsShownAsCancelled` (phone) |
-| SMS permission refused | Sharing and files still work, because the app itself never reads SMS | `sharedMessageBecomesATicketOnce`, `ticketPdfIsReadAndKeptEncrypted` (phone) |
+| SMS permission refused | Sharing and files still work, and a page says how to allow it later | `refusalsAreExplained`, `sharedMessageBecomesATicketOnce`, `ticketPdfIsReadAndKeptEncrypted` (phone) |
+| Booking SMS arrives | Becomes a ticket by itself. A message with an OTP or a password, or from anyone else, is never read | `aRealBookingSmsBecomesATicketByItself` (phone), `bookingMessagesPass`, `everythingElseStays` (app rules) |
+| Android says the setting is restricted | The page gives the steps and opens the right place | `theAutomaticPageSaysWhatIsOn`, `refusalsAreExplained` (phone) |
 | No fingerprint, or it changed | The phone's PIN opens them | `phonePinOpensTicketsWhenThereIsNoFingerprint` (phone) |
 | Lost or new phone | An encrypted backup file you keep | `backupBringsEverythingBack`, `damagedAndForeignFilesAreRefused` (phone) |
 | Android's key store does not answer for a moment | Waits and asks again. Saved data is given up only when its key is gone for certain | `aBusyKeyStoreNeverCostsTheTickets` (phone) |
@@ -80,6 +84,9 @@ Every situation in the product document has a designed state and a test. Tests e
 | Situation | What Railcomet does | Test |
 | --- | --- | --- |
 | Your own timetable file, or a wrong file | Adds it in one step, or changes nothing | `aTimetableFileIsAddedInOneStepAndAWrongOneChangesNothing` (phone) |
+| The private timetable on your server | Comes by itself, works without internet, is not sent twice, and goes when you take it off | `thePrivateTimetableComesAndGoesByItself` (phone), `the private timetable…`, `a stranger gets no timetable…` (server) |
+| The printed list lacks small stops, or is from last year | The fuller list replaces it when you open the train. Until then the page says that the times may have changed | `thePrivateTimetableComesAndGoesByItself` (phone), `aStopMissingFromThePrintedBookIsStillMatched` (rules) |
+| Newer times arrive while an alarm is set | The alarm moves with them. A list that lacks your station is not taken until the journey is over | `newerTimesMoveTheAlarmAndNeverLoseIt` (phone) |
 | Distances missing in a timetable | Fills the gaps from the map and keeps the stops in order | `missingDistancesKeepTheOrderOfTheStops` (rules) |
 | New trains arrive while a screen reads the list | Both carry on | `theListCanBeReadWhileTrainsComeIn` (rules) |
 
@@ -87,4 +94,5 @@ Every situation in the product document has a designed state and a test. Tests e
 
 - Real masts along the line, real GPS inside a coach, and how loud each phone's alarm is.
 - How Samsung, Oppo and Poco treat apps in the background. The page "Will alerts reach me?" gives the steps for each brand and sends a test alert.
+- How Play Protect treats the downloaded app on a real phone in India. The setup guide has a way in by USB cable.
 - How soon a real notice arrives. That is what the trial week measures.

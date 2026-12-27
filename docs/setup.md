@@ -5,9 +5,18 @@ About ten minutes. You need your phone and, once, the PC that holds the `setup` 
 ## 1. Install the app
 
 1. On the phone, open <https://github.com/vikramma27/railcomet/releases/latest>.
-2. Tap **railcomet-1.0.N.apk** (the one without "addon" in its name).
+2. Tap **railcomet-1.0.N.apk**.
 3. When the phone asks, allow your browser to install apps, go back, and tap **Install**.
 4. If Play Protect says it does not know the app, choose **More details**, then **Install anyway**. It says this for every app that is not from the Play Store.
+5. If Play Protect blocks the app because it can read SMS or notifications, install it with a USB cable instead. On the PC, run:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File "setup\install-phone.ps1"
+   ```
+
+   It downloads the newest version, checks it, and says what to switch on. Google's page names downloads from browsers, chat apps and file managers as what it blocks; it does not mention cable installs.
+
+If you had installed the separate add-on of an earlier version, uninstall it. The app does its work now.
 
 Later versions install over the old one the same way. Your tickets and settings stay.
 
@@ -22,6 +31,7 @@ Later versions install over the old one the same way. Your tickets and settings 
 2. On the phone, open Railcomet, then **More**, **Your server**, **Scan the code**. Point it at the square on the PC.
 3. The phone says **Connected**. Close the window on the PC.
 4. Tap **Send a test alert**. A notification should arrive within a few seconds.
+5. The timetable you keep on the server, if any, comes to the phone by itself.
 
 Do this on each phone. Up to five phones can be connected.
 
@@ -37,16 +47,16 @@ Open **More**, **Will alerts reach me?** It lists everything that could stop an 
 
 Menu names can differ a little between software versions.
 
-## 4. Optional: the add-on
+## 4. Optional: booking SMS and railway posts
 
-It adds two things: tickets from booking SMS, and alerts from posts by Southern Railway's General Manager on X. It is a separate app because Android often blocks a downloaded app that asks to read SMS.
+Railcomet can pick up two things by itself: tickets from booking SMS, and alerts from posts by Southern Railway's General Manager on X. Both are off until you allow them, and everything else works without them.
 
-1. Install **railcomet-addon-1.0.N.apk** from the same release page, after Railcomet itself.
-2. Open it and tap **Allow** on each card.
-3. If Android greys the choice out, tap **Open App info**, then the three dots at the top right, then **Allow restricted settings**, and try again.
+1. Open **More**, **Booking SMS and posts**.
+2. Tap **Allow SMS**, then **Allow notifications to be read**.
+3. If Android says the setting is restricted, let it refuse once. Then tap **Open App info**, the three dots at the top right, **Allow restricted settings**, and try again.
 4. For the posts: install the X app, follow **@GMSRailway** and switch on its bell for all posts.
 
-If Play Protect blocks the add-on, leave it out. Sharing a ticket message to Railcomet does the same job.
+An SMS that arrives after a restart, before you unlock the phone for the first time, is missed. Share it to Railcomet instead.
 
 ## 5. Before a journey
 

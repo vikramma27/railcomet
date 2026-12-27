@@ -15,16 +15,19 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **RailKit is not used in practice.** Its free plan works only through a sealed package whose terms forbid taking it apart, and that package cannot run on the free server. The slot is kept and says "not set up".
 - **IndianRailAPI is only checked for a working key.** It does not publish what its answers look like, and guessing could put a wrong time on the phone.
 - **Southern Railway's website is not read automatically** until its Public Relations Office allows it. Requests went to them and to CRIS on 27 Dec 2026. No reply so far. To switch it on after a yes, set `SR_PERMISSION` to `granted` on the server.
-- **Posts by @GMSRailway** are read only from the notification the X app itself shows on the phone, by the optional add-on. X's website and paid interface are not used.
+- **Posts by @GMSRailway** are read only from the notification the X app itself shows on the phone, and only if the owner allows it. X's website and paid interface are not used.
 - **News** is read by the phone from Google News' public feed and is always marked unconfirmed. It never overrides a notice.
-- **No official train times are in the app or this repository.** *Trains at a Glance 2026* forbids reproducing its times without written permission. Times are asked for from the services above when needed and kept on the phone. The owner can add a file of their own on the phone.
+- **No official train times are in the app file, the releases or this repository.** *Trains at a Glance 2026* forbids reproducing its times without written permission.
+- **The owner uses those times privately while permission is pending.** (Owner, 27 Dec 2026.) The Railway Board was asked by email the same day. A copy sits on the owner's own server behind its password, and only the owner's phones fetch it. If the answer is no, one command removes it and every phone drops it within a day.
+- **A fuller list always goes before the printed one.** The book leaves out small stops, so the app asks a service for the full list when a train is opened and keeps that.
 - **No metro times.** The operator's terms forbid copying them and it publishes no open feed. The app lists the lines and stations and links to the operator.
 - **irctc.dev answers are kept for one day only**, because its terms allow only temporary keeping.
 
 ## Privacy and safety
 
-- **IRCTC and DigiLocker sign-in happens only on their own pages.** The app never asks for, sees or stores those passwords. Bookings come in by share, PDF, SMS (add-on) or by hand.
-- **SMS reading is in a separate add-on**, because Android's protection in India often blocks a downloaded app that asks for SMS or notification access. The add-on has no internet permission.
+- **IRCTC and DigiLocker sign-in happens only on their own pages.** The app never asks for, sees or stores those passwords. Bookings come in by share, PDF, SMS or by hand.
+- **One app, not two.** (Owner, 27 Dec 2026.) Versions up to 1.0.2 kept SMS and notification reading in a separate add-on, because Play Protect blocks some downloaded apps that ask for them. The app is for one person and not for the Play Store, so everything is in one app now. If a phone refuses the download, it can be installed with a USB cable.
+- **Reading SMS and notifications is off until the owner allows it.** The app asks only for new SMS, never for the messages already on the phone. Anything that is not a railway booking or a post by Southern Railway is dropped at once.
 - **The watch list stays on the phone.** The server sends out every event it knows and the phone picks its own.
 - **A PNR leaves the phone only when the owner asks to check it.** The server passes it on and forgets it.
 - **Push messages carry no facts**, only "come and look".

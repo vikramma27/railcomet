@@ -12,8 +12,7 @@ A personal Android app that warns its owner about train cancellations, delays, c
 | Folder | What it holds |
 |---|---|
 | `core` | Notice parser, alert engine, journey tracker and alarm rules, in plain Kotlin |
-| `app` | The Android app, in Jetpack Compose with OpenGL ES scenes |
-| `addon` | Optional add-on that reads booking SMS and railway notifications on the phone |
+| `app` | The Android app, in Jetpack Compose with OpenGL ES scenes. If allowed, it also reads booking SMS and railway posts on the phone |
 | `server` | Cloudflare Worker that watches the sources and sends push messages |
 | `data` | Scripts that build the offline station, track and city line files, and a private timetable file that stays off GitHub |
 | `design` | The approved working design |

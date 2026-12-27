@@ -6,7 +6,7 @@ All times of day are Indian Standard Time. Instants are ISO 8601 with an offset 
 
 ## 1. Offline data (`app/src/main/assets/rail/`)
 
-`trains.json` is optional and is never committed: the official timetable forbids reproducing its timings. The app works without it, using `/v1/schedule` and `/v1/between` and keeping the answers on the phone.
+`trains.json` is never committed or put in the installer: the official timetable forbids reproducing its timings. The owner's private copy is on their server (`/v1/timetable`). The app also works without it, using `/v1/schedule` and `/v1/between` and keeping the answers on the phone.
 
 `stations.json`: array of
 ```json
@@ -77,6 +77,9 @@ Every route needs `Authorization: Bearer <APP_TOKEN>`. Without it the answer is 
 | `GET /v1/coach/:train` | Coach order |
 | `POST /v1/pnr` `{"pnr"}` | PNR status. Never logged or stored |
 | `GET /v1/schedule/:train` | One train's timetable, in the `trains.json` shape. Cached 7 days |
+| `GET /v1/timetable?have=<version>` | The owner's private timetable: `{"version","trains":[]}`. `trains` is null when the phone has this version, both are null when there is none |
+| `PUT /v1/timetable` | Replaces it. The body is an array in the `trains.json` shape, at most 1.5 MB |
+| `DELETE /v1/timetable` | Takes it away; the phones drop it the next time they ask |
 | `GET /v1/between?from=&to=&date=` | Trains between two stations on a date. Cached 7 days |
 | `GET /v1/seats?train=&from=&to=&date=&class=&quota=` | Seat availability |
 | `GET /v1/fare?train=&from=&to=&class=&quota=` | Fare |

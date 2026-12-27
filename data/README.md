@@ -15,7 +15,7 @@ Never commit `app/src/main/assets/rail/trains.json`, or any train time from the 
 | `suburban.json` | Four suburban lines with their stations, no times | OpenStreetMap | As above |
 | `metro.json` | Metro lines with their stations, no times | OpenStreetMap | As above |
 | `meta.json` | Sources, dates, counts and gaps, shown in the app | Written by `build_meta.py` | |
-| `data/cache/out/trains.json` | 540 mail and express trains, **private, not in the app** | [Trains at a Glance 2026](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/How2Read.pdf) | All rights reserved: "No part of the Timetable including the Train Timings should be reproduced" without written permission |
+| `data/cache/out/trains.json` | 540 mail and express trains, **private: never in the repository or the installer; the owner's server hands it to their own phones** | [Trains at a Glance 2026](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/How2Read.pdf) | All rights reserved: "No part of the Timetable including the Train Timings should be reproduced" without written permission |
 
 Why there are no suburban or metro times:
 
@@ -69,7 +69,7 @@ python -I data/build_meta.py
 5. Read what `build_trains.py` prints, and the longer list in `data/cache/out/trains_notes.json`. For each odd entry, look at the page itself. Put corrections in the lists from step 3, and any time or running day in `data/cache/tag2026/hand.json`, never in a script.
 6. Open the PDF pages of at least ten trains and type their times into `data/cache/tag2026/expected_times.json`. Type what you see on the page, not what the scripts found.
 7. Update the lists in `build_meta.py` and run `python -I data/build_meta.py` again.
-8. Run `python -I data/test_data.py`.
+8. Run `python -I data/test_data.py`. Then send the file to your server with `setup\timetable.ps1`.
 
 ## The tests
 

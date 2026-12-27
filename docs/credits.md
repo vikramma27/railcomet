@@ -7,4 +7,4 @@
 - Typeface: Anek Latin and Anek Tamil, SIL Open Font Licence. The licence is in `docs/OFL-Anek.txt`.
 - Landing page: three.js, MIT Licence.
 
-The official timetable, Trains at a Glance, forbids reproducing its times without written permission, so none of its times are here.
+The official timetable, Trains at a Glance, forbids reproducing its times without written permission, so none of its times are in this repository or the installer. Permission was asked on 27 December 2026.
