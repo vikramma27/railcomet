@@ -91,6 +91,12 @@ data class Decision(val alert: Alert, val notify: Boolean, val sound: Boolean, v
 
 /** Turns events into as few notifications as possible: one per train and matter, updated in place. */
 class AlertEngine(private val matcher: Matcher, private val stations: StationIndex, private val trainName: (String?) -> String?) {
+    /** The same two places, but another train: other numbers, other days, or the same office speaking of it again a day later. Told twice is better than never told. */
+    private fun another(o: Alert, e: RailEvent): Boolean {
+        fun nos(s: String): Set<String> { return NoticeParser.numbers(s).filter { it.startsWith("0") }.toSet() }; val a = nos(o.original) + listOfNotNull(o.train); val b = nos(e.original); if (a.isNotEmpty() && b.isNotEmpty()) return a.intersect(b).isEmpty()
+        if (o.dates.isNotEmpty() && e.dates.isNotEmpty()) return o.dates.intersect(e.dates.toSet()).isEmpty()
+        return o.source.id == e.source.id && e.at.epochSecond - (instant(o.eventAt)?.epochSecond ?: 0) > 86_400 && Fuzzy.norm(o.original) != Fuzzy.norm(e.original) && !Regex("(?i)booking|reservation").containsMatchIn(News.first(e.original))
+    }
     fun decide(e: RailEvent, watches: List<Watch>, known: Collection<Alert>, now: Instant, quiet: Quiet): Decision? {
         // Muting one train wins over every route or station it also runs on.
         if (e.trainNo != null && watches.any { it.muted && it.type == WatchType.TRAIN && it.train == e.trainNo }) return null
@@ -113,7 +119,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         if (e.named) known.firstOrNull { it.kind == Kind.NOTICE && it.train != e.trainNo && it.original == e.original && it.source.id == e.source.id }?.let { o -> val more = o.events.size; return Decision(o.copy(events = o.events + e.id, title = t("${o.name ?: o.train} and $more more of your trains are named in a post", "${o.name ?: o.train} மற்றும் உங்கள் மேலும் $more ரயில்கள் பற்றி ஒரு பதிவு")), false, false, "same post") }
         if (e.kind == Kind.SPECIAL && e.dates.isEmpty() && now.epochSecond - e.at.epochSecond > 3 * 86_400) return null
         // The same special train without its number, announced by another office or first seen in the news.
-        if (e.kind == Kind.SPECIAL && e.trainNo == null) known.firstOrNull { it.kind == Kind.SPECIAL && kotlin.math.abs(e.at.epochSecond - (instant(it.eventAt)?.epochSecond ?: 0)) < 5 * 86_400 && News.samePlaces(it.original, e.original) }?.let { o ->
+        if (e.kind == Kind.SPECIAL && e.trainNo == null) known.firstOrNull { it.kind == Kind.SPECIAL && kotlin.math.abs(e.at.epochSecond - (instant(it.eventAt)?.epochSecond ?: 0)) < 5 * 86_400 && News.samePlaces(it.original, e.original) && !another(it, e) }?.let { o ->
             val up = rank(e.source.label) > rank(o.source.label); val top = if (up) e.source else o.source
             return Decision((if (up) o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt, original = e.original, dated = e.publishedAt != null, read = o.read && !told(o, up)) else o).copy(events = o.events + e.id, opens = e.opens ?: o.opens, also = also(o, e, top)), told(o, up), told(o, up) && !hush(e, now, quiet), "same special")
         }

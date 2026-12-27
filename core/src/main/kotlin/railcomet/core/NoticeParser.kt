@@ -20,6 +20,8 @@ class NoticeParser(private val stations: StationIndex) {
             if (BLOCK.containsMatchIn(text)) return listOf(event(Kind.BLOCK, null, null, dates(text, publishedAt).orEmpty(), raw.trim(), source, publishedAt, fetchedAt, text = t("Work on the line", "பாதைப் பணி")))
             return plain(t("The app could not find a train number in this notice.", "இந்த அறிவிப்பில் ரயில் எண் இல்லை."))
         }
+        // "Special Trains between A and B!" with a bare list below: the headline says what the trains are. The numbers of special trains begin with 0.
+        val news = News.announces(raw)
         // A list of trains belongs to the heading above it, until the next heading starts another list.
         var head = text.substring(0, marks.first().range.first); val parts = ArrayList<Pair<String, String>>()
         marks.forEachIndexed { i, m -> val all = text.substring(m.range.first, marks.getOrNull(i + 1)?.range?.first ?: text.length); val cut = LIST.find(all, m.value.length)?.range?.first
@@ -28,7 +30,7 @@ class NoticeParser(private val stations: StationIndex) {
             val (part, top) = parts[i]; val list = LIST.findAll(top).lastOrNull()?.let { top.substring(it.range.first) }.orEmpty(); val whole = kind(list) ?: kind(top)
             // A list such as "Train Nos. 12635 & 12636 are cancelled": earlier numbers share the last one's words.
             val rest = if (kind(part) == null && part.length < 28) (i + 1..marks.lastIndex).takeWhile { parts[it].second == top }.firstNotNullOfOrNull { k -> parts[k].first.takeIf { s -> kind(s) != null } }?.takeIf { whole == null || kind(it) == whole } else null
-            NUM.findAll(m.value).map { it.value }.toList().map { one(it, part, rest ?: part, whole, list, text.substring(maxOf(0, m.range.first - 60), m.range.first), source, publishedAt, fetchedAt) }
+            NUM.findAll(m.value).map { it.value }.toList().map { one(it, part, rest ?: part, whole ?: if (news && it.startsWith("0")) Kind.SPECIAL else null, list, text.substring(maxOf(0, m.range.first - 60), m.range.first), source, publishedAt, fetchedAt) }
         }.distinctBy { it.id }
     }
 

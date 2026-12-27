@@ -106,6 +106,6 @@ class MuteReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) return
-        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Specials.look(c); Planner.look(c); Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
+        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Specials.look(c, i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED); Planner.look(c); Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
     }
 }

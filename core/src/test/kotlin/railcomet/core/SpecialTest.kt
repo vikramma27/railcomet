@@ -63,6 +63,26 @@ class SpecialTest {
         assertTrue(Special.remindable(o, ist("27 07:30"))); assertFalse(Special.remindable(o, ist("27 07:48"))); assertFalse(Special.remindable(Special.NOW, now)); assertNull("the phone was off until noon", Special.due(call("26 19:45", opens = o).copy(seen = true), ist("27 12:00"), quiet)); assertTrue(Special.over(call("26 19:45", opens = o).copy(seen = true), ist("27 12:00"), quiet))
         assertEquals("a missed booking does not swallow the alert itself", Special.Say.NEW, Special.due(call("26 23:10", opens = ist("27 05:00").toString()), ist("27 09:00"), quiet))
     }
+    @Test fun switchedOnAtNightItWaitsForTheMorning() {
+        val c = call("26 17:00").copy(rung = 1, last = ist("26 17:00").toString()); val night = ist("26 23:30"); assertNull(Special.due(c, night, quiet)); assertEquals(ist("27 06:00"), Special.next(c, night, quiet)); assertEquals(Special.Say.AGAIN, Special.due(c, ist("27 06:00"), quiet))
+        val first = call("26 17:00"); assertNull("never heard, and now it is night", Special.due(first, night, quiet)); assertEquals(ist("27 06:00"), Special.next(first, night, quiet)); assertEquals(Special.Say.NEW, Special.due(first, ist("27 06:00"), quiet)); assertEquals("quiet hours are off", Special.Say.AGAIN, Special.due(c, night, Quiet(on = false)))
+        assertEquals("a booking at midnight is worth waking up for", Special.Say.BOOKING, Special.due(c.copy(opens = ist("26 23:35").toString()), night, quiet))
+    }
+    @Test fun aSingleTrainUnderAHeadlineKeepsItsNumber() {
+        val down1 = "Special Trains between Chennai Egmore and Madurai for Pongal!\n\n🚆 Train No. 06041\nChennai Egmore – Madurai\n📅 12 January 2027\n\nBooking NOW OPEN"; val a = alerts(down1).single().alert; assertEquals("06041", a.train); assertEquals(listOf("2027-01-12"), a.dates)
+        assertEquals(listOf("06041  Tue 12 Jan"), Special.card(listOf(a), { null }, STN).trains)
+        val back = alerts("Special Train between Madurai and Chennai Egmore after Pongal!\n\n🚆 Train No. 06042\nMadurai – Chennai Egmore\n📅 17 January 2027", known = listOf(a)).single(); assertEquals("06042", back.alert.train); assertTrue(back.notify)
+        assertTrue("an ordinary train named in such a post is no special train", alerts("Pongal special trains!\n\nTrain No. 12635\nChennai Egmore - Madurai has a connection").none { it.alert.train == "12635" })
+        for (x in listOf("Special trains between Chennai Egmore and Madurai CANCELLED\n\nTrain No. 06041\n12 January 2027", "Special Trains EXTENDED!\n\nTrain No. 06041\nChennai Egmore - Madurai\n12 January 2027")) assertTrue(x, alerts(x).isEmpty())
+    }
+    @Test fun anotherTrainBetweenTheSamePlacesIsNews() {
+        val one = alerts("Pongal special train 06041 between Chennai Egmore and Madurai announced").single().alert; assertEquals(listOf("06041"), Special.card(listOf(one), { null }, STN).trains)
+        assertTrue("another number", alerts("Special train 06042 between Madurai and Chennai Egmore announced", known = listOf(one)).single().notify); assertFalse("the same one, told by another office", alerts("Special train 06041 announced between Chennai Egmore and Madurai", src = fan, known = listOf(one)).single().notify)
+        val bare = alerts("Pongal special trains between Chennai Egmore and Madurai announced").single().alert; assertFalse("the same day, in other words", alerts("Good news! Special trains between Chennai Egmore and Madurai for Pongal", known = listOf(bare)).single().notify)
+        fun later(s: String) = post(s, gm).filter { it.kind == Kind.SPECIAL }.map { it.copy(publishedAt = "2026-12-28T10:00:00+05:30", fetchedAt = "2026-12-28T10:01:00+05:30") }.mapNotNull { eng.decide(it, watches, listOf(bare), at("2026-12-28T10:02:00+05:30"), quiet) }
+        assertTrue("two days later", later("More special trains between Chennai Egmore and Madurai for Pongal").single().notify); assertFalse("only about the booking", later("Booking for special trains between Chennai Egmore and Madurai is on").single().notify)
+        val day = alerts("Special train between Chennai Egmore and Madurai on 12 January 2027").single().alert; assertTrue("another day", alerts("Special train between Chennai Egmore and Madurai on 19 January 2027", known = listOf(day)).single().notify)
+    }
     @Test fun aPhoneThatWasOffStillTells() { assertEquals(Special.Say.NEW, Special.due(call("26 12:00"), ist("26 20:00"), quiet)); assertEquals("switched on the next day", Special.Say.NEW, Special.due(call("26 12:00"), ist("27 11:00"), quiet)) }
 
     // ---- The phone watches the server

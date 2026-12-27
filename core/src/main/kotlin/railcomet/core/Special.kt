@@ -40,8 +40,9 @@ object Special {
     fun card(all: List<Alert>, train: (String?) -> Train?, stations: StationIndex): Card {
         val a = first(all); val e = ends(a, train(a.train), stations); val same = all.filter { x -> x === a || ends(x, train(x.train), stations).let { it != null && e != null && (it == e || it == e.second to e.first) } }
         val both = same.size > 1 && e != null && same.any { ends(it, train(it.train), stations) == e.second to e.first }
-        val lines = same.sortedBy { it.days.minOrNull() ?: "9" }.filter { it.train != null }.take(3).map { x -> val d = x.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
-            listOfNotNull(x.train, if (d.isEmpty()) null else if (d.size == 1) Ahead.date(d[0]) else span(d), x.newTime?.takeIf { Regex("\\d\\d:\\d\\d").matches(it) }).joinToString("  ") }
+        fun number(x: Alert) = x.train ?: NoticeParser.numbers(x.original).filter { it.startsWith("0") }.takeIf { it.size in 1..2 }?.joinToString("/")
+        val lines = same.sortedBy { it.days.minOrNull() ?: "9" }.filter { number(it) != null }.take(3).map { x -> val d = x.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+            listOfNotNull(number(x), if (d.isEmpty()) null else if (d.size == 1) Ahead.date(d[0]) else span(d), x.newTime?.takeIf { Regex("\\d\\d:\\d\\d").matches(it) }).joinToString("  ") }
         val days = a.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
         return Card(if (all.size - same.size > 0) t("${all.size} new special trains", "${all.size} புதிய சிறப்பு ரயில்கள்") else t("New special train", "புதிய சிறப்பு ரயில்"), e?.first?.let(::short), e?.second?.let(::short), both, a.title.removePrefix(t("New special: ", "புதிய சிறப்பு ரயில்: ")),
             lines.ifEmpty { listOfNotNull(days.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) Ahead.date(it[0]) else span(it) }) }, booking(a.opens), a.mine, a.loose, all.size - same.size)
@@ -64,7 +65,9 @@ object Special {
     fun next(c: Calling, now: Instant, quiet: Quiet): Instant? {
         val at = instant(c.at) ?: return null; val w = waits(c); val from = instant(c.last) ?: at
         val again = if (c.seen || c.rung >= w.size) null else Ahead.wake(if (c.rung == 0) at else from.plusSeconds(w[c.rung] - w[c.rung - 1]), quiet)
-        return listOfNotNull(again?.takeIf { it.epochSecond - at.epochSecond < 30 * HOUR }, book(c, now), open(c, now)).minOrNull()
+        // Missed because the phone was off, and now it is night: it waits for the morning.
+        val then = again?.takeIf { it.epochSecond - at.epochSecond < 30 * HOUR }?.let { if (it.isAfter(now)) it else Ahead.wake(now, quiet) }
+        return listOfNotNull(then, book(c, now), open(c, now)).minOrNull()
     }
     enum class Say { NEW, AGAIN, BOOKING, /** Without a sound. */ OPEN }
     /** What is due now, if anything. A moment that was missed by hours, because the phone was off, still counts; a booking that opened long ago does not. */

@@ -68,14 +68,14 @@ class SpecialActivity : Activity() {
 
     /** The picture. It moves for as long as it is there, and stands still for whoever wants less motion. */
     private class Scene(c: Context, private val d: Float) : View(c) {
-        private val p = Poster(c, d); private val grow = resources.configuration.fontScale.coerceIn(1f, 1.3f); private var w: Words? = null; private var still = false; private var from = SystemClock.uptimeMillis(); var roof = 0; /** Where the words end. The train needs room below them. */ private var tall = 0f
+        private val p = Poster(c, d); private val grow = resources.configuration.fontScale.coerceIn(1f, 1.3f); private var w: Words? = null; private var still = false; private var from = SystemClock.uptimeMillis(); var roof = 0; /** Where the words end. The train needs room below them. */ private var tall = 0f; private val words = android.graphics.RectF()
         fun tell(x: Words, still: Boolean) { w = x; this.still = still; from = SystemClock.uptimeMillis(); contentDescription = x.aloud(p.way(x.card)); announce(); invalidate() }
         private fun announce() { sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED) }
         override fun onDraw(k: Canvas) {
             val x = w; val s = if (still) 60f else (SystemClock.uptimeMillis() - from) / 1000f; val W = width.toFloat(); val H = height.toFloat(); val pad = 24 * d; val room = W - 2 * pad; val eye = max(H * .66f, min(H * .76f, tall + 98 * d))
             // It comes out of the dark, brakes and stands there; from then on only its light breathes.
             val gone = 1 - Poster.part(s, 0f, 6.5f); val near = 1 / (7.7f + 120 * gone * gone)
-            p.sky(k, W, H, 11, .5f, eye / H, 150) { i -> if (still) 1f else .55f + .45f * Poster.wave(s * (.13f + i % 7 * .03f) + i * .37f) }; p.hills(k, W, eye + 2 * d, H * .075f, 5, 0xff0b1430.toInt(), eye + 4 * d)
+            p.sky(k, W, H, 11, .5f, eye / H, 150, words) { i -> if (still) 1f else .55f + .45f * Poster.wave(s * (.13f + i % 7 * .03f) + i * .37f) }; p.hills(k, W, eye + 2 * d, H * .075f, 5, 0xff0b1430.toInt(), eye + 4 * d)
             p.track(k, W, H, eye, near, 9 * (1 - gone * gone), if (still) 0f else Poster.wave(s * .22f).let { it * it * it }); if (x == null) { if (!still) postInvalidateOnAnimation(); return }
             val c = x.card; var y = roof + H * .075f; val a = Poster.ease(Poster.part(s, .1f, .7f)); fun shade(col: Int, v: Float) = Color.argb((Color.alpha(col) * v).toInt().coerceIn(0, 255), Color.red(col), Color.green(col), Color.blue(col))
             val lab = p.fit(if (Lang.tamil) x.label else x.label.uppercase(), room, 17f * grow, 11f, 800, shade(0xffffbe3d.toInt(), a), .1f); p.put(k, lab, pad, y); y += 14 * d
@@ -88,7 +88,7 @@ class SpecialActivity : Activity() {
             y += 14 * d; for ((i, l) in c.trains.withIndex()) { val v = Poster.ease(Poster.part(s, 2.1f + i * .16f, 2.6f + i * .16f)); y += 29 * d * grow; val u = p.fit(l, room, 22f * grow, 14f, 700, shade(0xfff2f6fd.toInt(), v)); p.put(k, u, pad, y + (1 - v) * 14 * d) }
             x.booking?.let { l -> val v = Poster.ease(Poster.part(s, 2.5f, 3f)); y += 22 * d; if (v > 0) { k.save(); k.scale(.9f + .1f * v, .9f + .1f * v, pad, y + 18 * d); p.plate(k, l, pad, y, room, 20f * grow, if (still) -1f else (s - 3.2f) % 4.5f / 1.1f); k.restore() }; y += 20f * grow * 1.75f * d }
             if (c.more > 0) { y += 26 * d; p.put(k, p.fit(t("and ${c.more} more", "மேலும் ${c.more}"), room, 17f, 13f, 650, 0xffffd27a.toInt()), pad, y) }
-            y += 8 * d; for (l in p.wrap(x.source, room, 14.5f * grow, 2, 600, 0xffc6d3ea.toInt())) { y += 19 * d * grow; p.ink(14.5f * grow, 600, 0xffc6d3ea.toInt()); p.put(k, l, pad, y) }; if (tall != y) { tall = y; invalidate() }; if (!still) postInvalidateOnAnimation()
+            y += 8 * d; for (l in p.wrap(x.source, room, 14.5f * grow, 2, 600, 0xffc6d3ea.toInt())) { y += 19 * d * grow; p.ink(14.5f * grow, 600, 0xffc6d3ea.toInt()); p.put(k, l, pad, y) }; if (tall != y) { tall = y; words.set(0f, roof + H * .04f, W * .82f, y); invalidate() }; if (!still) postInvalidateOnAnimation()
         }
         private fun size(s: String, room: Float): Float { p.fit(s, room, 54f * grow, 24f, 850, Color.WHITE, -.015f); var z = 54f * grow; while (z > 24f) { p.ink(z, 850, Color.WHITE, -.015f); if (p.wide(s) <= room) break; z -= 1f }; return z }
     }

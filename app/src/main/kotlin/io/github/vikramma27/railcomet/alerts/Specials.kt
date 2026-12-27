@@ -42,12 +42,14 @@ object Specials {
     private fun id(x: Calling) = Special.id(x.keys.first())
     private fun loud(s: Special.Say?) = s != null && s != Special.Say.OPEN
     /** Says whatever is due, and sets the phone's own clock for the next time. */
-    suspend fun look(c: Context) = lock.withLock {
+    suspend fun look(c: Context, restarted: Boolean = false) = lock.withLock {
         val now = Repo.now(); val q = Repo.settings.value.quiet; val today = now.ist().toLocalDate().toString(); var at: Instant? = null; var shut = false; val all = Repo.callings(); val alerts = if (all.isEmpty()) emptyMap() else Repo.savedAlerts().associateBy { it.key }
         for (had in all) {
             val l = had.keys.mapNotNull { alerts[it] }.filter { a -> a.state != AlertState.RESTORED && (a.dates.isEmpty() || a.dates.any { it >= today }) }; if (l.isEmpty()) { drop(c, had); continue }
             var x = if (!had.seen && l.any { it.read }) had.copy(seen = true) else had; val s = Special.due(x, now, q)
             if (loud(s) || (s == null && !x.seen && x.rung == 0 && !x.hushed)) { if (show(c, x, l, s)) x = if (s == null) x.copy(hushed = true) else Special.done(x, s, now) else { shut = true; if (x != had) Repo.keepCalling(x); continue } }
+            // A restart empties the list. What nobody has seen yet is put back, without a sound.
+            else if (restarted && s == null && !x.seen && !up(c, id(x))) show(c, x, l, null)
             // Booking has begun: only a reminder that is still on the screen says so.
             else if (s == Special.Say.OPEN) { if (up(c, id(x))) show(c, x, l, s); x = Special.done(x, s, now) }
             if (Special.over(x, now, q)) Repo.dropCalling(x) else { if (x != had) Repo.keepCalling(x); Special.next(x, now, q)?.let { n -> at = at?.let { minOf(it, n) } ?: n } }
@@ -81,7 +83,7 @@ object Specials {
     /** What the locked screen shows for a kept announcement. */
     suspend fun poster(key: String): Pair<Words, Alert?>? { if (key == TRIAL) return trial() to null; val x = Repo.callings().firstOrNull { key in it.keys }; val all = Repo.savedAlerts().associateBy { it.key }; val l = (x?.keys ?: listOf(key)).mapNotNull { all[it] }; if (l.isEmpty()) return null; return words(l, null) to Special.first(l) }
     private fun trial(): Words { val w = Repo.watches.value.firstOrNull { it.type == WatchType.ROUTE && it.from != null && it.to != null }; val a = Repo.stations.name(w?.from ?: "MS").removeSuffix(" Junction"); val b = Repo.stations.name(w?.to ?: "MDU").removeSuffix(" Junction")
-        return Words(t("Only a trial", "சோதனை மட்டும்"), Special.Card("", a, b, false, "", listOf(t("No real train", "உண்மையான ரயில் அல்ல")), t("The booking day stands here", "முன்பதிவு நாள் இங்கே தெரியும்"), true, false, 0), t("The source and its time stand here", "மூலமும் நேரமும் இங்கே தெரியும்"), t("The booking day stands here", "முன்பதிவு நாள் இங்கே தெரியும்")) }
+        return Words(t("Only a trial", "சோதனை மட்டும்"), Special.Card("", a, b, false, "", listOf(t("No real train", "உண்மையான ரயில் அல்ல")), t("The booking day appears here", "முன்பதிவு நாள் இங்கே தெரியும்"), true, false, 0), t("The source and its time appear here", "மூலமும் நேரமும் இங்கே தெரியும்"), t("The booking day appears here", "முன்பதிவு நாள் இங்கே தெரியும்")) }
     /** Tells whether it could be shown at all. [s] is null in the quiet hours: it then waits without a sound. */
     private fun show(c: Context, x: Calling, l: List<Alert>, s: Special.Say?): Boolean {
         if (!Notify.may(c)) return false; val a = Special.first(l); val w = words(l, s); val inside = loud(s) && Notify.inside(c, a); if (loud(s)) Notify.cancel(c, id(x))
