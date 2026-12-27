@@ -59,7 +59,7 @@ class EdgeTest : Phone() {
         val x = unknown("16003"); Fake.trains = Made.ALL + x; Fake.hold = "/v1/schedule/${x.no}"
         val job = Repo.scope.launch { Repo.post("Train No.${x.no} ${Repo.stations["MS"]!!.name} - ${x.name} scheduled to leave ${Repo.stations["MS"]!!.name} at 20.00 hrs on 04.01.2027 is fully cancelled.", Instant.now().minusSeconds(120)) }
         until("the question about the train") { Fake.asked.any { it.startsWith("/v1/schedule/${x.no}") } }; Fake.mode = "dead"; Fake.hold = null; wait { job.join() }; assertEquals("nothing is known about this train yet", 0, notes().size)
-        Fake.mode = "ok"; wait { Repo.sync() }; until("the alert") { notes().size == 1 }; assertEquals("nothing is left waiting", 0, wait { Repo.db.items().count("later") })
+        Fake.mode = "ok"; wait { Repo.sync() }; until("the alert") { notes().size == 1 }; val left: Int = wait { Repo.db.items().count("later") }; assertEquals("nothing is left waiting", 0, left)
     }
     @Test fun wrongClockUsesTheServersTime() { Fake.skew = 2 * 3600; keep(); wait { Repo.checkHealth() }; assertEquals(19, Repo.now().ist().hour); open(); go(P.CHECKS); see("clock is wrong"); shot("edge-clock") }
     @Test fun usedUpAllowanceSaysSo() { keep(); wait { Repo.remember { it.copy(autoDay = Repo.now().ist().toLocalDate().toString(), autoUsed = Repo.AUTO) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")); Repo.checkWatched() }; assertTrue(Repo.memory.value.autoFull); assertTrue(Fake.asked.none { it.startsWith("/v1/live") }); open(); go(P.CHECKS); see("free checks are used up"); shot("edge-quota") }
