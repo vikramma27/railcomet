@@ -35,9 +35,12 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 
 ## Privacy and safety
 
-- **IRCTC and DigiLocker sign-in happens only on their own pages.** The app never asks for, sees or stores those passwords. Bookings come in by share, PDF, SMS or by hand.
+- **IRCTC and DigiLocker sign-in happens only on their own pages.** The app never asks for, sees or stores those passwords.
+- **Railcomet does not sign in to IRCTC by itself.** (27 Dec 2026, after reading IRCTC's terms.) They forbid automation and scripting software, framing the site and linking to it without written permission, and IRCTC may close an account for it and release its tickets without a refund. So the app opens no page of IRCTC, runs nothing on one and has no link to it. The owner signs in in their own browser or in IRCTC's app and passes on what they see: by "Add to Railcomet" in the menu over selected words, by copying, or as a PDF. IRCTC's terms allow keeping a record of one's own bookings. Changing this needs IRCTC's written permission.
+- **What cannot be told apart in a copied list stays empty.** Nobody outside an account can see how IRCTC lays out its booking history, so the reader is built for unknown layouts. When it is not clear which train or date belongs to which PNR, it leaves the field empty and asks.
 - **One app, not two.** (Owner, 27 Dec 2026.) Versions up to 1.0.2 kept SMS and notification reading in a separate add-on, because Play Protect blocks some downloaded apps that ask for them. The app is for one person and not for the Play Store, so everything is in one app now. If a phone refuses the download, it can be installed with a USB cable.
-- **Reading SMS and notifications is off until the owner allows it.** The app asks only for new SMS, never for the messages already on the phone. Anything that is not a railway booking or a post by Southern Railway is dropped at once.
+- **Reading SMS and notifications is off until the owner allows it.** Anything that is not a railway booking or a post by Southern Railway is dropped at once.
+- **Booking messages already on the phone are read too.** (Owner, 27 Dec 2026, asked for bookings to come in reliably, whichever app they were made in.) The railway writes after every booking, so its messages know them all. Android is asked only for messages sent under the railway's own names, of the last 130 days. The phone keeps a short mark of each message read and of each deleted ticket, so that neither comes back by itself.
 - **The watch list stays on the phone.** The server sends out every event it knows and the phone picks its own.
 - **A PNR leaves the phone only when the owner asks to check it.** The server passes it on and forgets it.
 - **Push messages carry no facts**, only "come and look".

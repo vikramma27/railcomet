@@ -21,7 +21,7 @@ Newer versions install over the old one the same way. Your tickets and settings 
 | Notifications | Alerts about your trains |
 | Precise location | The alarm before your station, stations near you, and when to leave. Your position stays on the phone unless you switch on live traffic |
 | Location all the time (optional) | "Leave now" and "This is the wrong station" while the app is closed |
-| Booking messages | Turns the railway's SMS into tickets. Codes and other messages are never read or kept |
+| Booking messages | Turns the railway's SMS into tickets, those already on the phone and new ones. Codes are never read, and nothing else is kept |
 | Work while the phone sleeps, exact alarms, alarm over the lock screen | Alerts and the alarm come on time |
 | Keep these permissions, start by itself | Some phones switch apps off that were not opened for a while |
 | Railway posts in the X app (optional) | A second way to hear of changes. The server reads the railway's posts anyway |
@@ -42,7 +42,14 @@ Menu names can differ a little between software versions.
 
 ## 4. Before a journey
 
-Add the ticket: the booking SMS comes in by itself, and you can share the mail, the message or the PDF to Railcomet, paste it, or type it in. From then on the app thinks ahead:
+Tickets come in by themselves from the railway's booking SMS, whichever app you booked in. Other ways are on the Tickets page:
+
+- **From your IRCTC account.** Sign in in your own browser or in the IRCTC app and open My Account, My Transactions, Booked Ticket History. Hold a finger on the text, choose Select all, then "Add to Railcomet". Railcomet never asks for your password and never signs in for you: IRCTC forbids programs that use its site by themselves.
+- **From any message, mail or web page.** Select the words and tap "Add to Railcomet", share them, or copy them and tap "Paste a message".
+- **From a PDF.** Open it in Railcomet or share it. One PDF may hold several tickets.
+- **By hand.** With the PNR alone, a button fills in the rest.
+
+Once a ticket is there, the app thinks ahead:
 
 - It reminds you two days before and on the evening before, and names the right station.
 - On the day it says when to leave, from where you are, and moves that time when the traffic, the weather or the train changes.
@@ -59,7 +66,7 @@ The alarm rings at whichever comes first. Without GPS it uses the phone masts th
 
 It cannot ring if the phone is switched off. If the phone restarts on the way it still rings by the timetable, even before you type your PIN. Unlock it once so that Railcomet can follow the train again. **Total silence** in Do Not Disturb also silences alarms; the app warns you about that beforehand.
 
-An SMS that arrives after a restart, before you unlock the phone for the first time, is missed. Share it to Railcomet instead.
+An SMS that arrives after a restart, before you unlock the phone for the first time, is picked up a little later, when the app next looks.
 
 ## 5. Make a backup
 

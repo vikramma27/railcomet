@@ -61,15 +61,15 @@ class TicketReader(private val stations: StationIndex) {
             // One message can name its PNR twice. It stays whole then.
             if (l != null && l.first == p && (NUMBER.find(x) == null || NUMBER.find(l.second) == null)) whole[whole.size - 1] = p to l.second + x else { whole += p to x; tied += TIED.containsMatchIn(s.substring(at[i].second, end)) || (i > 0 && NUMBER.find(x) == null) } }
         // Days and stations without a label count only when every booking on the list has the same number of them. Otherwise one may belong to the neighbour, and then the ticket stays open there.
-        val days = one || whole.map { (_, x) -> DATED.findAll(days(x)).map { it.value.lowercase() }.distinct().count() }.distinct().size == 1
-        val ends = one || whole.map { (_, x) -> CODED.findAll(x).flatMap { it.groupValues.drop(1) }.filter { it.isNotEmpty() && stations[it] != null }.distinct().count() }.distinct().size == 1
-        return whole.mapIndexedNotNull { i, (p, x) -> if (above || one || first[0].isEmpty() || tied[i]) read(x, via, now, days, ends) else Ticket("pnr-$p", p, importedAt = now.toString(), from_ = via) }.groupBy { it.pnr }.map { (_, l) -> l.reduce { a, b -> merge(a, b) } } }
+        val sameDays = one || whole.map { (_, x) -> DATED.findAll(days(x)).map { it.value.lowercase() }.distinct().count() }.distinct().size == 1
+        val sameEnds = one || whole.map { (_, x) -> CODED.findAll(x).flatMap { it.groupValues.drop(1) }.filter { it.isNotEmpty() && stations[it] != null }.distinct().count() }.distinct().size == 1
+        return whole.mapIndexedNotNull { i, (p, x) -> if (above || one || first[0].isEmpty() || tied[i]) read(x, via, now, sameDays, sameEnds) else Ticket("pnr-$p", p, importedAt = now.toString(), from_ = via) }.groupBy { it.pnr }.map { (_, l) -> l.reduce { a, b -> merge(a, b) } } }
     /** The pages of a PDF. One file can hold the tickets of several bookings, and one ticket can run over several pages. */
     fun pages(l: List<String>, now: Instant): List<Ticket> { val out = ArrayList<Pair<String?, String>>()
         for (x in l) { val p = LABEL.find(clean(x))?.groupValues?.get(1)?.replace("-", "") ?: SLIP.find(clean(x))?.groupValues?.get(1); val o = out.lastOrNull(); if (o != null && (p == null || o.first == null || p == o.first)) out[out.size - 1] = (o.first ?: p) to o.second + "\n" + x else out += p to x }
         return out.mapNotNull { read(it.second, "pdf", now) }.groupBy { it.pnr }.map { (_, t) -> t.reduce { a, b -> merge(a, b) } } }
     /** A PDF: one ticket or several, each on pages of its own, or a printed list of bookings with more than one PNR on a page. */
-    fun pdf(l: List<String>, now: Instant): List<Ticket> = if (l.any { x -> LABEL.findAll(clean(x)).map { it.groupValues[1].replace("-", "") }.distinct().count() > 1 }) all(l.joinToString("\n"), "pdf", now) else pages(l, now)
+    fun pdf(l: List<String>, now: Instant): List<Ticket> = if (l.any { x -> LABEL.findAll(clean(x)).map { it.groupValues[1].replace("-", "") }.distinct().count() > 1 }) all(l.joinToString("\n"), "list", now).map { it.copy(from_ = "pdf") } else pages(l, now)
     /** How much of a ticket is known, to choose between two readings of the same page. */
     fun known(t: Ticket): Int = listOf(t.train, t.date, t.from, t.to, t.cls, t.dep).count { it != null } * 2 + t.riders.count { it.booked != null } + t.riders.count { it.booked?.seated == true }
 

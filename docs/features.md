@@ -43,7 +43,9 @@
 |---|---|---|
 | PNR status | `aPnrIsFoundHoweverItIsTyped`, `pnrCheckUpdatesAndFailsPolitely` (phone) | The service answers and refuses a made-up number. Never tried with a real PNR |
 | Seats and fares | `seatsFaresAndSharing` (phone) | Yes |
-| Tickets by SMS, mail text, PDF, pasting or typing | `aRealBookingSmsBecomesATicketByItself`, `sharedMessageBecomesATicketOnce`, `ticketPdfIsReadAndKeptEncrypted`, `pastesWithSeveralTicketsAndTraps` (phone), `TicketsTest`, `BookingsTest` (rules) | On the phone itself |
+| Tickets found in the messages already on the phone | `messagesFromBeforeTheAppWasHere`, `aMessageThePhoneKeptBack` (phone) | On the phone itself, with made-up messages in the railway's own wording |
+| Bookings from an IRCTC account: sign in there, then "Add to Railcomet", paste or PDF | `theWayFromAnIrctcAccount`, `addToRailcometFromAnyApp` (phone), `TicketsTest` (rules) | On the phone itself, with made-up lists. The real page can only be seen by signing in, so its layout is not proven |
+| Tickets by SMS, mail text, PDF, pasting or typing | `aRealBookingSmsBecomesATicketByItself`, `pastingWhatWasCopied`, `sharedMessageBecomesATicketOnce`, `ticketPdfIsReadAndKeptEncrypted`, `pastesWithSeveralTicketsAndTraps` (phone), `TicketsTest`, `BookingsTest` (rules) | On the phone itself |
 | Your exact berth and every booking status | `everyBerthIsShownInItsPlace` (phone), `CoachTest` (rules) | On the phone itself |
 | Tickets offline, behind fingerprint, face or PIN | `phonePinOpensTicketsWhenThereIsNoFingerprint`, `databaseAndSettingsAreNotReadable` (phone) | On the phone itself |
 | Documents and DigiLocker | `documentsAreKeptAndLocked` (phone) | Opens DigiLocker's own page |

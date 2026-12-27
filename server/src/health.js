@@ -32,6 +32,8 @@ function stateOf(env, source, row, now) {
     if (a.monthUsed >= a.monthLimit) return ['quota', a.period === 'total' ? 'The free credits are used up' : 'The free requests for this month are used up'];
   }
   if (source.quota.day && row.day_used >= source.quota.day && allowance(env, source, row, now).dayUsed >= source.quota.day) return ['quota', 'The free requests for today are used up'];
+  // This one fails at random, and the next question or two is answered. While that goes on, nothing is missing.
+  if (source.burst && row.err_kind === 'down' && now - row.last_ok < HOUR / 2) return ['ok', 'Working. Some questions have to be asked again'];
   if (row.err_kind === 'bad_data' || (row.err_kind === 'down' && (resting || row.fails >= 3 || !row.last_ok))) return ['down', row.err_text];
   if (!row.last_ok) return ['stale', source.keyName === null ? 'Not asked yet' : 'The key is saved but has not been used yet'];
   if (silent(source.id, row, now)) return ['stale', `Nothing new since ${ist(row.last_ok).slice(11, 16)} on ${ist(row.last_ok).slice(0, 10)}`];

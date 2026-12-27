@@ -151,6 +151,10 @@ test('a service that fails at random is asked again in every round, not less and
   w.replies = set([broken, broken, feed([fx(LATE, { at: w.time - 18 * MINUTE })])]);
   await tick(w);
   assert.equal((await w.health('x-posts')).state, 'ok', 'the third question is answered');
+  w.replies = [['api.fxtwitter.com', broken], ['syndication', json({}, 429)]];
+  await tick(w); const h = await w.health('x-posts'); assert.equal(h.state, 'ok', 'a few minutes without an answer are no outage'); assert.match(h.message, /asked again/);
+  for (let i = 0; i < 7; i++) await tick(w);
+  assert.equal((await w.health('x-posts')).state, 'down', 'after half an hour it is one');
 });
 
 test('X\'s page cuts long posts: the whole text is fetched, or waited for, and at last shown as cut', async () => {
