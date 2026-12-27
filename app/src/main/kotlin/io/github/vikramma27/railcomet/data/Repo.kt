@@ -259,7 +259,7 @@ object Repo {
     fun route(codes: List<String>): Route? = synchronized(routes) { routes.getOrPut(codes.joinToString("|")) { net.route(codes) } }
     /** Where a timetable distance lies on the real track. */
     fun roadKm(x: Train, r: Route, km: Double): Double { val l = x.stops.mapNotNull { s -> s.km?.let { k -> r.km(s.c)?.let { k to it } } }; if (l.size < 2) return 0.0; val i = l.indexOfLast { it.first <= km }.coerceIn(0, l.size - 2); val (a, ra) = l[i]; val (b, rb) = l[i + 1]; return if (b <= a) ra else ra + (rb - ra) * ((km - a) / (b - a)).coerceIn(0.0, 1.0) }
-    fun statusOf(x: Train, on: LocalDate? = null, now: Instant = now()): Status { val d = on ?: Status.run(x, now); return Status.of(x, d, lives.value[x.no], now, alerts.value.any { it.train == x.no && it.kind == Kind.CANCELLED && it.state != AlertState.RESTORED && (d.toString() in it.dates) }) }
+    fun statusOf(x: Train, on: LocalDate? = null, now: Instant = now()): Status { val d = on ?: Status.run(x, now); return Status.of(x, d, lives.value[x.no], now, alerts.value.any { it.train == x.no && it.kind == Kind.CANCELLED && it.source.label != Label.UNCONFIRMED && it.state != AlertState.RESTORED && (d.toString() in it.dates) }) }
 
     // ---- What the owner cares about most right now
     data class Mine(val train: String, val start: LocalDate, val from: String?, val to: String?, val ticket: Ticket?, val trip: Trip?)

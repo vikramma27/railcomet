@@ -60,6 +60,8 @@ class Matcher(private val tt: Timetable, /** A shorter stand-in for a train whos
     val dates: List<String> = emptyList(), val days: List<String> = emptyList(), val delayMin: Int? = null, val newTime: String? = null, val from: String? = null, val to: String? = null, val skips: List<String> = emptyList(),
     val events: List<String> = emptyList(), val state: AlertState = AlertState.ACTIVE, val conflict: String? = null, val read: Boolean = false, val original: String = "", val lost: Boolean = false, val late: Boolean = false, /** Whether the source said when it was announced. If not, [eventAt] is when it was first seen. */ val dated: Boolean = true, /** Others that say the same. */ val also: List<Source> = emptyList(),
 )
+/** Said by somebody who does not speak for the railway, and by nobody else so far. Such words never decide what the app says about a train. */
+val Alert.loose get() = source.label == Label.UNCONFIRMED
 data class Decision(val alert: Alert, val notify: Boolean, val sound: Boolean, val why: String)
 @Serializable data class Quiet(val on: Boolean = true, val from: Int = 22 * 60, val to: Int = 6 * 60)
 
@@ -77,7 +79,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         known.firstOrNull { e.id in it.events }?.let { o ->
             // The same news again, now from a better source.
             if (says(e) != says(o)) return null
-            if (rank(e.source.label) > rank(o.source.label)) return Decision(o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt, dated = e.publishedAt != null, also = also(o, e, e.source)), false, false, "better source")
+            if (rank(e.source.label) > rank(o.source.label)) return better(o, o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt, dated = e.publishedAt != null, also = also(o, e, e.source)), title(e, hit), hush(e, now, quiet), "better source")
             val more = also(o, e, o.source); return if (more.size > o.also.size) Decision(o.copy(also = more), false, false, "also") else null
         }
         if (e.kind == Kind.SPECIAL && e.dates.isEmpty() && now.epochSecond - e.at.epochSecond > 3 * 86_400) return null
@@ -90,10 +92,10 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         if (old == null && e.kind == Kind.RESTORED) return null
         if (old == null && e.kind == Kind.DELAYED && (e.delayMin ?: 0) < hit.watch.delayMin) return null
         val key = old?.key ?: listOf(e.trainNo ?: e.id, group(e.kind), e.dates.firstOrNull()).joinToString("|")
-        val title = title(e, hit); val made = Alert(
+        val title = title(e, hit).let { if (e.source.label == Label.UNCONFIRMED && e.kind in REPORTED) t("Not confirmed: $it", "உறுதியாகவில்லை: $it") else it }; val made = Alert(
             key, old?.notif ?: (key.hashCode() and 0x7fffffff), e.kind, e.trainNo, name(e), title, body(e, hit), e.source, e.at.toString(), e.fetchedAt, e.dates, hit.days.map { it.toString() }, e.delayMin, e.newTime, e.from, e.to, e.skips,
             (old?.events ?: emptyList()) + e.id, if (e.kind == Kind.RESTORED) AlertState.RESTORED else if (old != null) AlertState.UPDATED else AlertState.ACTIVE, null, false, e.original, hit.lost, now.epochSecond - e.at.epochSecond > 3600, e.publishedAt != null, e.otherSources.filter { it.id != e.source.id })
-        val hush = quiet.on && Matcher.within(now.ist().let { it.hour * 60 + it.minute }, quiet.from, quiet.to) && !e.kind.urgent
+        val hush = hush(e, now, quiet)
         if (old == null) return Decision(made, true, !hush, "new")
         val rankNew = rank(e.source.label); val rankOld = rank(old.source.label)
         // Sources disagree: the official word stays on top and the other one is shown beside it.
@@ -101,13 +103,20 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         if (rankNew < rankOld || (rankNew == rankOld && e.at.isBefore(instant(old.eventAt)))) return Decision(old.copy(events = old.events + e.id, also = if (says(e) == says(old)) also(old, e, old.source) else old.also), false, false, "older")
         val merged = made.copy(conflict = if (rankNew > rankOld && says(e) != says(old)) "${old.source.name}: ${old.title}" else null)
         val same = says(e) == says(old) && e.dates == old.dates
-        if (same) return Decision(old.copy(events = old.events + e.id, source = if (rankNew > rankOld) e.source else old.source, fetchedAt = e.fetchedAt, eventAt = if (rankNew > rankOld) made.eventAt else old.eventAt, dated = if (rankNew > rankOld) made.dated else old.dated, also = also(old, e, if (rankNew > rankOld) e.source else old.source)), false, false, "same")
+        if (same) return better(old, old.copy(events = old.events + e.id, source = if (rankNew > rankOld) e.source else old.source, fetchedAt = e.fetchedAt, eventAt = if (rankNew > rankOld) made.eventAt else old.eventAt, dated = if (rankNew > rankOld) made.dated else old.dated, also = also(old, e, if (rankNew > rankOld) e.source else old.source)), title, hush, "same")
         if (e.kind == Kind.DELAYED && old.kind == Kind.DELAYED) {
             val a = old.delayMin ?: 0; val b = e.delayMin ?: 0; val step = maxOf(10, a / 4)
             if (kotlin.math.abs(a - b) < step) return Decision(old.copy(events = old.events + e.id, fetchedAt = e.fetchedAt), false, false, "small change")
         }
         return Decision(merged, true, !hush, "changed")
     }
+
+    /** What a rumour may get wrong at the traveller's cost. */
+    private val REPORTED = setOf(Kind.CANCELLED, Kind.PARTLY, Kind.DIVERTED, Kind.RESCHEDULED, Kind.REGULATED, Kind.DELAYED, Kind.RESTORED, Kind.PLATFORM)
+    /** The same fact again. It is news only when it was a rumour until now and somebody who knows says it. */
+    private fun better(was: Alert, now: Alert, title: String, hush: Boolean, why: String): Decision = if (was.source.label == Label.UNCONFIRMED && now.source.label != Label.UNCONFIRMED && was.kind in REPORTED) Decision(now.copy(title = title, state = AlertState.UPDATED, read = false), true, !hush, "confirmed") else Decision(now, false, false, why)
+    /** Unconfirmed words never break the silence of the night. */
+    private fun hush(e: RailEvent, now: Instant, quiet: Quiet) = quiet.on && Matcher.within(now.ist().let { it.hour * 60 + it.minute }, quiet.from, quiet.to) && (!e.kind.urgent || e.source.label == Label.UNCONFIRMED)
 
     /** Everyone who said the same, apart from [top], which is shown as the source. */
     private fun also(a: Alert, e: RailEvent, top: Source) = (a.also + a.source + e.source + e.otherSources).distinctBy { it.id }.filter { it.id != top.id }

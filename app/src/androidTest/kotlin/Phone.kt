@@ -116,12 +116,12 @@ abstract class Phone {
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
     /** Short messages go away by themselves after a few seconds, and Android's own window system can hang longer than that on a slow test phone. So the app is asked what it is showing. It takes a message away only after it was on the screen. */
     fun told(s: String) { until("the message \"$s\"") { ui.say?.contains(s) == true }; until("the message to go away") { ui.say?.contains(s) != true } }
-    /** A slow test phone needs a moment to draw what has changed. What stays for five seconds is really there. */
-    fun not(s: String) { if (!gone(5) { shown(s) }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
+    /** A slow test phone needs a moment to draw what has changed. What stays for five seconds is really there. The status bar names every notification, also old ones, and does not count. */
+    fun not(s: String) { if (!gone(5) { (dev.findObjects(By.text(like(s))) + dev.findObjects(By.desc(like(s)))).any { runCatching { it.applicationPackage }.getOrNull() == ctx.packageName } }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
     fun tap(s: String) { val o = dev.wait(Until.findObject(By.text(like(s, true))), 6000) ?: dev.wait(Until.findObject(By.desc(like(s, true))), 1500) ?: dev.wait(Until.findObject(By.text(like(s))), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
     private fun swipe(a: Double, b: Double) { dev.swipe(dev.displayWidth / 2, (dev.displayHeight * a).toInt(), dev.displayWidth / 2, (dev.displayHeight * b).toInt(), 14); Thread.sleep(500) }
     /** Scrolls the panel down until the words can be seen. */
-    fun find(s: String) { repeat(8) { if (shown(s)) return; swipe(.82, .64) }; see(s) }
+    fun find(s: String) { repeat(8) { if (shown(s)) return; swipe(.76, .58) }; see(s) }
     fun up() = repeat(6) { swipe(.66, .86) }
     /** Whether something goes away by itself within a few seconds. */
     fun gone(sec: Int, still: () -> Boolean): Boolean { val end = System.currentTimeMillis() + sec * 1000; while (still()) { if (System.currentTimeMillis() > end) return false; Thread.sleep(250) }; return true }

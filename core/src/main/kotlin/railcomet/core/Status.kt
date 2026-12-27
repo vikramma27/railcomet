@@ -10,7 +10,7 @@ import java.time.LocalDate
 @Serializable data class BoardRow(val trainNo: String, val trainName: String? = null, val from: String? = null, val to: String? = null, val schArr: String? = null, val schDep: String? = null, val expArr: String? = null, val expDep: String? = null, val delayMin: Int? = null, val platform: String? = null, val platformConfirmed: Boolean = false, val state: String? = null)
 @Serializable data class Board(val station: String, val rows: List<BoardRow> = emptyList())
 @Serializable data class Rake(val trainNo: String, val coaches: List<String> = emptyList(), val confirmed: Boolean = false)
-@Serializable data class PnrRider(val booking: String? = null, val current: String? = null, val coach: String? = null, val berth: String? = null)
+@Serializable data class PnrRider(val booking: String? = null, val current: String? = null, val coach: String? = null, val berth: String? = null, val spot: String? = null)
 @Serializable data class Pnr(val trainNo: String? = null, val trainName: String? = null, val date: String? = null, val from: String? = null, val to: String? = null, @kotlinx.serialization.SerialName("class") val cls: String? = null, val chart: Boolean? = null, val passengers: List<PnrRider> = emptyList())
 @Serializable data class Leg(val no: String, val name: String, val type: String? = null, val from: String, val to: String, val dep: Int? = null, val arr: Int? = null, val days: String? = null, val classes: List<String>? = null)
 @Serializable data class Legs(val trains: List<Leg> = emptyList())

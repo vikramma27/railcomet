@@ -53,7 +53,7 @@ object Notify {
     /** What a notification would have sounded and felt like, by the same rules: the channel's own choice, the phone's silent switch and Do Not Disturb. */
     private fun chime(c: Context, id: String) { val m = c.getSystemService(NotificationManager::class.java); val k = m.getNotificationChannel(id) ?: return; if (!allowed(c) || !m.areNotificationsEnabled() || k.importance < NotificationManager.IMPORTANCE_DEFAULT || m.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return; val mode = c.getSystemService(AudioManager::class.java).ringerMode
         if (mode == AudioManager.RINGER_MODE_NORMAL) runCatching { k.sound?.let { s -> RingtoneManager.getRingtone(c, s)?.apply { k.audioAttributes?.let { audioAttributes = it }; play() } } }; if (mode != AudioManager.RINGER_MODE_SILENT && (k.shouldVibrate() || mode == AudioManager.RINGER_MODE_VIBRATE)) runCatching { c.getSystemService(android.os.Vibrator::class.java).vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 180, 120, 180), -1)) } }
-    private fun channel(d: Decision) = if (!d.sound) HUSH else if (d.alert.kind == Kind.SPECIAL) NEWS else if (d.alert.kind.urgent) URGENT else LATE
+    private fun channel(d: Decision) = if (!d.sound) HUSH else if (d.alert.kind == Kind.SPECIAL) NEWS else if (d.alert.kind.urgent && !d.alert.loose) URGENT else LATE
     private fun inside(c: Context, d: Decision): Boolean { val u = here ?: return false; if (d.notify) handler.post { u.card = d.alert; if (d.sound) chime(c, channel(d)) }; return true }
 
     private fun build(c: Context, d: Decision, quiet: Boolean): Notification {

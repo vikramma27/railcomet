@@ -78,7 +78,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
         NOTICES -> c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && asks.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         PLACE -> c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; SMS -> Auto.sms(c)
         BATTERY -> c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
-        EXACT -> Build.VERSION.SDK_INT !in 31..32 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(); FULL -> Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+        EXACT -> Build.VERSION.SDK_INT < 31 || Build.VERSION.SDK_INT > 32 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(); FULL -> Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         KEEP -> Build.VERSION.SDK_INT < 30 || c.packageManager.isAutoRevokeWhitelisted; AUTOSTART -> Repo.settings.value.autostart; POSTS -> Auto.posts(c)
     }
     /** Opens the page of the settings where this is switched on. */
@@ -102,7 +102,8 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
     val a = ui.act; val still = LocalStill.current; val set by Repo.settings.collectAsState(); val mem by Repo.memory.collectAsState(); val on by Repo.online.collectAsState(); val f = feel()
     val all = remember(ui.now, ui.drawn) { Need.all(a) }; val have = remember(ui.now, ui.drawn, set.autostart) { all.associateWith { it.have(a) } }; val left = all.count { have[it] != true }; val busy = ui.asking != null
     fun end() { f.yes(); ui.run { Repo.set { it.copy(welcomed = true) }; ui.permits = false } }
-    BackHandler { if (set.welcomed) ui.permits = false else a.moveTaskToBack(true) }
+    // Between two questions the page is only passing by, and a back key meant for the page before must not close the app.
+    BackHandler { if (busy) Unit else if (set.welcomed) ui.permits = false else a.moveTaskToBack(true) }
     // Everything was allowed and nothing is left to ask: go straight in, after the last tick has been seen.
     LaunchedEffect(left, busy, ui.walked) { if (left == 0 && !busy && ui.walked) { delay(if (still) 0 else 900); end() } }
     CompositionLocalProvider(LocalPal provides Night) {

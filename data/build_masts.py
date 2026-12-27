@@ -8,7 +8,7 @@ India's masts that a phone in a train could hear:
 near.csv keeps the lines that were used, so the list can be made again without the big file.
 On 4G one mast has many cells, and the first part of a cell's number names the mast. So 4G is kept by mast: the
 list is much shorter, and a cell nobody had reported is still found. Old 3G is left out, except for BSNL, because
-the other networks have switched it off.
+the other networks have switched it off. Networks that were closed are left out too.
 
 The file is made for looking up, not for reading: 13 bytes per mast, sorted by the first six.
   6 bytes  the low 48 bits of FNV-1a (64) over "GSM-404-40-12345-67890" (radio, country, network, area, cell)
@@ -49,10 +49,15 @@ def read(lines, near):
         if len(f) < 13 or f[0] not in ('GSM', 'UMTS', 'LTE', 'NR', 'CDMA') or f[1] not in ('404', '405'): continue
         try: mcc, net, area, cell, lon, lat = int(f[1]), int(f[2]), int(f[3]), int(f[4]), float(f[6]), float(f[7]); reach = float(f[8] or 0); n = int(f[9] or 1); seen = int(f[12] or 0)
         except ValueError: continue
-        if cell <= 0 or (math.floor(lat / BOX), math.floor(lon / BOX)) not in near: continue
+        if cell <= 0 or gone(mcc, net) or (math.floor(lat / BOX), math.floor(lon / BOX)) not in near: continue
         key = '%s-%d-%d-%d-%d' % (f[0], mcc, net, area, cell); had = best.get(key)
         if had is None or (min(n, 50), seen) > (min(had[3], 50), had[4]): best[key] = (lat, lon, min(max(reach or 5000, 500), 35000), n, seen)
     return best
+
+def gone(mcc, net):
+    """Networks that no longer exist: Aircel, Reliance Communications, Tata Docomo, Telenor, MTS and Videocon. Under 404 every real number has two digits."""
+    if mcc == 404: return net > 98 or net in (9, 36, 50, 52, 67, 83, 85) or net in (17, 25, 28, 29, 37, 41, 42, 91)
+    return net <= 47 or 800 <= net <= 844 or 875 <= net <= 939
 
 BSNL = {34, 38, 51, 53, 54, 55, 57, 58, 59, 62, 64, 66, 71, 72, 73, 74, 75, 76, 77, 79, 80, 81}
 def km(a, b): return math.hypot((a[0] - b[0]) * 111.2, (a[1] - b[1]) * 111.2 * math.cos(math.radians(a[0])))
