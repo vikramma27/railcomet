@@ -5,7 +5,7 @@
 // slots it listed last time; only a difference is looked at further.
 import { callSource, SourceError, unusable } from './call.js';
 import { sha256 } from './hash.js';
-import { byNumber, useful, xone, xposts } from './sources/xposts.js';
+import { byNumber, xone, xposts } from './sources/xposts.js';
 import { DAY, HOUR, istDate, addDays, ist, MINUTE, spoken, toIst } from './time.js';
 
 export const KEEP_DAYS = 60;
@@ -256,7 +256,7 @@ async function wholePost(ctx, id) {
 }
 
 /**
- * Posts by the railway's own accounts become notices for the phone to read itself.
+ * Posts by the chosen accounts become notices for the phone to read itself.
  * read: [{ account, was, posts, newest, via }]. Every post's number is kept for good, so none comes twice.
  */
 export async function takePosts(ctx, read) {
@@ -271,7 +271,8 @@ export async function takePosts(ctx, read) {
   const done = [], insert = [];
   let asks = 3;
   for (let p of fresh) {
-    if (useful(p.text)) {
+    const a = byNumber.get(p.author);
+    if (a.wants(p.text)) {
       if (p.cut) {
         if (asks-- <= 0) continue; // the next run goes on from here
         const all = await wholePost(ctx, p.id);
@@ -279,15 +280,14 @@ export async function takePosts(ctx, read) {
         // Better part of a warning than none. The dots tell the phone and its owner that there is more.
         p = all ?? { ...p, text: p.text.replace(/\s+\S*$/, '') + ' …' };
       }
-      const a = byNumber.get(p.author);
       const ev = {
         id: sha256(`x|${p.id}`), kind: 'notice', trainNo: null, trainName: null, dates: [], from: null, to: null, skips: [], delayMin: null, newTime: null,
         text: p.text.length > 140 ? p.text.slice(0, 137) + '...' : p.text, original: p.text.slice(0, 4000),
-        source: { id: a.id, name: a.name, label: 'official', url: `https://x.com/${p.handle}/status/${p.id}` }, otherSources: [],
+        source: { id: a.id, name: a.name, label: a.label, url: `https://x.com/${p.handle}/status/${p.id}` }, otherSources: [],
         publishedAt: ist(p.at), fetchedAt: ist(now), replaces: null, parsed: false,
       };
       // A phone paired later still gets it for two weeks.
-      insert.push([ev.id, `post|${p.id}`, sha256(p.text).slice(0, 16), a.id, RANK.official, addDays(istDate(p.at), 14), JSON.stringify(ev)]);
+      insert.push([ev.id, `post|${p.id}`, sha256(p.text).slice(0, 16), a.id, RANK[a.label], addDays(istDate(p.at), 14), JSON.stringify(ev)]);
     }
     done.push([p.id, p.author, p.at]);
   }

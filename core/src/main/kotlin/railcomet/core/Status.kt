@@ -106,6 +106,12 @@ object News {
     private val ours = Regex("(?i)\\bspecials?\\W+(?:\\w+\\W+){0,3}(?:trains?|memu|express|services?)\\b|\\b(?:trains?|express|memu)\\W+(?:\\w+\\W+)?specials?\\b"); private val other = Regex("(?i)\\bspecial\\W+(?:\\w+\\W+){0,3}(?:drives?|campaign|check\\w*|squad|awareness|counters?|arrangements?|training|menu|offer|discount)\\b")
     /** A railway post that announces special trains. The accounts are the railway's own, so the place need not be named. */
     fun announces(post: String): Boolean { val s = NoticeParser.tidy(post.replace(tags, " ")); return ours.containsMatchIn(s) && !other.containsMatchIn(s) && !NoticeParser.CHANGE.containsMatchIn(s) }
+    private val tamil = Regex("""சிறப்பு[^\n]{0,40}(?:ரயில்|சேவை|MEMU|வந்தே)|(?:ரயில்|MEMU)[^\n]{0,30}சிறப்பு"""); private val altered = Regex("ரத்து|நீட்டி|தாமத|மாற்ற|கூடுதல் பெட்டி|நிறுத்தம்")
+    /** The number of the special train that the first line of a Tamil post announces. */
+    fun special(post: String): String? { val head = post.trim().lineSequence().firstOrNull { it.isNotBlank() } ?: return null; return if (tamil.containsMatchIn(head) && !altered.containsMatchIn(head)) NoticeParser.numbers(head).firstOrNull { it.startsWith("0") } else null }
+    /** What to show about one train of a post: its first line and, when the number stands further down, that line too. */
+    fun about(post: String, no: String): String { val l = post.lines().map { NoticeParser.tidy(it.replace(tags, " ")) }.filter { s -> s.any { it.isLetter() } }; val head = l.firstOrNull() ?: return headline(post); val own = l.firstOrNull { no in NoticeParser.numbers(it) }
+        fun cut(s: String, n: Int) = if (s.length <= n) s else s.take(n).substringBeforeLast(' ') + "…"; return if (own == null || own == head) cut(head, 220) else cut(head, 130) + "\n" + cut(own, 160) }
     /** The first words of a post, without tags and pictures. */
     fun headline(post: String): String { val s = NoticeParser.tidy(post.replace(tags, " ")); return if (s.length <= 120) s else s.take(120).substringBeforeLast(' ') + "…" }
     private val common = "special specials train trains service services christmas year festival festive season ensuing between operated operate clear extra rush passenger passengers during following notified railway railways southern central northern western eastern coast express superfast unreserved fare with will from this that view both directions trip each booking open opens advance reservation january february march april june july august september october november december demand announced announces pongal sankranti diwali deepavali onam dasara dussehra navaratri ayudha pooja puja holi easter ramzan summer winter vacation holiday holidays weekend sabarimala weekly".split(' ').map { Fuzzy.sound(it) }.toSet()
@@ -114,7 +120,7 @@ object News {
     fun samePlaces(a: String, b: String): Boolean { val x = places(a); val y = places(b); val n = minOf(x.size, y.size); return x.intersect(y).size.let { it >= 2 && it >= n * .6 } }
     /** The same words from the same office again: shown once. */
     fun twin(a: NewsItem, b: NewsItem): Boolean = a.official && b.official && a.paper == b.paper && Fuzzy.norm(a.title).take(120) == Fuzzy.norm(b.title).take(120) && kotlin.math.abs((instant(a.at)?.epochSecond ?: 0) - (instant(b.at)?.epochSecond ?: 0)) < 7200
-    /** Keeps the original words of an official notice that the parser would not vouch for. Posts about other things are left out. */
-    fun original(e: RailEvent): NewsItem? = if (e.parsed || e.source.label != Label.OFFICIAL || !(train.containsMatchIn(e.original) || word.containsMatchIn(e.original))) null else NewsItem("o:" + e.id, e.original.trim().take(1500), e.source.name, e.source.url ?: "", e.publishedAt ?: e.fetchedAt, true)
+    /** Keeps the original words of a notice that the parser would not vouch for. Posts about other things are left out. */
+    fun original(e: RailEvent): NewsItem? = if (e.parsed || e.source.label == Label.THIRD_PARTY || !(train.containsMatchIn(e.original) || word.containsMatchIn(e.original))) null else NewsItem("o:" + e.id, e.original.trim().take(1500), e.source.name, e.source.url ?: "", e.publishedAt ?: e.fetchedAt, e.source.label == Label.OFFICIAL)
     fun event(n: NewsItem): RailEvent = NoticeParser.event(if (isSpecial(n.title)) Kind.SPECIAL else Kind.NOTICE, null, n.title, emptyList(), n.title, Source("news", n.paper, Label.UNCONFIRMED, n.url), instant(n.at), instant(n.at) ?: Instant.EPOCH).copy(id = n.id)
 }

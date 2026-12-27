@@ -106,6 +106,10 @@ class TripTest : Phone() {
         val k = Repo.tickets.value.single(); assertEquals("4512345678", k.pnr); assertEquals("sms", k.from_); until("the time it was read") { Repo.memory.value.smsAt != null }
         text("123456 is the OTP for your IRCTC booking. PNR 4512345699"); text("Your parcel is on its way"); text(booking.replace("4512345678", "4512345680")); until("the second ticket", 90) { Repo.tickets.value.any { it.pnr == "4512345680" } }
         assertEquals("nothing else was read", setOf("4512345678", "4512345680"), Repo.tickets.value.map { it.pnr }.toSet())
+        // A private number may add a ticket, marked as passed on, but never change one.
+        text("[5556767] " + booking.replace("4512345678", "4512345681")); until("the ticket a friend passed on", 90) { Repo.tickets.value.any { it.pnr == "4512345681" } }; assertEquals("forwarded", Repo.tickets.value.first { it.pnr == "4512345681" }.from_)
+        text("[5556767] PNR 4512345678 ticket cancelled. Amt 100 will be refunded within 3-4 days."); text("[5556767] PNR 4512345682 cancelled, claim refund at http://irctc-refund.example.com"); text("PNR 4512345680 ticket cancelled. Amt 180 will be refunded within 3-4 days.-IRCTC"); until("the railway's own cancellation", 90) { Repo.tickets.value.first { it.pnr == "4512345680" }.cancelled }
+        assertFalse("a stranger cannot cancel a ticket", Repo.tickets.value.first { it.pnr == "4512345678" }.let { it.cancelled || it.doubt }); assertEquals(3, Repo.tickets.value.size)
     }
     private fun post(id: Int, title: String, text: String) = nm.notify("post", id, android.app.Notification.Builder(ctx, io.github.vikramma27.railcomet.alerts.Notify.NEWS).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text.take(40)).setStyle(android.app.Notification.BigTextStyle().bigText(text)).build())
     /** The real way in: Android's own access switch, a real notification, and Android calling the listener. */

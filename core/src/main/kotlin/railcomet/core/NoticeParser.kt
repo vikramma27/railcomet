@@ -10,7 +10,7 @@ import java.time.LocalDate
  */
 class NoticeParser(private val stations: StationIndex) {
     fun parse(raw: String, source: Source, publishedAt: Instant?, fetchedAt: Instant): List<RailEvent> {
-        val text = tidy(raw); if (text.isBlank()) return emptyList()
+        val text = pairs(tidy(raw)); if (text.isBlank()) return emptyList()
         fun plain(why: String) = listOf(event(Kind.NOTICE, null, null, emptyList(), raw.trim(), source, publishedAt, fetchedAt, text = why, parsed = false))
         val letters = text.count { it.isLetter() }; val latin = text.count { it in 'a'..'z' || it in 'A'..'Z' }
         if (letters == 0) return plain(t("This notice has no text the app can read.", "இந்த அறிவிப்பில் செயலி படிக்கக்கூடிய எழுத்து இல்லை."))
@@ -32,15 +32,19 @@ class NoticeParser(private val stations: StationIndex) {
 
     /**
      * An official notice as the server passes it on, in its own words, becomes what it says about each train.
-     * Whatever could not be read, and work on a line, is also kept as it was written.
+     * Whatever could not be read, and work on a line, is also kept as it was written. A train that such words name
+     * is noted without a claim, so that whoever watches it can read them. Accounts that are not the railway's go the same way.
      */
     fun read(e: RailEvent): List<RailEvent> {
-        if (e.parsed || e.kind != Kind.NOTICE || e.source.label != Label.OFFICIAL || e.original.isBlank()) return listOf(e)
+        if (e.parsed || e.kind != Kind.NOTICE || e.source.label == Label.THIRD_PARTY || e.original.isBlank()) return listOf(e)
         val pub = instant(e.publishedAt); val got = instant(e.fetchedAt) ?: return listOf(e); val all = parse(e.original, e.source, pub, got); val sure = all.filter { it.parsed }
-        if (sure.isNotEmpty()) return if (sure.size == all.size && sure.none { it.kind == Kind.BLOCK }) sure else sure + e
-        // "New Year special trains between A and B!" with the numbers only in a picture is still news worth an alert.
-        if (!News.announces(e.original)) return listOf(e); val head = News.headline(e.original); val s = tidy(e.original)
-        return listOf(event(Kind.SPECIAL, null, head, dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub).orEmpty(), e.original, e.source, pub, got, text = head).copy(id = id(e.id, "special")), e)
+        val out = if (sure.isNotEmpty()) { if (sure.size == all.size && sure.none { it.kind == Kind.BLOCK }) sure else sure + e } else special(e, pub, got) + e
+        val done = out.mapNotNull { it.trainNo }.toSet(); return out + numbers(e.original).filter { it !in done }.map { no -> event(Kind.NOTICE, no, null, emptyList(), e.original, e.source, pub, got, text = News.about(e.original, no)).copy(id = id(e.id, no, "named")) }
+    }
+    /** "New Year special trains between A and B!" with the numbers only in a picture is still news worth an alert. In Tamil the number must be there, and the numbers of special trains begin with 0. */
+    private fun special(e: RailEvent, pub: Instant?, got: Instant): List<RailEvent> {
+        val head = News.headline(e.original); val tamil = News.special(e.original); val s = tidy(e.original); if (tamil == null && !News.announces(e.original)) return emptyList()
+        return listOf(event(Kind.SPECIAL, tamil, if (tamil == null) head else null, if (tamil == null) dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub).orEmpty() else emptyList(), e.original, e.source, pub, got, text = head).copy(id = id(e.id, "special")))
     }
 
     private fun one(no: String, own: String, words: String, heading: Kind?, raw: String, src: Source, pub: Instant?, got: Instant): RailEvent {
@@ -119,6 +123,12 @@ class NoticeParser(private val stations: StationIndex) {
         private val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
         private val DATE = Regex("(?i)\\b(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2}|\\d{2})\\b|\\b(20\\d{2})\\b|\\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b|\\b(\\d{1,2})\\b|\\b(to|till|until|upto|up to)\\b")
 
+        private val PAIR = Regex("""(?<![\d/])(\d{3})(\d{2})\s*/\s*(\d{2})(?![\d/.:-])""")
+        /** "12635/36" means 12635 and 12636. Only for neighbours, so that a day after a number is left alone. */
+        fun pairs(s: String) = PAIR.replace(s) { m -> val (a, b, c) = m.destructured; if (kotlin.math.abs(b.toInt() - c.toInt()) == 1) "$a$b/$a$c" else m.value }
+        private val NO = Regex("""(?<![\d.,₹/-])(?:\d{5}/)?\d{5}(?![\d.,]\d|\d)"""); private val MONEY = Regex("""(?i)(?:₹|\brs\.?|\binr)\s*\d+""")
+        /** Every train number in a text, whatever the language. */
+        fun numbers(s: String): List<String> = NO.findAll(MONEY.replace(pairs(tidy(s)), " ")).flatMap { it.value.split('/') }.distinct().toList()
         fun tidy(s: String) = s.replace(Regex("[\\u00a0\\u2000-\\u200b\\u2028\\u2029\\u202f]"), " ").replace(Regex("[\\u2010-\\u2015\\u2212]"), "-").replace(Regex("[\\p{So}\\p{Sk}\\uFE0F\\u200D\\u20E3]"), " ").replace(Regex("(?i)(\\d{1,2})\\s*(?:st|nd|rd|th)\\b"), "$1").replace(Regex("\\s+"), " ").trim()
 
         fun kind(s: String): Kind? = when {

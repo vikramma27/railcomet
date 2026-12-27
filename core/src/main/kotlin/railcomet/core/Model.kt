@@ -55,6 +55,8 @@ fun t(en: String, ta: String) = if (Lang.tamil) ta else en
 ) {
     val at: Instant get() = instant(publishedAt) ?: instant(fetchedAt) ?: Instant.EPOCH
     val days: List<LocalDate> get() = dates.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+    /** A post names this train, and the app does not claim to know what is said about it. The words are the post's own. */
+    val named: Boolean get() = kind == Kind.NOTICE && trainNo != null && parsed
 }
 
 fun instant(s: String?): Instant? = s?.let { v -> runCatching { OffsetDateTime.parse(v).toInstant() }.getOrNull() ?: runCatching { Instant.parse(v) }.getOrNull() ?: runCatching { LocalDate.parse(v).atStartOfDay(IST).toInstant() }.getOrNull() }

@@ -40,6 +40,8 @@ class NoticeParserTest {
     // Posts by the railway's accounts on X. Made up, in the shape of real ones.
     private val X = Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway/status/1"); private val day = at("2026-12-27T19:10:00+05:30")
     private fun post(s: String, src: Source = X) = p.read(NoticeParser.event(Kind.NOTICE, null, null, emptyList(), s, src, day, day.plusSeconds(120), parsed = false))
+    /** The post itself, kept in its own words, and beside it nothing but the bare names of trains. */
+    private fun kept(s: String, src: Source = X): RailEvent { val l = post(s, src); assertTrue(s, l.filter { it.parsed }.all { it.named }); return l.single { !it.parsed } }
     private fun moved(at: String) = "RESCHEDULING OF TRAIN SERVICE\n\n\uD83D\uDE86 TRAIN NO. 12637 Chennai Egmore – Madurai Pandian Superfast Express\n\u2028\uD83D\uDCC5 Scheduled to leave Chennai Egmore at 21.40 hrs on 27th December 2026 (Today)\n\u2028⏱️ Rescheduled to leave at $at due to late running of pairing train.\n\nPlan your journey accordingly.\n\n#SouthernRailway #TrainRescheduled"
     @Test fun aPostAboutALateDeparture() {
         val e = post(moved("23.10 hrs (Late by 1 hour 30 mins)")).single(); assertTrue(e.parsed); assertEquals(Kind.RESCHEDULED, e.kind); assertEquals("12637", e.trainNo); assertEquals("Chennai Egmore - Madurai Pandian Superfast Express", e.trainName)
@@ -48,7 +50,7 @@ class NoticeParserTest {
     @Test fun leavingAfterMidnightStaysTheSameDaysTrain() {
         val e = post(moved("00.30 hrs on 28th December 2026 (Tomorrow) (Late by 2 hours 50 mins)")).single(); assertEquals(listOf("2026-12-27"), e.dates); assertEquals(at("2026-12-28T00:30:00+05:30"), instant(e.newTime)); assertEquals("00:30 on 28 Dec", newTime(e.newTime, e.dates)); assertTrue(e.text, e.text.contains("00:30 on 28 Dec"))
         assertEquals("the notice's own lateness tells the day", e.newTime, post(moved("00.30 hrs (Late by 2 hours 50 mins)")).single().newTime)
-        for (s in listOf("00.30 hrs", "00.30 hrs (Late by 5 hours)", "00.30 hrs on 25th December 2026")) { val x = post(moved(s)).single(); assertFalse(s, x.parsed); assertTrue(x.original.contains("12637")) }
+        for (s in listOf("00.30 hrs", "00.30 hrs (Late by 5 hours)", "00.30 hrs on 25th December 2026")) { val x = kept(moved(s)); assertFalse(s, x.parsed); assertTrue(x.original.contains("12637")) }
     }
     @Test fun otherOfficesWriteItDifferently() {
         val a = post("Rescheduling of Train Service!\n\nTrain No. 12637 Chennai Egmore – Madurai Pandian Express scheduled to leave Chennai Egmore at 21.40 hrs on 27.12.2026 (Today) is rescheduled to leave Chennai Egmore at 03.30 hrs on 28.12.2026 (Tomorrow) (Late by 5 hours 50 mins) due to late running of pairing train.\n#IndianRailways").single()
@@ -58,7 +60,7 @@ class NoticeParserTest {
     }
     @Test fun aPostThatWasCutShortIsNotGuessedAt() {
         val s = moved("00.30 hrs on 28th December 2026 (Tomorrow) (Late by 2 hours 50 mins)"); val at = s.indexOf("00.30 hrs") + 9
-        for (cut in listOf(at, at + 3, at + 8)) { val x = post(s.substring(0, cut) + " …").single(); assertFalse(x.parsed); assertTrue(x.original.endsWith("…")) }
+        for (cut in listOf(at, at + 3, at + 8)) { val x = kept(s.substring(0, cut) + " …"); assertFalse(x.parsed); assertTrue(x.original.endsWith("…")) }
         assertTrue(post(s.substring(0, s.indexOf(" due to late") + 12) + " …").single().parsed)
     }
     @Test fun specialTrainsListedOneBelowTheOther() {
@@ -68,13 +70,28 @@ class NoticeParserTest {
     @Test fun specialTrainsWhoseNumbersAreOnlyInThePicture() {
         val (e, words) = post("\uD83D\uDE86 New Year Special Trains!\n\n\uD83D\uDCCD Tambaram – Madurai (both directions), ONE TRIP each\n\n\uD83C\uDF9F️ Booking NOW OPEN\n\n#SouthernRailway #SpecialTrains"); assertEquals(Kind.SPECIAL, e.kind); assertNull(e.trainNo); assertTrue(e.parsed); assertTrue(e.text, e.text.startsWith("New Year Special Trains!") && "#" !in e.text); assertEquals(emptyList<String>(), e.dates); assertFalse(words.parsed)
         assertEquals(listOf("2026-12-28", "2026-12-29"), post("Special Trains\nIn view of the Ensuing Festive Season !\n\nThe Trains will be Run Between\nTambaram - Madurai\n\nFrom Tambaram on 28.12.2026.\nFrom Madurai on 29.12.2026.\n\n@GMSRailway").first().dates)
-        for (s in listOf("Extension of Periodicity of Special Trains!", "Special Trains EXTENDED!\nTambaram – Madurai\nBooking opens tomorrow", "Special ticket checking drive in trains", "Special cleanliness drive at Madurai for express trains", "Temporary stoppage at Unjalur for special trains", "Train no. 06564, Tambaram -Madurai Christmas Special Train has been rescheduled due to late running of pairing train")) assertEquals(s, listOf(Kind.NOTICE), post(s).map { it.kind })
+        for (s in listOf("Extension of Periodicity of Special Trains!", "Special Trains EXTENDED!\nTambaram – Madurai\nBooking opens tomorrow", "Special ticket checking drive in trains", "Special cleanliness drive at Madurai for express trains", "Temporary stoppage at Unjalur for special trains", "Train no. 06564, Tambaram -Madurai Christmas Special Train has been rescheduled due to late running of pairing train")) assertEquals(s, setOf(Kind.NOTICE), post(s).map { it.kind }.toSet())
     }
     @Test fun whatIsNotReadKeepsAllItsWords() {
-        val s = "Train No. 12635 Vaigai Express is fully cancelled on 28.12.2026.\nTrain No. 12636 Vaigai Express will run with a revised pattern on 28.12.2026."; val e = post(s); assertEquals(listOf(true, false), e.map { it.parsed }); assertEquals(s, e[1].original)
+        val s = "Train No. 12635 Vaigai Express is fully cancelled on 28.12.2026.\nTrain No. 12636 Vaigai Express will run with a revised pattern on 28.12.2026."; val e = post(s); assertEquals(listOf(true, false, true), e.map { it.parsed }); assertEquals(s, e[1].original); assertTrue(e[2].named); assertEquals("12636", e[2].trainNo)
         val b = post("\uD83D\uDE86 CHANGES IN PATTERN OF TRAIN SERVICES \uD83D\uDEA7\n\nAs part of ongoing engineering works, Line Block/Power Block is permitted in the Chennai Egmore – Villupuram section at Kodambakkam Yard on 28th December 2026.\n\n#Villupuram"); assertEquals(listOf(Kind.BLOCK, Kind.NOTICE), b.map { it.kind }); assertEquals(listOf("2026-12-28"), b[0].dates)
-        for (x in listOf("ரயில் எண் 12635 ரத்து", "Two Train Services to be Regulated\nOn 28.12.2026, Monday", "Additional stoppage at Lalgudi for Train Nos. 16127/16128 with effect from 28.12.2026")) { val n = post(x).single(); assertFalse(n.parsed); assertEquals(x, n.original); assertNotNull(x, News.original(n)) }
+        for (x in listOf("ரயில் எண் 12635 ரத்து", "Two Train Services to be Regulated\nOn 28.12.2026, Monday", "Additional stoppage at Lalgudi for Train Nos. 16127/16128 with effect from 28.12.2026")) { val n = kept(x); assertFalse(n.parsed); assertEquals(x, n.original); assertNotNull(x, News.original(n)) }
     }
-    @Test fun onlyTheRailwaysOwnWordsAreRead() { assertFalse(post("Train No. 12635 is cancelled on 28.12.2026", NEWS).single().parsed); val e = NoticeParser.event(Kind.CANCELLED, "12635", null, listOf("2026-12-28"), "Train No. 12637 is cancelled on 28.12.2026", SR, day, day); assertEquals(listOf(e), p.read(e)) }
+    private val fan = Source("tnri-x", "Tamil Nadu Railway Info on X", Label.UNCONFIRMED, "https://x.com/TNRailinfo/status/2")
+    /** Whoever watches a train must hear of a post that names it, in the post's own words, even when the app cannot say what it means. */
+    @Test fun aTrainNamedInAPostIsNotedWithoutAClaim() {
+        val s = "\uD83D\uDCE2மேல்மருவத்தூரில் 57 ரயில்களின் தற்காலிக நிறுத்தம் நீட்டிப்பு! \uD83D\uDE86\n\nமுக்கிய ரயில்கள்: வைகை (12635/36), பாண்டியன் (12637/38)\nகட்டணம் ₹12653, உதவி 04422354959"; val l = post(s, fan)
+        assertEquals(listOf("12635", "12636", "12637", "12638"), l.filter { it.named }.map { it.trainNo }); assertEquals("each has a number of its own", l.size, l.map { it.id }.toSet().size); val e = l.first { it.named }; assertEquals(fan, e.source); assertTrue(e.dates.isEmpty()); assertEquals("மேல்மருவத்தூரில் 57 ரயில்களின் தற்காலிக நிறுத்தம் நீட்டிப்பு!\nமுக்கிய ரயில்கள்: வைகை (12635/36), பாண்டியன் (12637/38)", e.text)
+        assertEquals("the number in the first line", "சேலம் எக்ஸ்பிரஸ் (22153) இன்று இரவு 2 மணி 5 நிமி. தாமதம்!", post("சேலம் எக்ஸ்பிரஸ் (22153) இன்று இரவு 2 மணி 5 நிமி. தாமதம்! ⚠️\n\nபுதிய நேரம்: 02:00", fan).first { it.named }.text)
+        assertEquals(e.id, post(s, fan).first { it.named }.id)
+    }
+    @Test fun trainNumbersAmongOtherNumbers() { fun n(s: String) = NoticeParser.numbers(s)
+        assertEquals(listOf("12635", "12636"), n("12635/36")); assertEquals(listOf("16127", "16128"), n("16127/16128")); assertEquals("a day after a number", listOf("12635"), n("12635/27 December")); assertEquals(listOf("07239", "07240"), n("(07239/07240)")); assertEquals(listOf("16780", "16779"), n("16780 / 16779")); assertEquals(listOf("20606", "20605"), n("20606/05"))
+        for (s in listOf("Rs.12635", "₹ 12635", "Rs 12635", "9876512635", "12635.50", "12,635", "044-12635")) assertEquals(s, emptyList<String>(), n(s)); assertEquals(listOf("12635"), n("ரயில் 12635, ரத்து")); assertEquals(listOf("12635"), n("#12635"))
+        assertEquals(setOf("12635", "12636"), read("Train No. 12635/36 Chennai Egmore - Madurai Vaigai Express is cancelled on 5 January 2027").map { it.trainNo }.toSet()) }
+    @Test fun tamilSpecialTrains() {
+        val e = post("தாம்பரம் ↔ திருச்சி முன்பதிவற்ற சிறப்பு MEMU (06193/06194)! 4 சேவைகள்!\n\n06193 தாம்பரம் → திருச்சி: டிச. 31", fan).first(); assertEquals(Kind.SPECIAL, e.kind); assertEquals("06193", e.trainNo); assertEquals(Label.UNCONFIRMED, e.source.label)
+        for (s in listOf("சிறப்பு ரயில் (06193) ரத்து", "திருவண்ணாமலை சிறப்பு ரயில்கள் (07291) நீட்டிப்பு", "சிறப்பு ரயில் தாமதம் (06193)", "சிறப்பு ரயில் அறிவிப்பு", "வைகை (12635) சிறப்பு ரயில் பெட்டி")) assertTrue(s, post(s, fan).none { it.kind == Kind.SPECIAL }) }
+    @Test fun othersAreReadByTheSameStrictRules() { val x = post("Train No. 12635 is cancelled on 28.12.2026", fan).single(); assertTrue(x.parsed); assertEquals(Kind.CANCELLED, x.kind); assertEquals(Label.UNCONFIRMED, x.source.label); assertFalse("a data service is not a notice board", post("Train No. 12635 is cancelled on 28.12.2026", RR).single().parsed); val e = NoticeParser.event(Kind.CANCELLED, "12635", null, listOf("2026-12-28"), "Train No. 12637 is cancelled on 28.12.2026", SR, day, day); assertEquals(listOf(e), p.read(e)) }
     @Test fun sameNoticeSameId() = assertEquals(read("Train No. 12657 Mail is cancelled on 5 January 2027").single().id, p.parse("Train No. 12657  Mail  is cancelled on 5th January, 2027", SR, pub, got.plusSeconds(900)).single().id)
 }

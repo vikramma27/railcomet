@@ -6,7 +6,7 @@ import { forget } from './installs.js';
 import { owe, pay } from './push.js';
 import { indianrailapi, irctcdev, railradar, srpress, xembed, xposts } from './sources/index.js';
 import { granted } from './sources/srpress.js';
-import { ACCOUNTS } from './sources/xposts.js';
+import { due } from './sources/xposts.js';
 import { DAY, istMinute, MINUTE } from './time.js';
 import { beat } from './up.js';
 
@@ -74,25 +74,24 @@ async function newestPosts(ctx, account, was) {
   return { posts, newest: Math.min(top, ctx.now()) || null, via: xposts.id };
 }
 
-/** Southern Railway's posts every five minutes, and each division's every fifteen. */
+/** The newest posts of every account whose turn it is: Southern Railway's own every five minutes. */
 export async function railwayPosts(ctx) {
-  const fx = !unusable(ctx.env, xposts), page = !unusable(ctx.env, xembed);
+  let fx = !unusable(ctx.env, xposts), page = !unusable(ctx.env, xembed);
   if (!fx && !page) return null;
   const { results } = await ctx.db.prepare('SELECT * FROM x_accounts').all();
   const known = new Map(results.map((r) => [r.id, r]));
-  const [main, ...divisions] = ACCOUNTS, turn = Math.floor(ctx.now() / (5 * MINUTE)) * 2;
   const read = [];
-  for (const account of [main, divisions[turn % divisions.length], divisions[(turn + 1) % divisions.length]]) {
+  for (const account of due(ctx.now())) {
     const was = known.get(account.x) ?? {};
     let got = null;
     // About one answer in four fails there, mostly at random, so a second question right away usually helps.
-    for (let go = 0; fx && !got && go < 2; go++) await calmly(newestPosts(ctx, account, was).then((r) => { got = r; }));
+    for (let go = 0; fx && !got && go < 2; go++) await calmly(newestPosts(ctx, account, was).then((r) => { got = r; }), () => { fx = false; });
     if (!got && page && account.embed) {
       await calmly(callSource(ctx, xembed, xembed.posts.ask(was.handle ?? account.handle), (html) => xembed.posts.read(html), { user: false, page: true }).then((r) => {
         // The backup may leave posts out, so it never moves the mark up to which everything is known.
         // A page with nothing from the last ten days is one of X's old copies, not a quiet account.
         if (r?.posts.some((p) => p.at > ctx.now() - 10 * DAY)) got = { posts: r.posts, newest: was.newest ?? null, via: xembed.id };
-      }));
+      }), () => { page = false; });
     }
     if (got) read.push({ account, was, ...got });
   }
@@ -117,8 +116,8 @@ const listDue = (ctx) => {
   return m >= 4 * 60 && m <= 22 * 60 && m % gap === 0;
 };
 
-/** A source failing is normal and already noted in its health. Anything else is our fault. */
-const calmly = (work) => work.catch((e) => { if (!(e instanceof SourceError)) throw e; });
+/** A source failing is normal and already noted in its health. Anything else is our fault. `rests`: called when it is not to be asked for a while. */
+const calmly = (work, rests) => work.catch((e) => { if (!(e instanceof SourceError)) throw e; if (e.resting) rests?.(); });
 
 export async function onClock(ctx, cron) {
   if (cron === CRONS.list) {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CRONS } from '../src/cron.js';
-import { ACCOUNTS, useful } from '../src/sources/xposts.js';
+import { ACCOUNTS, due, useful } from '../src/sources/xposts.js';
 import { DAY, HOUR, MINUTE } from '../src/time.js';
 import { dead, google, html, json, phone, serviceAccount, slow, T0, world } from './kit.js';
 
@@ -41,12 +41,12 @@ test('a railway post becomes a notice with its own words, its time and a link to
   assert.equal(w.db.one('SELECT COUNT(*) AS n FROM posts').n, 2, 'both are remembered for good');
 });
 
-test('the main account every five minutes, each division every fifteen, by number and without any login', async () => {
+test('the main account every five minutes, each division every fifteen, all by number and without any login', async () => {
   const w = world({ env: ON, replies: [['api.fxtwitter.com', nothingNewer]] });
   for (let i = 0; i < 12; i++) await tick(w);
   assert.equal(w.to(of(GM)).length, 12);
-  for (const a of ACCOUNTS.slice(1)) assert.equal(w.to(of(a)).length, 4, a.handle);
-  assert.equal(w.calls.length, 36);
+  for (const a of ACCOUNTS) assert.equal(w.to(of(a)).length, 60 / a.every, a.handle);
+  assert.equal(w.calls.length, ACCOUNTS.reduce((s, a) => s + 60 / a.every, 0));
   for (const c of w.calls) { assert.equal(c.headers.authorization, undefined); assert.equal(c.headers.cookie, undefined); assert.equal(c.headers['user-agent'], 'feed-reader/1.0'); }
   assert.equal((await w.health('x-posts')).state, 'ok');
 });
@@ -58,11 +58,41 @@ test('phones are woken for a railway post', async () => {
   assert.doesNotMatch(w.to('fcm.googleapis.com')[0].body, /12635|Vaigai/, 'the message itself says nothing');
 });
 
-test('only the seven official accounts count, by number: a copycat with the same name does not', async () => {
+test('only the chosen accounts count, by number: a copycat with the same name does not', async () => {
   const cat = { x: '999999999', handle: 'GMSRailway' };
   const w = world({ env: ON, replies: set(feed([fx(LATE, { by: cat }), fx('Train No. 12635 is cancelled', { by: { x: '1', handle: 'someone' } }), fx('We regret the delay of train 12635', { to: 'passenger1' })])) });
   await tick(w);
   assert.equal((await w.events()).length, 0);
+});
+
+test('Southern Railway is always read first and every time, and no run has more than six accounts to ask', () => {
+  for (let i = 0; i < 12; i++) { const l = due(T0 + i * 5 * MINUTE); assert.equal(l[0].handle, 'GMSRailway'); assert.ok(l.length <= 6, `${l.length}`); }
+  assert.deepEqual(ACCOUNTS.filter((a) => a.label === 'official').map((a) => a.handle), ['GMSRailway', 'DrmChennai', 'drmmadurai', 'DRMTPJ', 'SalemDRM', 'drm_tvc', 'DRMPalghat', 'cmrlofficial']);
+  assert.equal(new Set(ACCOUNTS.map((a) => a.id)).size, ACCOUNTS.length); assert.equal(new Set(ACCOUNTS.map((a) => a.x)).size, ACCOUNTS.length);
+});
+
+test('an account that is not the railway\'s own is always marked, and only its news about our region counts', async () => {
+  const fan = ACCOUNTS.find((a) => a.handle === 'TNRailinfo'), late = 'சேலம் எக்ஸ்பிரஸ் (22153) இன்று இரவு 2 மணி 5 நிமி. தாமதம்!\n\nசென்னை எழும்பூரிலிருந்து புறப்படும் நேரத்தில் மாற்றம்';
+  const w = world({ env: ON, replies: [[of(fan), feed([fx(late, { by: fan }), fx('Train 12951 Mumbai - Delhi Rajdhani rescheduled today', { by: fan }), fx('வந்தே பாரத் (22416) கதவருகே வைரலாகும் வீடியோ! 🚆 சென்னை', { by: fan })])], ['api.fxtwitter.com', nothingNewer]] });
+  await tick(w);
+  const l = await w.events();
+  assert.deepEqual(l.map((e) => e.original), [late]);
+  assert.deepEqual(l[0].source, { id: 'tnri-x', name: 'Tamil Nadu Railway Info on X', label: 'unconfirmed', url: l[0].source.url });
+  assert.equal(l[0].kind, 'notice'); assert.equal(l[0].parsed, false);
+});
+
+test('a post of the railway that somebody else shares keeps the railway\'s name', async () => {
+  const fan = ACCOUNTS.find((a) => a.handle === 'TNRailinfo'), post = fx(LATE), w = world({ env: ON, replies: [[of(fan), feed([post])], ['api.fxtwitter.com', nothingNewer]] });
+  await tick(w);
+  assert.deepEqual((await w.events()).map((e) => [e.source.id, e.source.label]), [['gmsr-x', 'official']]);
+});
+
+test('which posts of the metro and of others are news', () => {
+  const metro = ACCOUNTS.find((a) => a.handle === 'cmrlofficial'), fan = ACCOUNTS.find((a) => a.handle === 'TNRailinfo');
+  for (const s of ['Train services on the Yellow Line are delayed due to a technical issue', 'Metro trains will follow the Sunday timetable tomorrow', 'Metro trains will run at modified frequencies on 1 January']) assert.ok(metro.wants(s), s);
+  for (const s of ['Win passes in our New Year quiz', 'Art show at the metro station today']) assert.ok(!metro.wants(s), s);
+  for (const s of ['தாம்பரம் ↔ திருச்சி சிறப்பு MEMU (06193/06194) ரயில்', 'Trichy - Palakkad Town Express (16843) will stop short at Ingur tomorrow, change in train service']) assert.ok(fan.wants(s), s);
+  for (const s of ['Mumbai local trains delayed', 'புதிய ரயில் பெட்டிகளின் படங்கள் மதுரை 12635', 'மதுரைக்கு சிறப்பு ரயில் வருமா? 12635', 'சென்னை நிலையத்தில் கூடுதல் மேம்பாட்டுப் பணிக்கு டெண்டர்! 12635', 'புதிய திட்டம்: தாம்பரம்\n\n12635 ரயில் தாமதம்']) assert.ok(!fan.wants(s), s);
 });
 
 test('a post shared by a division is news once, under the name of who wrote it', async () => {
@@ -178,8 +208,14 @@ test('switched off means not one request', async () => {
 test('the busiest run stays below the free plan\'s 50 database and web requests', async () => {
   const many = (by) => embed(Array.from({ length: 20 }, () => tweet(LATE.slice(0, 275), { by })));
   const w = world({ env: ON, replies: [['api.fxtwitter.com', broken], ...ACCOUNTS.map((a) => [`/${a.handle}`, many(a)])] });
-  await w.cron(CRONS.tick);
-  assert.ok(w.db.queries + w.calls.length < 50, `${w.db.queries} + ${w.calls.length}`);
+  for (let i = 0; i < 6; i++, w.time += 5 * MINUTE) {
+    const before = w.db.queries + w.calls.length;
+    await w.cron(CRONS.tick);
+    assert.ok(w.db.queries + w.calls.length - before < 46, `${w.db.queries + w.calls.length - before}`);
+  }
+  // Everything works, and everybody has much to say at once.
+  const v = world({ env: ON, replies: ACCOUNTS.map((a) => [of(a), [feed(Array.from({ length: 20 }, () => fx(LATE, { by: a })), 'more'), feed(Array.from({ length: 20 }, () => fx(LATE, { by: a })), null)]]) });
+  for (let i = 0; i < 6; i++, v.time += 5 * MINUTE) { const before = v.db.queries + v.calls.length; await v.cron(CRONS.tick); assert.ok(v.db.queries + v.calls.length - before < 46, `${v.db.queries + v.calls.length - before}`); }
 });
 
 test('what is worth waking a phone for', () => {

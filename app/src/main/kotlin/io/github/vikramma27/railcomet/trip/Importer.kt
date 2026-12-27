@@ -35,8 +35,9 @@ object Importer {
     }
     internal suspend fun add(x: Ticket?, pdf: String?, via: String): Result {
         if (x == null) return Result.Fill(Ticket("own-" + UUID.randomUUID(), importedAt = Instant.now().toString(), from_ = via, pdf = pdf))
-        val old = Repo.tickets.value.firstOrNull { it.pnr == x.pnr }; if (old == null && !x.complete && x.riders.isEmpty() && (x.cancelled || x.doubt)) return Result.Failed(t("This message is about a cancellation, and that ticket is not in Railcomet. There is nothing to change.", "இது ஒரு ரத்து பற்றிய செய்தி; அந்த டிக்கெட் Railcomet-இல் இல்லை. மாற்ற எதுவும் இல்லை."))
-        val n = (if (old != null) TicketReader.merge(old, x.copy(pdf = pdf)) else x.copy(pdf = pdf)); if (old?.pdf != null && pdf != null && old.pdf != pdf) Vault.drop(Repo.app, if (n.pdf == pdf) old.pdf!! else pdf)
+        // A ticket typed in without its PNR is the same journey when train and day agree.
+        val all = Repo.tickets.value; val old = all.firstOrNull { it.pnr == x.pnr } ?: all.singleOrNull { it.pnr == null && x.train != null && x.date != null && it.train == x.train && it.date == x.date }; if (old == null && !x.complete && x.riders.isEmpty() && (x.cancelled || x.doubt)) return Result.Failed(t("This message is about a cancellation, and that ticket is not in Railcomet. There is nothing to change.", "இது ஒரு ரத்து பற்றிய செய்தி; அந்த டிக்கெட் Railcomet-இல் இல்லை. மாற்ற எதுவும் இல்லை."))
+        val n = (if (old != null) TicketReader.merge(old, x.copy(pdf = pdf)).let { it.copy(pnr = it.pnr ?: x.pnr) } else x.copy(pdf = pdf)); if (old?.pdf != null && pdf != null && old.pdf != pdf) Vault.drop(Repo.app, if (n.pdf == pdf) old.pdf!! else pdf)
         Repo.saveTicket(n); return if (n.complete) Result.Added(n.id, old != null) else Result.Fill(n)
     }
     suspend fun paper(c: Context, u: Uri): String? = withContext(Dispatchers.IO) { val d = bytes(c, u) ?: return@withContext t("This file could not be opened, or it is larger than 20 MB.", "கோப்பைத் திறக்க முடியவில்லை, அல்லது 20 MB-க்கு மேல் உள்ளது."); val mime = c.contentResolver.getType(u) ?: if (d.copyOf(4).toString(Charsets.ISO_8859_1) == "%PDF") "application/pdf" else "image/*"

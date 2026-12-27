@@ -28,7 +28,7 @@ class StatusTest {
     @Test fun unreadOfficialNoticesKeepTheirWords() {
         fun e(text: String, label: Label, parsed: Boolean = false) = RailEvent("x", Kind.NOTICE, null, original = text, source = Source("gmsr-x", "GM Southern Railway on X", label), fetchedAt = "2026-12-27T04:00:00Z", parsed = parsed)
         val n = News.original(e("ரயில் எண் 12635 ரத்து", Label.OFFICIAL))!!; assertTrue(n.official); assertEquals("ரயில் எண் 12635 ரத்து", n.title)
-        assertNull(News.original(e("Happy to flag off the cleanliness drive today", Label.OFFICIAL))); assertNull(News.original(e("Train 12635 cancelled", Label.UNCONFIRMED))); assertNull(News.original(e("Train 12635 cancelled", Label.OFFICIAL, true)))
+        assertNull(News.original(e("Happy to flag off the cleanliness drive today", Label.OFFICIAL))); assertFalse(News.original(e("Train 12635 cancelled", Label.UNCONFIRMED))!!.official); assertNull(News.original(e("Train 12635 cancelled", Label.THIRD_PARTY))); assertNull(News.original(e("Train 12635 cancelled", Label.OFFICIAL, true)))
     }
     @Test fun theSamePostTwiceIsShownOnce() {
         fun n(id: String, s: String, at: String, by: String = "Chennai Division on X", off: Boolean = true) = NewsItem(id, s, by, "https://x.com/DrmChennai/status/$id", at, off)

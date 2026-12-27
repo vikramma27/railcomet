@@ -49,7 +49,7 @@ Menu names can differ a little between software versions.
 
 ## 4. Optional: booking SMS and railway posts
 
-Your server already reads the posts of Southern Railway and its divisions on X. You need no X account and no X app for that.
+The server already reads the posts of Southern Railway, its divisions, the Chennai Metro and one unofficial account on X. You need no X account and no X app for that.
 
 The phone can pick up two more things by itself: tickets from booking SMS, and posts by Southern Railway that the X app shows, as a second way for when the server cannot reach them. Both are off until you allow them, and everything else works without them.
 

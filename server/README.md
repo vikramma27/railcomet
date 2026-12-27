@@ -122,7 +122,7 @@ The part that reads their page was written without seeing it, so look at the sou
 | Question | Order |
 |---|---|
 | Cancelled trains | irctc.dev every 15 minutes, 04:00 to 22:00; RailRadar 8 times a day, also for diverted and re-timed trains |
-| Railway posts on X | FxTwitter, @GMSRailway every 5 minutes and each division every 15; X's own page if it fails |
+| Railway posts on X | FxTwitter: @GMSRailway and @TNRailinfo (unofficial) every 5 minutes, each division and the Chennai Metro every 15; X's own page if it fails |
 | Live | RailCore, RailRadar |
 | Station board | RailCore, RailRadar, irctc.dev |
 | Coach order | RailCore, RailRadar |

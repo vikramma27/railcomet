@@ -59,7 +59,7 @@ All times of day are Indian Standard Time. Instants are ISO 8601 with an offset 
 - `from` and `to` bound the part that does not run, for a part-cancelled train. `skips` lists stations it no longer serves.
 - `parsed: false` means the text could not be read with confidence. The app then shows `original` and raises no inferred alert.
 - `replaces` holds the id of the event this one corrects.
-- A railway post on X comes as `notice` with `parsed: false`, its own words in `original`, and the post's address in `source.url`. The phone reads it itself. `original` ends in " …" when only the first part could be had.
+- A post on X comes as `notice` with `parsed: false`, its own words in `original`, and the post's address in `source.url`. The phone reads it itself. `source.label` is `unconfirmed` for an account that is not the railway's own. `original` ends in " …" when only the first part could be had.
 - `newTime` is a clock time (`"23:10"`), or a full date and time when the train leaves on another day than its own date.
 
 ## 3. Server API
