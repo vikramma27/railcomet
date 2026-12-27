@@ -70,7 +70,7 @@ class Ui(val act: MainActivity) {
     var permits by mutableStateOf(false); var asking by mutableStateOf<Need?>(null); var walked by mutableStateOf(false)
     /** Asks for the scene to be drawn again after a small change on the same screen. */
     fun redraw() { drawn++ }
-    fun toast(s: String) { say = s }
+    fun toast(s: String) { say = s; if (quietForTests) { said += s; android.util.Log.i("RailcometTest", "said: $s") } }
     /** The tickets were unlocked a moment ago, so the next one shown comes out of its slot. */
     var fresh = false
     private val hand by lazy { Feel(act.window.decorView) }
@@ -143,5 +143,6 @@ class Ui(val act: MainActivity) {
         moment = Moment(kind, a.train, word, head, if (a.train == null) "" else if (wordy) a.body.substringBefore(". ") else a.body, src, when (kind) { "cancel" -> 0xff6a5b; "late" -> 0xffb02e; else -> 0xa9d6ff }, page)
     }
     companion object { /** Set by the phone tests so that screenshots show the finished picture. */ @Volatile var quietForTests = false
+        /** What the app said, noted only during the phone tests: a slow phone may have taken the words away again before a test could look. */ val said = java.util.concurrent.CopyOnWriteArrayList<String>()
         /** Words that did not fit, noted only during the phone tests. */ val cut: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet()) }
 }
