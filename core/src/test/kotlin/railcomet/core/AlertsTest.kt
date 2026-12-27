@@ -20,7 +20,8 @@ class AlertsTest {
     /** The printed book names only the bigger stops. A watched small station must still be matched when the server's list knows it, and a full list must still say no. */
     @Test fun aStopMissingFromThePrintedBookIsStillMatched() {
         val book = DAYTRAIN.copy(src = "tag2026:21", stops = DAYTRAIN.stops.filter { it.c in setOf("MS", "TPJ", "MDU") }); val tt = Timetable(listOf(book), STN); val cgl = Watch("s", WatchType.STATION, station = "CGL"); val leg = Watch("r", WatchType.ROUTE, from = "CGL", to = "MDU"); val e = ev(Kind.CANCELLED, "12635")
-        fun m(spare: Train?, w: Watch) = Matcher(tt) { spare }.match(e, w); assertNotNull(m(DAYTRAIN, cgl)); assertNotNull(m(DAYTRAIN, leg)); assertNull("nobody knows more", m(null, cgl)); assertNotNull("the book is enough", m(null, Watch("m", WatchType.ROUTE, from = "MS", to = "MDU")))
+        fun m(spare: Train?, w: Watch): Match? { return Matcher(tt) { spare }.match(e, w) }
+        assertNotNull(m(DAYTRAIN, cgl)); assertNotNull(m(DAYTRAIN, leg)); assertNull("nobody knows more", m(null, cgl)); assertNotNull("the book is enough", m(null, Watch("m", WatchType.ROUTE, from = "MS", to = "MDU")))
         assertNull("a full list is trusted", Matcher(TT) { DAYTRAIN.copy(stops = DAYTRAIN.stops + Stop("CBE", 1400)) }.match(e, Watch("c", WatchType.STATION, station = "CBE")))
     }
     @Test fun restoredWithoutACancellationSaysNothing() = assertNull(d(ev(Kind.RESTORED, "12635")))

@@ -142,7 +142,7 @@ class EdgeTest : Phone() {
         } finally { Fake.mode = "ok"; Fake.printed = Printed(); wait { Repo.fetchTimetable(true) } }
     }
     /** The page for booking messages and posts, before and after they are allowed. */
-    @Test fun theAutomaticPageSaysWhatIsOn() { val me = "${ctx.packageName}/io.github.vikramma27.railcomet.trip.PostListener"; try { open(); go(P.AUTO); see("Tickets from booking SMS", "Allow notifications to be read"); find("Allow restricted settings"); go(P.MORE); find("Messages on, posts off"); sh("cmd notification allow_listener $me"); go(P.AUTO); main { ui.now = Repo.now() }; see("Change notification access", "The X app is not on this phone"); assertFalse(dev.hasObject(By.textContains("restricted settings"))); shot("auto-on") } finally { sh("cmd notification disallow_listener $me") } }
+    @Test fun theAutomaticPageSaysWhatIsOn() { val me = "${ctx.packageName}/io.github.vikramma27.railcomet.trip.PostListener"; try { open(); go(P.AUTO); see("Tickets from booking SMS", "Allow notifications to be read"); find("Allow restricted settings"); go(P.MORE); find("Messages on, posts off"); sh("cmd notification allow_listener $me"); go(P.AUTO); main { ui.now = Repo.now() }; see("Change notification access", "The X app is not on this phone"); not("restricted settings"); shot("auto-on") } finally { sh("cmd notification disallow_listener $me") } }
     /** Some phones' key stores do not answer for a moment, often right after starting. That must never cost the owner their tickets. */
     @Test fun aBusyKeyStoreNeverCostsTheTickets() {
         wait { Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.tickets.value.size == 1 }; val real = Vault.kept; val before = ctx.getSharedPreferences("wrapped", 0).all.toString(); var asked = 0
