@@ -39,8 +39,9 @@ import java.time.LocalDate
     val lifted: String? get() { val got = Coaches.classOf(seat?.coach) ?: cls; val booked = was ?: cls; return got?.takeIf { booked != null && it != booked && Coaches.letters(seat?.coach) !in setOf("HA", "HB", "AB") } }
     /** The answer of a PNR check. It replaces every status, so an old seat never stays beside a new one. */
     fun checked(p: Pnr, at: String, by: String): Ticket { val same = p.passengers.size == riders.size; fun old(i: Int) = riders.firstOrNull { it.nth == i + 1 } ?: riders.getOrNull(i)?.takeIf { same && it.nth == null }
-        val l = p.passengers.mapIndexed { i, x -> val o = old(i); Rider(o?.name, o?.age, x.booking ?: o?.booking, x.current ?: x.booking, x.coach, x.berth, x.spot, i + 1) }; val c = p.cls?.let(TicketReader::cls)
-        return copy(train = p.trainNo ?: train, trainName = p.trainName ?: trainName, date = p.date ?: date, from = p.from ?: from, to = p.to ?: to, cls = c ?: cls, was = was ?: cls.takeIf { c != null && c != it }, chart = p.chart, checkedAt = at, checkedBy = by, riders = l.ifEmpty { riders },
+        // The phone's owner is a person, not a place in the list: the answer may have more people than the message had, or another order.
+        val mark = mine?.nth; val l = p.passengers.mapIndexed { i, x -> val o = old(i); Rider(o?.name, o?.age, x.booking ?: o?.booking, x.current ?: x.booking, x.coach, x.berth, x.spot, i + 1) }; val c = p.cls?.let(TicketReader::cls)
+        return copy(train = p.trainNo ?: train, trainName = p.trainName ?: trainName, date = p.date ?: date, from = p.from ?: from, to = p.to ?: to, cls = c ?: cls, was = was ?: cls.takeIf { c != null && c != it }, chart = p.chart, checkedAt = at, checkedBy = by, riders = l.ifEmpty { riders }, me = if (l.isEmpty() || mark == null) me else l.indexOfFirst { it.nth == mark }.coerceAtLeast(0),
             cancelled = if (l.isEmpty()) cancelled else l.all { it.booked?.stand == Stand.GONE }, doubt = if (l.isEmpty()) doubt else false) }
     /** How late in a booking's life these statuses are: 2 with the chart, 1 before it, 0 from the booking itself. */
     internal val stage get() = if (chart == true) 2 else if (chart == false || checkedAt != null) 1 else 0
@@ -56,7 +57,7 @@ class TicketReader(private val stations: StationIndex) {
         // "(ERS)" after "Reservation Slip" is the name of the form, although it is also Ernakulam's station code.
         val s = clean(raw).replace(Regex("(?i)(Reservation\\s+Slip)\\s*\\(ERS\\)"), "$1"); val one = s.replace(Regex("\\s+"), " ").trim(); val rail = Regex("(?i)irctc|train|PNR|\\bTRN\\b|IR-CRIS").containsMatchIn(one)
         val pnr = LABEL.find(one)?.groupValues?.get(1)?.replace("-", "") ?: Regex("(?<!\\d)([1-9]\\d{9})(?!\\d)").findAll(one).filter { !CALL.containsMatchIn(one.substring(0, it.range.first)) }.map { it.value }.toList().distinct().singleOrNull().takeIf { rail } ?: return null
-        val train = listOf("(?i)(?:\\bTRN|Train(?:\\s*(?:No|Number))?\\.?(?:\\s*[/&]?\\s*Name)?|गाड़ी|ரயில்)\\s*[:.\\-]*\\s*(\\d{5})\\b", "\\b(\\d{5})\\s*/\\s*[A-Z][A-Z ]{3,}", "\\((\\d{5})\\)\\s*PNR").firstNotNullOfOrNull { Regex(it).find(one)?.groupValues?.get(1) }
+        val train = listOf("(?i)(?:\\bTRN|Train(?:\\s*(?:No|Number))?\\.?(?:\\s*[/&]?\\s*Name)?|गाड़ी|ரயில்)\\s*[.:\\-]*\\s*(\\d{5})\\b", "\\b(\\d{5})\\s*/\\s*[A-Z][A-Z ]{3,}", "\\((\\d{5})\\)\\s*PNR").firstNotNullOfOrNull { Regex(it).find(one)?.groupValues?.get(1) }
         val name = train?.let { Regex("\\b$it\\s*[/\\- ]\\s*([A-Z][A-Z .]{3,30}?)(?=\\s{2,}|\\s+(?i:PNR|Class|Quota|DOJ|Third|Sleeper|AC|Second|Chair|First|Executive|Distance)\\b|[,(\\d]|$)").find(s.replace('\n', ' '))?.groupValues?.get(1)?.trim() ?: Regex("([A-Z][A-Z ]{3,30}?)\\s*\\($it\\)\\s*PNR").find(one)?.groupValues?.get(1)?.trim() }
         val chart = Regex("(?i)chart\\s+(not\\s+)?prepared").find(one)?.let { it.groupValues[1].isEmpty() }
         val book = Regex("(?i)\\b($CLASSES)\\s*,\\s*([A-Z]{1,5})\\s*(?:-|\\sto\\s)\\s*([A-Z]{1,5})\\s*,(.*)").find(one); val frm = Regex("(?i)\\bFrm\\s+([A-Z]{1,5})\\s+to\\s+([A-Z]{1,5})\\b").find(one)
@@ -67,15 +68,15 @@ class TicketReader(private val stations: StationIndex) {
         val board = moved ?: Regex("(?i)Boarding\\s+(?:allowed\\s+)?(?:at|from)\\s+([A-Z]{1,5})\\s+only").find(one)?.groupValues?.get(1)?.uppercase() ?: Regex("(?i)Boarding Station\\s*:?\\s*(?:([A-Z]{2,5})\\s*(?:,|$)|[^,(]{2,40}?\\(([A-Z]{1,5})\\)|[^,]{2,40}?-\\s*([A-Z]{1,5})\\s*,)").find(one)?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.uppercase() }
         fun coded(what: String) = Regex("(?i)(?:^|[\\s,])$what\\s*:\\s*[^,:]{2,40}?-\\s*([A-Z]{1,5})\\s*,").find(one)?.groupValues?.get(1)?.uppercase()
         val named = Regex("([A-Za-z][A-Za-z .]{2,40}?)\\s*\\(([A-Z]{2,5})\\)").findAll(one).map { it.groupValues[2] }.filter { stations[it] != null }.toList().let { l -> if (l.size >= 3 && Regex("(?i)Booked\\s+From.{0,60}Boarding\\s+At").containsMatchIn(one)) listOf(l[1], l[2]) else l.distinct() }
-        val from = board ?: pair?.first ?: coded("From") ?: Regex("(?i)(?:From|Frm|Boarding(?:\\s+(?:At|From|Point))?)\\s*[:\\-]\\s*([A-Za-z .]{2,30}?)(?=[,;\\n(]|\\s+(?:To|Dep)\\b)").find(s)?.groupValues?.get(1)?.let { place(it) } ?: named.getOrNull(0)
-        val to = pair?.second ?: coded("To") ?: Regex("(?i)\\bTo\\s*[:\\-]\\s*([A-Za-z .]{2,30}?)(?=[,;\\n(]|\\s+(?:Dep|Arr|Date)\\b|$)").find(s)?.groupValues?.get(1)?.let { place(it) } ?: named.firstOrNull { it != from }
-        val cls = (Regex("(?i)(?:Class|\\bCLS)\\s*[:.\\-]*\\s*($CLASSES)\\b").find(one)?.groupValues?.get(1) ?: book?.groupValues?.get(1) ?: Regex(",\\s*($CLASSES)\\s*,").find(one)?.groupValues?.get(1) ?: Regex("\\((1A|2A|3A|3E|SL|CC|EC|2S|EA|EV|VS|FC)\\)").find(one)?.groupValues?.get(1))?.let { TicketReader.cls(it) }
+        val from = board ?: pair?.first ?: coded("From") ?: Regex("(?i)(?:From|Frm|Boarding(?:\\s+(?:At|From|Point))?)\\s*[\\-:]\\s*([A-Za-z .]{2,30}?)(?=[,;\\n(]|\\s+(?:To|Dep)\\b)").find(s)?.groupValues?.get(1)?.let { place(it) } ?: named.getOrNull(0)
+        val to = pair?.second ?: coded("To") ?: Regex("(?i)\\bTo\\s*[\\-:]\\s*([A-Za-z .]{2,30}?)(?=[,;\\n(]|\\s+(?:Dep|Arr|Date)\\b|$)").find(s)?.groupValues?.get(1)?.let { place(it) } ?: named.firstOrNull { it != from }
+        val cls = (Regex("(?i)(?:Class|\\bCLS)\\s*[.:\\-]*\\s*($CLASSES)\\b").find(one)?.groupValues?.get(1) ?: book?.groupValues?.get(1) ?: Regex(",\\s*($CLASSES)\\s*,").find(one)?.groupValues?.get(1) ?: Regex("\\((1A|2A|3A|3E|SL|CC|EC|2S|EA|EV|VS|FC)\\)").find(one)?.groupValues?.get(1))?.let { TicketReader.cls(it) }
         val riders = riders(s, one, book?.groupValues?.get(4), chart); val plain = via == "pdf" || riders.isNotEmpty() || moved != null
         // Only the two wordings the railway is known to use for a whole ticket. Anything else about a cancellation is shown as it was written.
         val none = Regex("(?i)tickets? (?:is|are) not confirmed,? *automatic refund").containsMatchIn(one)
         val gone = none || Regex("(?i)\\b(?:${pnr}|${pnr.take(3)}-${pnr.drop(3)})[ ,.:-]*(?:(?:e-?)?ticket|is|was|has been|have been|successfully| )*\\bcancell?ed\\b").containsMatchIn(one)
         val doubt = !gone && !plain && Regex("(?i)cancell?(?:ed|ation)").containsMatchIn(one)
-        val fare = (Regex("(?i)Total\\s+Fare\\s*(?:\\(.*?\\))?\\s*[:.\\-]*\\s*(?:Rs\\.?|INR|₹)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)").find(one) ?: Regex("(?i)Fare\\s*(?:\\(.*?\\))?\\s*[:.\\-]*\\s*(?:Rs\\.?|INR|₹)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)").find(one))?.groupValues?.get(1)?.trimEnd(',')
+        val fare = (Regex("(?i)Total\\s+Fare\\s*(?:\\(.*?\\))?\\s*[.:\\-]*\\s*(?:Rs\\.?|INR|₹)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)").find(one) ?: Regex("(?i)Fare\\s*(?:\\(.*?\\))?\\s*[.:\\-]*\\s*(?:Rs\\.?|INR|₹)?\\s*(\\d[\\d,]*(?:\\.\\d{1,2})?)").find(one))?.groupValues?.get(1)?.trimEnd(',')
         val said = one.take(600).takeIf { !plain && via != "pdf" && !none && (gone || train != null || rail) }
         return Ticket("pnr-$pnr", pnr, train, name, date(one, now)?.toString(), from, to, cls, time(one, DEP) ?: card?.first()?.groupValues?.get(1)?.padStart(5, '0'), time(one, "Arr(?:ival)?"), riders, fare, gone, now.toString(), via, chart = chart, said = said, saidAt = said?.let { now.toString() }, doubt = doubt, moved = moved != null)
     }
@@ -105,7 +106,7 @@ class TicketReader(private val stations: StationIndex) {
             val down = List(half) { l[it] to l[it + half] }; val pairs = List(half) { l[2 * it] to l[2 * it + 1] }; val a = even && down.all { (x, y) -> fits(x, y) }; val b = even && pairs.all { (x, y) -> fits(x, y) }
             val use = when { adults == l.size || !even -> l.map { it to null }; adults != null && adults != half -> l.map { it to null }; a && b && down.map { it.second }.toSet() != pairs.map { it.second }.toSet() -> null; a -> down; b -> pairs; adults == null -> l.map { it to null }; else -> null }
             return use?.mapIndexed { i, (x, y) -> new(i + 1, null, null, x, y) } ?: List(half) { Rider(nth = it + 1) } }
-        return Regex("(?i)\\bCoach\\s*[:.\\-]*\\s*(${Bookings.COACH})\\b.{0,20}?(?:Seat|Berth)\\s*(?:No\\.?)?\\s*[:.\\-]*\\s*(\\d{1,3})").findAll(one).mapIndexed { i, m -> new(i + 1, null, null, "CNF/${m.groupValues[1].uppercase()}/${m.groupValues[2]}", null) }.toList()
+        return Regex("(?i)\\bCoach\\s*[.:\\-]*\\s*(${Bookings.COACH})\\b.{0,20}?(?:Seat|Berth)\\s*(?:No\\.?)?\\s*[.:\\-]*\\s*(\\d{1,3})").findAll(one).mapIndexed { i, m -> new(i + 1, null, null, "CNF/${m.groupValues[1].uppercase()}/${m.groupValues[2]}", null) }.toList()
     }
     /** One field of a booking message: "B1 1", "S7 49 S7 52", "S5 23 24", "S1 10-13" for four people, "RAC 5" or "CNF". Null when it is something else. */
     private fun seats(f: String, count: Int): List<String>? { val out = ArrayList<String>(); var at = 0; val u = f.uppercase().trim()
@@ -116,13 +117,13 @@ class TicketReader(private val stations: StationIndex) {
     // ---- Dates and times
     private fun date(one: String, now: Instant): LocalDate? {
         val s = one.replace(Regex("(?i)(?:Booking Date|Date(?: & Time)? of Booking|Booked on|Ticket Printing Time|Printed on)[^0-9]{0,10}$DAY"), " ")
-        for (l in listOf("Date Of Boarding|Boarding Date", "Departure", "DOJ|\\bDt|Date of Journey|Journey Date|दिनांक", "Start Date")) Regex("(?i)(?:$l)\\*?\\s*[:.\\-]*\\s*(?:\\d{1,2}:\\d{2}\\s+)?$DAY").find(s)?.let { m -> return day(m.groupValues.takeLast(3)) }
+        for (l in listOf("Date Of Boarding|Boarding Date", "Departure", "DOJ|\\bDt|Date of Journey|Journey Date|दिनांक", "Start Date")) Regex("(?i)(?:$l)\\*?\\s*[.:\\-]*\\s*(?:\\d{1,2}:\\d{2}\\s+)?$DAY").find(s)?.let { m -> return day(m.groupValues.takeLast(3)) }
         Regex("\\b(\\d{1,2})[-/ ]([A-Za-z]{3})[-/ ](\\d{4})\\b").find(s)?.let { return day(it.groupValues.takeLast(3)) }
         // The ticket card of the IRCTC app gives a weekday and no year.
         return Regex("(?i)\\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? (\\d{1,2}) ([A-Z][a-z]{2})\\b").find(s)?.let { m -> val w = DayOfWeek.entries.first { it.name.startsWith(m.groupValues[1].uppercase()) }; val y = now.ist().year; listOf(y, y + 1, y - 1).mapNotNull { day(listOf(m.groupValues[2], m.groupValues[3], "$it")) }.filter { it.dayOfWeek == w }.minByOrNull { kotlin.math.abs(it.toEpochDay() - now.ist().toLocalDate().toEpochDay()) } }
     }
     private fun day(l: List<String>): LocalDate? { val (d, mo, y) = l; val mm = mo.toIntOrNull() ?: (MONTHS.indexOf(mo.lowercase()) + 1); val yy = y.filter(Char::isDigit).toInt().let { if (it < 100) 2000 + it else it }; return runCatching { LocalDate.of(yy, mm, d.toInt()) }.getOrNull() }
-    private fun time(one: String, what: String) = (Regex("(?i)\\b(?:$what)\\*?\\s*[:.\\-]*\\s*(?:\\d{1,2}\\s*[-/ ]\\s*\\w{1,3}\\s*[-/ ]\\s*\\d{2,4}\\s*)?(\\d{1,2}):(\\d{2})(?!\\d)").find(one) ?: (if (what == DEP) Regex("(?i)(?:new Boarding Date)\\s+\\S+\\s+(\\d{1,2}):(\\d{2})").find(one) else null))?.let { m -> val (h, k) = m.destructured; if (h.toInt() < 24 && k.toInt() < 60) "${h.padStart(2, '0')}:$k" else null }
+    private fun time(one: String, what: String) = (Regex("(?i)\\b(?:$what)\\*?\\s*[.:\\-]*\\s*(?:\\d{1,2}\\s*[-/ ]\\s*\\w{1,3}\\s*[-/ ]\\s*\\d{2,4}\\s*)?(\\d{1,2}):(\\d{2})(?!\\d)").find(one) ?: (if (what == DEP) Regex("(?i)(?:new Boarding Date)\\s+\\S+\\s+(\\d{1,2}):(\\d{2})").find(one) else null))?.let { m -> val (h, k) = m.destructured; if (h.toInt() < 24 && k.toInt() < 60) "${h.padStart(2, '0')}:$k" else null }
     private fun place(s: String) = stations[s.trim().uppercase()]?.code ?: stations.resolve(s)
 
     companion object {
@@ -130,8 +131,8 @@ class TicketReader(private val stations: StationIndex) {
         /** A line break can fall inside a date, even inside the year: "12-03-3 0,". */
         private const val DAY = "(\\d{1,2})\\s*[-/. ]\\s*([A-Za-z]{3}|\\d{1,2})\\s*[-/. ]\\s*(\\d{4}|\\d{2}(?!\\d)|\\d \\d(?=,))"
         private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-        private val LABEL = Regex("(?i)(?:PNR|पीएनआर|பி\\.?என்\\.?ஆர்\\.?)\\s*(?:No\\.?|Number)?\\s*[:.\\-]*\\s*(\\d{10}|\\d{3}-\\d{7})(?!\\d)"); private val CALL = Regex("(?i)(?:call|dial|phone|ph|mobile|mob|tel|whatsapp|contact|\\+91)\\D{0,12}$")
-        private val END = Regex("(?i)\\s*,?\\s*\\b(?:Boarding|Chart|Fare|Your|Url|SC|For|Download|Please)\\b"); private val HEAD = Regex("(?i)(?:DP|Dep|Dep\\.? ?Time|TIME|Arr?)\\s*[:.-].*|Boarding\\b.*|[\\d:]+|N\\.?A\\.?|DOJ\\b.*|SC\\b.*")
+        private val LABEL = Regex("(?i)(?:PNR|पीएनआर|பி\\.?என்\\.?ஆர்\\.?)\\s*(?:No\\.?|Number)?\\s*[.:\\-]*\\s*(\\d{10}|\\d{3}-\\d{7})(?!\\d)"); private val CALL = Regex("(?i)(?:call|dial|phone|ph|mobile|mob|tel|whatsapp|contact|\\+91)\\D{0,12}$")
+        private val END = Regex("(?i)\\s*,?\\s*\\b(?:Boarding|Chart|Fare|Your|Url|SC|For|Download|Please)\\b"); private val HEAD = Regex("(?i)(?:DP|Dep|Dep\\.? ?Time|TIME|Arr?)\\s*[.:\\-].*|Boarding\\b.*|[\\d:]+|N\\.?A\\.?|DOJ\\b.*|SC\\b.*")
         private val PIECE = Regex(" *(?:(${Bookings.COACH})((?: \\d{1,3}(?=[ ]|$))+)|((?:[A-Z]{2})?(?:WL|RAC)|RLGN)[ /]*(\\d{1,4})(?= |$)|(CNF|NOSB|CAN)(?= |$))")
         private const val ST = "(?:CNF(?:/${Bookings.COACH}(?:/\\d{1,3}(?:[/ ](?:${Bookings.WORDS})\\b)?)?)?(?:/[A-Z]{2}\\b)?|RAC(?:/${Bookings.COACH}/\\d{1,3}(?:[/ ](?:${Bookings.WORDS})\\b)?|[/ ]\\d{1,4})(?:/[A-Z]{2}\\b)?|(?:[A-Z]{2})?WL[/ ]\\d{1,4}(?:/[A-Z]{2}\\b)?|RLGN[/ ]\\d{1,4}|NOSB(?:/{1,2}0/?)?|CAN(?:/MOD)?\\b)"
         private val STATUS = Regex("(?<![A-Z/])$ST", RegexOption.IGNORE_CASE); private const val WHO = "([A-Za-z][A-Za-z0-9 .'@-]{0,40}?) +(\\d{1,3}) (?:yrs?\\.? )?(?:M|F|T|O|Male|Female|Transgender|Others?)\\b"
@@ -141,9 +142,17 @@ class TicketReader(private val stations: StationIndex) {
         /** Odd spaces, dashes and digits of other scripts, and the marks a messenger adds, so that only the words are left. */
         fun clean(raw: String): String { val b = StringBuilder(raw.length); for (c in raw) when { c == '*' || c in '\u200b'..'\u200f' || c == '\u2060' || c == '\ufeff' || c == '\u00ad' -> {}; c == '\u00a0' || c == '\u202f' || c == '\u2009' || c == '\t' -> b.append(' '); c in '\u2010'..'\u2015' || c == '\u2212' -> b.append('-'); c > '\u007f' && Character.isDigit(c) -> b.append(Character.digit(c, 10)); else -> b.append(c) }; return b.toString().replace(Regex("(?m)^\\s*>\\s*"), "") }
 
+        /** Apps of the railway in the Play Store. */
+        private val APPS = Regex("(?i)play\\.google\\.com/store/apps/details\\?id=(?:cris\\.org\\.in\\.|org\\.cris\\.|com\\.cris\\.)[a-z0-9_.]+")
         private val HOST = Regex("(?i)(?:https?://|www\\.)([a-z0-9.-]+)|(?<![@a-z0-9.-])((?:[a-z0-9-]+\\.)+(?:com|in|org|net|co|info|xyz|top|site|online|link|live|app|shop|click|ly|me|cc|gd))(?![a-z0-9@-])")
         /** Whether a message carries a link that does not belong to the railway together with talk of money or urgency. A refund never needs a link. */
-        fun trap(text: String): Boolean = Regex("(?i)refund|claim|kyc|verify|expire|suspend|block|reward|click").containsMatchIn(text) && HOST.findAll(text).any { m -> val h = (m.groupValues[1] + m.groupValues[2]).lowercase().trim('.'); listOf("irctc.co.in", "indianrail.gov.in", "indianrailways.gov.in", "cris.org.in").none { h == it || h.endsWith(".$it") } }
+        fun trap(text: String): Boolean = Regex("(?i)refund|claim|kyc|verify|expire|suspend|block|reward|click").containsMatchIn(text) && HOST.findAll(APPS.replace(text, " ")).any { m -> val bare = m.groupValues[2]; val h = (m.groupValues[1] + bare).lowercase().trim('.')
+            // "in 5 days.In case of ..." is a missing space, not an address. An address typed on purpose is all small or all capital letters.
+            if (bare.isNotEmpty() && bare.substringAfterLast('.').let { it.first().isUpperCase() && it.drop(1).any(Char::isLowerCase) }) return@any false
+            if (bare.isNotEmpty() && WORDY.matches(bare)) return@any false
+            listOf("irctc.co.in", "indianrail.gov.in", "indianrailways.gov.in", "cris.org.in", "irctctourism.com").none { h == it || h.endsWith(".$it") } }
+        /** Two everyday words with a full stop between them. */
+        private val WORDY = Regex("(?i)(?:days?|hours?|hrs|mins?|minutes|account|only|journey|passengers?|office|counter|date|chart|status)\\.in")
 
         /** The same ticket twice becomes one: what is later in the booking's life wins, and nothing already known is lost. */
         fun merge(old: Ticket, new: Ticket): Ticket {
@@ -154,11 +163,14 @@ class TicketReader(private val stations: StationIndex) {
             var l = win.riders.mapIndexed { i, r -> twin(i, r).let { o -> r.copy(name = r.name ?: o?.name, age = r.age ?: o?.age, booking = r.booking ?: o?.booking, nth = r.nth ?: o?.nth) } }
             // Somebody who was on the ticket and is missing from the chart message is not shown with the old seat.
             if (win.chart != null && l.isNotEmpty() && l.all { it.nth != null }) l = (l + lose.riders.filter { o -> o.nth != null && l.none { it.nth == o.nth } }.map { Rider(it.name, it.age, it.booking, "?", nth = it.nth) }).sortedBy { it.nth }
-            val some = a.cancelled && a.riders.isEmpty() && b.riders.size > 1 && !b.cancelled; val back = a.stage > 0 && a.riders.any { it.booked?.seated == true }
-            val cls = if (stale) b.cls ?: a.cls else a.cls ?: b.cls; val keep = (b.moved && !a.moved && a.chart == null) || stale
-            return a.copy(id = old.id, train = a.train ?: b.train, trainName = a.trainName ?: b.trainName, date = (if (keep) b.date else null) ?: a.date ?: b.date, from = (if (keep) b.from else null) ?: a.from ?: b.from, to = a.to ?: b.to, cls = cls, dep = (if (keep) b.dep else null) ?: a.dep ?: b.dep, arr = a.arr ?: b.arr,
+            // A message that could not be turned into facts, a cancellation above all, changes nothing about the journey itself.
+            val vague = a.said != null && a.riders.isEmpty() && !a.moved && b.complete; val some = a.cancelled && a.riders.isEmpty() && b.riders.size > 1 && !b.cancelled; val back = a.stage > 0 && a.riders.any { it.booked?.seated == true }
+            val cls = if (stale || vague) b.cls ?: a.cls else a.cls ?: b.cls; val keep = (b.moved && !a.moved && a.chart == null) || stale || vague
+            // Whoever holds this phone stays the same person when the list has another order.
+            val who = (if (b.me > 0 || a.me == 0) b.mine?.nth else null) ?: a.mine?.nth; val at = who?.let { w -> l.indexOfFirst { it.nth == w } } ?: -1
+            return a.copy(id = old.id, train = (if (vague) b.train else null) ?: a.train ?: b.train, trainName = (if (vague) b.trainName else null) ?: a.trainName ?: b.trainName, date = (if (keep) b.date else null) ?: a.date ?: b.date, from = (if (keep) b.from else null) ?: a.from ?: b.from, to = (if (vague) b.to else null) ?: a.to ?: b.to, cls = cls, dep = (if (keep) b.dep else null) ?: a.dep ?: b.dep, arr = (if (vague) b.arr else null) ?: a.arr ?: b.arr,
                 riders = l, fare = a.fare ?: b.fare, cancelled = (a.cancelled && !some) || (b.cancelled && !back), pdf = a.pdf ?: b.pdf, checkedAt = a.checkedAt ?: b.checkedAt, checkedBy = a.checkedBy ?: b.checkedBy, chart = if (win.stage > 0) win.chart else a.chart ?: b.chart, note = a.note ?: b.note,
-                me = maxOf(a.me, b.me), was = a.was ?: b.was ?: b.cls.takeIf { cls != null && it != null && it != cls }, said = a.said ?: b.said, saidAt = a.saidAt ?: b.saidAt, doubt = a.doubt || some || (b.doubt && a.stage == 0), moved = a.moved || b.moved)
+                me = if (at >= 0) at else maxOf(a.me, b.me), was = a.was ?: b.was ?: b.cls.takeIf { cls != null && it != null && it != cls }, said = a.said ?: b.said, saidAt = a.saidAt ?: b.saidAt, doubt = a.doubt || some || (b.doubt && a.stage == 0), moved = a.moved || b.moved)
         }
     }
 }

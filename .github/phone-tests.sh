@@ -29,6 +29,8 @@ case "${PART:-look}" in
     ( while :; do adb logcat -v raw -s RailcometSms:I < /dev/null | while IFS= read -r l; do l=${l%$'\r'}; case "$l" in ---*|"") ;; *) bash .github/send-sms.sh "$l" < /dev/null ;; esac; done; sleep 1; done ) > $OUT/sms.txt 2>&1 & SMS=$!
     run trip $P.TripTest; kill $SMS 2>/dev/null ;;
   restart)
+    # The same tests that ran on the computer. Android reads text patterns with another engine.
+    K=railcomet.core; run core $(ls core/src/test/kotlin/railcomet/core/*Test.kt | sed "s|.*/|$K.|; s|\.kt$||" | paste -sd, -)
     # A real restart with a journey running
     run before $P.BeforeRestart
     adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; clock; adb shell wm dismiss-keyguard

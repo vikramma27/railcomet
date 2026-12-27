@@ -20,13 +20,15 @@ class NoticeParser(private val stations: StationIndex) {
             if (BLOCK.containsMatchIn(text)) return listOf(event(Kind.BLOCK, null, null, dates(text, publishedAt).orEmpty(), raw.trim(), source, publishedAt, fetchedAt, text = t("Work on the line", "பாதைப் பணி")))
             return plain(t("The app could not find a train number in this notice.", "இந்த அறிவிப்பில் ரயில் எண் இல்லை."))
         }
-        val whole = kind(text.substring(0, marks.first().range.first))
+        // A list of trains belongs to the heading above it, until the next heading starts another list.
+        var head = text.substring(0, marks.first().range.first); val parts = ArrayList<Pair<String, String>>()
+        marks.forEachIndexed { i, m -> val all = text.substring(m.range.first, marks.getOrNull(i + 1)?.range?.first ?: text.length); val cut = LIST.find(all, m.value.length)?.range?.first
+            parts += all.substring(0, cut ?: all.length).trim().removeSuffix(";").replace(Regex("\\s*\\b\\d{1,2}[.)]\\s*$"), "") to head; if (cut != null) head = all.substring(cut) }
         return marks.flatMapIndexed { i, m ->
-            val part = text.substring(m.range.first, marks.getOrNull(i + 1)?.range?.first ?: text.length).trim().removeSuffix(";").replace(Regex("\\s*\\b\\d{1,2}[.)]\\s*$"), "")
+            val (part, top) = parts[i]; val list = LIST.findAll(top).lastOrNull()?.let { top.substring(it.range.first) }.orEmpty(); val whole = kind(list) ?: kind(top)
             // A list such as "Train Nos. 12635 & 12636 are cancelled": earlier numbers share the last one's words.
-            val rest = if (kind(part) == null && part.length < 28 && i < marks.lastIndex) (i + 1..marks.lastIndex).firstNotNullOfOrNull { k -> text.substring(marks[k].range.first, marks.getOrNull(k + 1)?.range?.first ?: text.length).takeIf { s -> kind(s) != null } } else null
-            val numbers = NUM.findAll(m.value).map { it.value }.toList()
-            numbers.map { one(it, part, rest ?: part, whole, raw, source, publishedAt, fetchedAt) }
+            val rest = if (kind(part) == null && part.length < 28) (i + 1..marks.lastIndex).takeWhile { parts[it].second == top }.firstNotNullOfOrNull { k -> parts[k].first.takeIf { s -> kind(s) != null } }?.takeIf { whole == null || kind(it) == whole } else null
+            NUM.findAll(m.value).map { it.value }.toList().map { one(it, part, rest ?: part, whole, list, text.substring(maxOf(0, m.range.first - 60), m.range.first), source, publishedAt, fetchedAt) }
         }.distinctBy { it.id }
     }
 
@@ -47,16 +49,22 @@ class NoticeParser(private val stations: StationIndex) {
         return listOf(event(Kind.SPECIAL, tamil, if (tamil == null) head else null, if (tamil == null) dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub).orEmpty() else emptyList(), e.original, e.source, pub, got, text = head).copy(id = id(e.id, "special")))
     }
 
-    private fun one(no: String, own: String, words: String, heading: Kind?, raw: String, src: Source, pub: Instant?, got: Instant): RailEvent {
+    /** [list] is the heading of the list the train stands in, [before] what comes right before its number. */
+    private fun one(no: String, own: String, words: String, heading: Kind?, list: String, before: String, src: Source, pub: Instant?, got: Instant): RailEvent {
         val name = NAME.find(own)?.groupValues?.get(1)?.trim()?.trim(',', '-', ' ')?.takeIf { it.length in 3..90 }
-        val k = kind(words) ?: heading
         fun unread(why: String) = event(Kind.NOTICE, no, name, emptyList(), own, src, pub, got, text = why, parsed = false)
         val unclear = t("The app could not read this notice with confidence. The original is below.", "இந்த அறிவிப்பை உறுதியாகப் படிக்க முடியவில்லை. மூலம் கீழே உள்ளது.")
-        if (k == null) return unread(unclear)
+        // "The rescheduling of Train No. 12635 stands cancelled" is the opposite of a cancelled train.
+        val off = OF.find(before)?.groupValues?.get(1)?.let { what -> if (Regex("(?i)\\b(?:withdrawn|revoked)\\b").containsMatchIn(own)) Kind.RESTORED else if (!Regex("(?i)\\bcancelled\\b").containsMatchIn(own)) null else if (what.contains("cancel", true)) return unread(unclear) else Kind.RESTORED }
+        if (off == null && clash(words)) return unread(unclear)
+        val said = kind(words); val k = off ?: said ?: heading ?: return unread(unclear)
+        if (k == Kind.RESTORED && PART.containsMatchIn(before.substringAfterLast(". ") + words)) return unread(unclear)
         // The day booking opens is not a day the train runs, and a train that leaves after midnight still belongs to the day it was due.
         val plain = OPENS.find(words)?.let { words.substring(0, it.range.first) } ?: words; val whole = dates(plain, pub); val due = if (k == Kind.RESCHEDULED) MOVED.find(plain)?.let { dates(plain.substring(0, it.range.first), pub) } else null
-        val d = if (due.isNullOrEmpty()) whole else due
-        if (d == null || (d.isEmpty() && k != Kind.RESTORED && k != Kind.SPECIAL)) return unread(t("The dates in this notice are not clear. The original is below.", "இந்த அறிவிப்பில் தேதிகள் தெளிவாக இல்லை. மூலம் கீழே உள்ளது."))
+        val seen = if (due.isNullOrEmpty()) whole else due
+        // "The following trains are cancelled on 5 January:" gives its day to every train below it.
+        val days = if (seen != null && seen.isEmpty() && said == null && off == null) dates(list, pub) else seen; val d = days.orEmpty()
+        if (d.isEmpty() && k != Kind.SPECIAL) return unread(t("The dates in this notice are not clear. The original is below.", "இந்த அறிவிப்பில் தேதிகள் தெளிவாக இல்லை. மூலம் கீழே உள்ளது."))
         val ev = { kd: Kind, from: String?, to: String?, skips: List<String>, delay: Int?, time: String?, s: String -> event(kd, no, name, d, own, src, pub, got, from, to, skips, delay, time, s) }
         return when (k) {
             Kind.PARTLY -> {
@@ -106,6 +114,21 @@ class NoticeParser(private val stations: StationIndex) {
     companion object {
         private val TRAIN = Regex("(?i)\\bTrain\\s*(?:No|Number)s?\\s*[.:]*\\s*\\d{5}(?:\\s*(?:/|,|&|and)\\s*\\d{5})*")
         private val NUM = Regex("\\d{5}")
+        /** What starts a new list of trains. */
+        private val LIST = Regex("(?i)\\b(?:(?:the\\s+)?following\\s+(?:\\w+\\s+){0,4}trains?|(?:(?:fully|partially|partly|short[- ]?)\\s*)?(?:cancelled|diverted|rescheduled|regulated|terminated|restored)\\s+trains?|(?:(?:full|partial|part|short)\\s+)?(?:cancellation|diversion|rescheduling|regulation|termination|extension|introduction|restoration)\\s+of\\s+(?:\\w+\\s+){0,2}trains?)\\b(?!\\s*no)")
+        private val OF = Regex("(?i)\\b(cancellation|rescheduling|diversion|regulation|(?:short[- ]?)?termination|delay)\\s+of\\s*(?:the\\s+)?$")
+        /** Words that take a change back. */
+        private val BACK = Regex("(?i)\\brestored\\b|\\bnot\\s+(?:be\\s+|been\\s+)?(?:fully\\s+|partially\\s+|partly\\s+)?(?:cancelled|diverted|rescheduled|regulated|short[- ]?terminated)\\b|\\bcancellation\\b.{0,80}\\b(?:withdrawn|revoked)\\b|\\b(?:run|operate)\\s+(?:as\\s+per\\s+(?:its\\s+|the\\s+|their\\s+)?(?:normal\\s+|usual\\s+|regular\\s+|original\\s+)?(?:schedule|timings?)\\b(?!\\s*(?:below|given|mentioned|attached|shown|:))|as\\s+(?:scheduled|usual|normal)\\b|normally\\b)")
+        /** Words that make one. */
+        private val CHANGED = Regex("(?i)\\bcancelled\\b|\\bdiverted\\b|\\bre-?scheduled\\b|\\bretimed\\b|\\bregulated\\b|\\bshort[- ]?(?:terminat|originat)|\\blate\\s+by\\b|\\bdelayed\\b")
+        /** An earlier change that is only being recalled. */
+        private val TOLD = Regex("(?i)\\b(?:(?:notified|announced|published|shown|declared|communicated|advised|intimated|informed)\\s+(?:earlier\\s+|already\\s+|previously\\s+)?(?:as|to\\s+be)|earlier|previously|already)\\s+(?:fully\\s+|partially\\s+|partly\\s+)?(?:cancelled|diverted|re-?scheduled|regulated|short[- ]?terminated)\\b")
+        /** A sentence about all the trains the notice does not name. */
+        private val OTHERS = Regex("(?i)\\b(?:all\\s+)?(?:the\\s+)?(?:other|remaining|rest\\s+of\\s+the)\\s+(?:\\w+\\s+){0,2}(?:trains?|services?)\\s+(?:will|shall|are|is)\\b[^.\\d]*?\\b(?:run|operate|running)\\s+(?:as\\s+(?:per|usual|scheduled|normal)|normally)\\b[^.\\d]*")
+        /** Something about the train is back, not the train. */
+        private val PART = Regex("(?i)\\b(?:stoppages?|halts?|coach(?:es)?|pantry|catering|reservations?)\\b.{0,60}\\brestored\\b|\\brestor\\w+\\s+of\\s+(?:the\\s+)?(?:stoppage|halt|coach)")
+        /** The words say that a train changes and that it runs as usual. Which day is which is for the reader to see. */
+        private fun clash(s: String): Boolean { val x = OTHERS.replace(s, " "); return BACK.containsMatchIn(x) && CHANGED.containsMatchIn(TOLD.replace(BACK.replace(x, " "), " ")) }
         private val NAME = Regex("(?i)^Train\\s*(?:No|Number)s?\\s*[.:]*\\s*\\d{5}(?:\\s*/\\s*\\d{5})?\\s*[,:-]?\\s*(.+?)(?=\\s+(?:scheduled|sch\\.|leaving|will|is|are|has|have|shall|stands?|of|on|from|which|that)\\b|\\(|\\s+\\d|$)")
         private val WORDS = Regex("(?i)\\b(weekly|bi-?weekly|tri-?weekly|daily|superfast|super fast|express|exp|mail|special|unreserved|fare|festival|passenger|memu|vande bharat|intercity|humsafar|sf|garib rath|duronto|rajdhani|shatabdi|jan)\\b")
         private val BLOCK = Regex("(?i)\\b(?:line|power|traffic|mega|corridor)\\s+block")
@@ -122,6 +145,14 @@ class NoticeParser(private val stations: StationIndex) {
         private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
         private val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
         private val DATE = Regex("(?i)\\b(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2}|\\d{2})\\b|\\b(20\\d{2})\\b|\\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b|\\b(\\d{1,2})\\b|\\b(to|till|until|upto|up to)\\b")
+        private const val WEEKDAY = "(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?"
+        /** What may stand between a date and the "to" of a range. */
+        private val NEXT = Regex("(?i)(?:[\\s,.;()\\-]|\\b(?:at|of|the|$WEEKDAY)\\b)*"); private val SINGLE = Regex("(?i)\\b$WEEKDAY\\b")
+        /** Why a train changes. The days of the work on the line are not the days of the train. */
+        private val WHY = Regex("(?i)\\b(?:due\\s+to|owing\\s+to|in\\s+view\\s+of|on\\s+account\\s+of|because\\s+of)\\b[^,;!:]*?(?=[,;!:]|\\.\\s|\\.?$)"); private val DAYISH = Regex("(?i)\\b\\d{1,2}[./-]\\d{1,2}[./-](?:20)?\\d{2}\\b|\\b\\d{1,2}\\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)")
+        private val FROM = Regex("(?i)(?:\\b(?:from|since|after|before|wef)|\\bw\\.\\s?e\\.\\s?f\\.?)\\s*:?\\s*$")
+        /** Days that are left out, or an end that is not given. */
+        private val LOOSE = Regex("(?i)\\b(?:except(?:ing)?|excluding|other\\s+than|barring|alternate\\s+days?|onwards?)\\b|\\bfurther\\s+(?:advice|notice|orders?|instructions?|intimation)\\b")
 
         private val PAIR = Regex("""(?<![\d/])(\d{3})(\d{2})\s*/\s*(\d{2})(?![\d/.:-])""")
         /** "12635/36" means 12635 and 12636. Only for neighbours, so that a day after a number is left alone. */
@@ -131,8 +162,8 @@ class NoticeParser(private val stations: StationIndex) {
         fun numbers(s: String): List<String> = NO.findAll(MONEY.replace(pairs(tidy(s)), " ")).flatMap { it.value.split('/') }.distinct().toList()
         fun tidy(s: String) = s.replace(Regex("[\\u00a0\\u2000-\\u200b\\u2028\\u2029\\u202f]"), " ").replace(Regex("[\\u2010-\\u2015\\u2212]"), "-").replace(Regex("[\\p{So}\\p{Sk}\\uFE0F\\u200D\\u20E3]"), " ").replace(Regex("(?i)(\\d{1,2})\\s*(?:st|nd|rd|th)\\b"), "$1").replace(Regex("\\s+"), " ").trim()
 
-        fun kind(s: String): Kind? = when {
-            Regex("(?i)restored|will\\s+not\\s+be\\s+cancelled|cancellation\\b.{0,80}\\b(?:withdrawn|revoked|cancelled)|(?:run|operate)\\s+as\\s+per\\s+(?:its\\s+|the\\s+)?(?:normal|usual|regular|original)?\\s*(?:schedule|timings?)").containsMatchIn(s) -> Kind.RESTORED
+        fun kind(text: String): Kind? { val s = OTHERS.replace(text, " "); return when {
+            BACK.containsMatchIn(s) -> if (clash(s)) null else Kind.RESTORED
             Regex("(?i)(?:partially|partly)\\s+cancelled|short[- ]?terminated|short[- ]?originat|commence\\s+(?:its\\s+)?(?:service|journey)\\s+(?:from|at)").containsMatchIn(s) -> Kind.PARTLY
             Regex("(?i)\\bcancelled\\b").containsMatchIn(s) -> Kind.CANCELLED
             Regex("(?i)\\bdiverted\\b|diverted\\s+route").containsMatchIn(s) -> Kind.DIVERTED
@@ -143,35 +174,47 @@ class NoticeParser(private val stations: StationIndex) {
             Regex("(?i)\\bspecials?\\b").containsMatchIn(s) && Regex("(?i)\\b(?:leav|depart|operat|introduc|notified)|\\bruns?\\b").containsMatchIn(s) && !CHANGE.containsMatchIn(s) -> Kind.SPECIAL
             Regex("(?i)\\bplatform\\s*(?:no\\.?|number)?\\s*\\d").containsMatchIn(s) -> Kind.PLATFORM
             else -> null
-        }
+        } }
         private fun clock(h: String, m: String, half: String): Int? { var a = h.toInt(); val b = m.toInt(); val p = half.lowercase(); if (p.startsWith("p") && a < 12) a += 12; if (p.startsWith("a") && a == 12) a = 0; return if (a in 0..23 && b in 0..59) a * 60 + b else null }
         private fun minutes(m: MatchResult?): Int? { if (m == null) return null; val g = m.groupValues; val v = if (g[4].isNotEmpty()) g[4].toInt() else g[1].toInt() * 60 + (g[2].toIntOrNull() ?: 0) + (g[3].toIntOrNull() ?: 0); return v.takeIf { it in 1..2880 } }
 
-        private class Group(val days: MutableList<Int>, var month: Int?, var year: Int?, val upTo: Boolean)
+        /** [at]: where it stands in the text. */
+        private class Group(val days: MutableList<Int>, var month: Int?, var year: Int?, val upTo: Boolean, val at: Int)
 
         /** Dates in a notice. Null means they are there but not clear; empty means there are none. */
         fun dates(s: String, published: Instant?): List<String>? {
             // Clock times and train numbers are not dates.
             var x = s.replace(TRAIN, " ").replace(Regex("(?i)\\b\\d{1,2}[.:]\\d{2}\\s*(?:hrs|hours|am|pm|a\\.m\\.|p\\.m\\.)\\.?"), " ; ").replace(Regex("(?i)\\b\\d{1,3}\\s*(?:min\\w*|hours?|hrs?|coach\\w*|km\\w*|trips?|services?|sleeper|general|ac)\\b"), " ").replace(Regex("(?i)platform\\s*(?:no\\.?|number)?\\s*\\d+"), " ").replace(Regex("\\b\\d{5}\\b"), " ").replace(Regex("(?i)press release.{0,30}\\d{3,}/\\d{4}-\\d{2}"), " ")
             x = x.replace(Regex("\\bmay\\s+(?:be|not|have|also|please|kindly)\\b"), " ")
-            val groups = mutableListOf<Group>(); var days = mutableListOf<Int>(); var to = false; var lastYearAt = -1; var bad = false
+            val why = WHY.findAll(x).filter { DAYISH.containsMatchIn(it.value) }.toList()
+            if (why.isNotEmpty()) { val rest = StringBuilder(x).also { b -> why.asReversed().forEach { b.replace(it.range.first, it.range.last + 1, " ; ") } }.toString()
+                if (DAYISH.containsMatchIn(rest)) { if (why.any { w -> Regex("^\\s*,\\s*\\d").containsMatchIn(x.substring(w.range.last + 1)) }) return null; x = rest } }
+            val groups = mutableListOf<Group>(); var days = mutableListOf<Int>(); var to = false; var lastYearAt = -1; var bad = false; var first = 0; var end = 0; var toEnd = 0; var till = -1
             for (m in DATE.findAll(x)) {
-                val g = m.groupValues
+                val g = m.groupValues; val here = end; if (g[7].isEmpty()) end = m.range.last + 1
+                // Between "to" and the date that ends the range nothing else may stand.
+                if (to && days.isEmpty() && (g[1].isNotEmpty() || g[5].isNotEmpty() || g[6].isNotEmpty()) && !NEXT.matches(x.substring(toEnd, m.range.first))) bad = true
+                if (till >= 0 && g[7].isEmpty()) { if (NEXT.matches(x.substring(till, m.range.first))) bad = true; till = -1 }
                 when {
-                    g[1].isNotEmpty() -> { if (days.isNotEmpty()) bad = true; val y = g[3].toInt().let { if (it < 100) 2000 + it else it }; groups += Group(mutableListOf(g[1].toInt()), g[2].toInt(), y, to); to = false; days = mutableListOf(); lastYearAt = groups.lastIndex }
+                    g[1].isNotEmpty() -> { if (days.isNotEmpty()) bad = true; val y = g[3].toInt().let { if (it < 100) 2000 + it else it }; groups += Group(mutableListOf(g[1].toInt()), g[2].toInt(), y, to, m.range.first); to = false; days = mutableListOf(); lastYearAt = groups.lastIndex }
                     g[4].isNotEmpty() -> { if (groups.isEmpty()) continue; val y = g[4].toInt(); var later = groups.last().month ?: continue; var yy = y; for (i in groups.lastIndex downTo lastYearAt + 1) { val q = groups[i]; if ((q.month ?: 1) > later) yy--; q.year = yy; later = q.month ?: later }; lastYearAt = groups.lastIndex }
                     g[5].isNotEmpty() -> { val mo = MONTHS.indexOf(g[5].lowercase().take(3)) + 1
-                        if (days.isEmpty()) { val after = Regex("^\\s*(\\d{1,2})\\s*,?\\s*(20\\d{2})").find(x.substring(m.range.last + 1)); if (after == null) continue; groups += Group(mutableListOf(after.groupValues[1].toInt()), mo, null, to) } else groups += Group(days, mo, null, to)
+                        if (days.isEmpty()) { val after = Regex("^\\s*(\\d{1,2})\\s*,?\\s*(20\\d{2})").find(x.substring(m.range.last + 1)); if (after == null) continue; groups += Group(mutableListOf(after.groupValues[1].toInt()), mo, null, to, m.range.first) } else groups += Group(days, mo, null, to, first)
                         days = mutableListOf(); to = false }
-                    g[6].isNotEmpty() -> { if (groups.isNotEmpty() && groups.last().year == null && groups.last().days.size == 1 && x.substring(m.range.last + 1).matches(Regex("^\\s*,?\\s*20\\d{2}.*")) && x.substring(0, m.range.first).trimEnd().lowercase().let { a -> MONTHS.any { a.endsWith(it) } || a.endsWith("ary") || a.endsWith("ber") }) continue; days += g[6].toInt() }
-                    else -> { if (days.isNotEmpty() && groups.isEmpty()) { groups += Group(days, null, null, false); days = mutableListOf(); to = true } else if (days.isNotEmpty()) { groups += Group(days, null, null, to); days = mutableListOf(); to = true } else to = groups.isNotEmpty() }
+                    g[6].isNotEmpty() -> { if (groups.isNotEmpty() && groups.last().year == null && groups.last().days.size == 1 && x.substring(m.range.last + 1).matches(Regex("^\\s*,?\\s*20\\d{2}.*")) && x.substring(0, m.range.first).trimEnd().lowercase().let { a -> MONTHS.any { a.endsWith(it) } || a.endsWith("ary") || a.endsWith("ber") }) continue; if (days.isEmpty()) first = m.range.first; days += g[6].toInt() }
+                    // "from Madurai to Chennai" and "due to" say nothing about days.
+                    !NEXT.matches(x.substring(here, m.range.first)) -> { if (groups.isNotEmpty() && !m.value.equals("to", true)) till = m.range.last + 1 }
+                    else -> { toEnd = m.range.last + 1; if (days.isNotEmpty()) { groups += Group(days, null, null, to && groups.isNotEmpty(), first); days = mutableListOf(); to = true } else to = groups.isNotEmpty() }
                 }
             }
             if (groups.none { it.month != null }) return if (Regex("(?i)\\b(?:today|tomorrow|until\\s+further|till\\s+further)\\b").containsMatchIn(s)) null else emptyList()
             // "5 to 9 January": the first part borrows the month.
             for (i in groups.lastIndex - 1 downTo 0) if (groups[i].month == null) { groups[i].month = groups[i + 1].month; if (groups[i].year == null) groups[i].year = groups[i + 1].year }
             groups.removeAll { it.month == null }
-            if (bad) return null
+            if (bad || LOOSE.containsMatchIn(s)) return null
+            // "From 5 January" without an end is not one day, and "every Sunday from 5 to 30 January" is not 26 days.
+            if (groups.indices.any { i -> !groups[i].upTo && groups.getOrNull(i + 1)?.upTo != true && FROM.containsMatchIn(x.substring(0, groups[i].at)) }) return null
+            if (groups.any { it.upTo } && SINGLE.containsMatchIn(x.replace(Regex("(?i)\\(\\s*$WEEKDAY\\s*\\)"), " "))) return null
             val base = published?.ist()?.toLocalDate()
             val out = sortedSetOf<LocalDate>(); var prev: LocalDate? = null
             val wd = DAYS.indices.filter { Regex("(?i)\\b${DAYS[it]}s\\b").containsMatchIn(s) }.map { it + 1 }

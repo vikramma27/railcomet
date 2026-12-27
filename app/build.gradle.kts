@@ -40,6 +40,8 @@ android {
         }
     }
     buildFeatures { compose = true; buildConfig = true }
+    // The tests of the core run on the phone too: Android has its own engine for text patterns, and it is stricter than the one on a computer.
+    sourceSets { getByName("androidTest") { kotlin.srcDir("../core/src/test/kotlin"); resources.srcDir("../core/src/test/resources") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES") }
     lint { abortOnError = true; warningsAsErrors = false; disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }

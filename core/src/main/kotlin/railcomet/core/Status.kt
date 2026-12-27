@@ -78,7 +78,7 @@ object LiveEvents {
         val l = k.data; val day = listOfNotNull(l.startDate); val at = instant(l.reportedAt) ?: k.time
         return when {
             l.state == "cancelled" -> NoticeParser.event(Kind.CANCELLED, l.trainNo, l.trainName, day, "${k.source.name}: cancelled", k.source, at, k.time)
-            (l.state == "running" || l.state == "not_started") && (l.delayMin ?: 0) > 0 -> NoticeParser.event(Kind.DELAYED, l.trainNo, l.trainName, day, "${k.source.name}: ${l.delayMin} min late" + (l.lastStation?.let { " after $it" } ?: ""), k.source, at, k.time, null, null, emptyList(), l.delayMin, null)
+            (l.state == "running" || l.state == "not_started") && l.delayMin != null -> NoticeParser.event(Kind.DELAYED, l.trainNo, l.trainName, day, "${k.source.name}: ${l.delayMin.coerceAtLeast(0)} min late" + (l.lastStation?.let { " after $it" } ?: ""), k.source, at, k.time, null, null, emptyList(), l.delayMin.coerceAtLeast(0), null)
             else -> null
         }
     }
@@ -86,7 +86,7 @@ object LiveEvents {
     fun of(k: Kept<Board>, tt: Timetable): List<RailEvent> = k.data.rows.mapNotNull { r ->
         val here = instant(r.schDep ?: r.schArr)?.ist()?.toLocalDate() ?: return@mapNotNull null; val off = tt.train(r.trainNo)?.stop(k.data.station)?.let { (it.at ?: 0) / 1440 } ?: return@mapNotNull null; val day = listOf(here.minusDays(off.toLong()).toString())
         if (r.state == "cancelled") NoticeParser.event(Kind.CANCELLED, r.trainNo, r.trainName, day, "${k.source.name}: cancelled", k.source, k.time, k.time)
-        else if ((r.delayMin ?: 0) > 0) NoticeParser.event(Kind.DELAYED, r.trainNo, r.trainName, day, "${k.source.name}: ${r.delayMin} min late at ${k.data.station}", k.source, k.time, k.time, null, null, emptyList(), r.delayMin, null) else null
+        else if (r.delayMin != null) NoticeParser.event(Kind.DELAYED, r.trainNo, r.trainName, day, "${k.source.name}: ${r.delayMin.coerceAtLeast(0)} min late at ${k.data.station}", k.source, k.time, k.time, null, null, emptyList(), r.delayMin.coerceAtLeast(0), null) else null
     }
 }
 

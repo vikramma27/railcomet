@@ -3,7 +3,8 @@ package railcomet.core
 /** Finds stations and trains even when they are misspelt. */
 object Fuzzy {
     private val drop = Regex("\\b(jn|junction|jnc|terminus|railway|station|city|the|dr|m\\.?g\\.?r\\.?|puratchi|thalaivar|ksr|smvt|sir|m)\\b")
-    fun norm(s: String): String = s.lowercase().replace('&', ' ').replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+    /** Tamil vowels can be typed as one sign or as two that look the same, so both become one. */
+    fun norm(s: String): String = (if (s.all { it < '\u0080' }) s else java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC)).lowercase().replace('&', ' ').replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
     /** Sounds that English spellings of Tamil names write in many ways: Tiruchchirappalli, Trichy, Thiruchirapalli. */
     fun sound(s: String): String {
         var x = norm(s).replace(drop, " ").replace(" ", "")
@@ -46,7 +47,8 @@ class StationIndex(val all: List<Station>) {
         "chennai central" to "MAS", "dr mgr chennai central" to "MAS", "mgr chennai central" to "MAS", "puratchi thalaivar dr mgr central" to "MAS", "puratchi thalaivar dr m g r central" to "MAS", "madras central" to "MAS", "central" to "MAS",
         "chennai egmore" to "MS", "egmore" to "MS", "chennai beach" to "MSB", "beach" to "MSB", "ksr bengaluru" to "SBC", "bengaluru" to "SBC", "bangalore" to "SBC", "smvt bengaluru" to "SMVB", "sir m visvesvaraya terminal" to "SMVB",
         "trichy" to "TPJ", "tiruchi" to "TPJ", "tiruchirappalli" to "TPJ", "tiruchchirappalli" to "TPJ", "madurai" to "MDU", "coimbatore" to "CBE", "nellai" to "TEN", "tirunelveli" to "TEN", "kovai" to "CBE", "villupuram" to "VM", "viluppuram" to "VM", "thiruvananthapuram central" to "TVC", "nagercoil" to "NCJ", "tuticorin" to "TN", "thoothukudi" to "TN",
-    )
+        "கோவை" to "CBE", "நெல்லை" to "TEN", "எழும்பூர்" to "MS", "எக்மோர்" to "MS", "சென்ட்ரல்" to "MAS",
+    ).mapKeys { Fuzzy.norm(it.key) }
     operator fun get(code: String?) = byCode[code]
     fun name(code: String?) = byCode[code]?.label ?: code ?: "?"
     /** Strict on purpose: a notice's station must be recognised, not guessed. */
@@ -65,7 +67,7 @@ class StationIndex(val all: List<Station>) {
         val code = q.trim().uppercase()
         val own = alias[n]
         return all.mapNotNull { s ->
-            val k = when { s.code == own -> -2; s.code == code -> if (code.length >= 2) -1 else 9; s.ta != null && Fuzzy.norm(s.ta).startsWith(n) -> 0; else -> Fuzzy.score(q, s.name) } ?: return@mapNotNull null
+            val k = when { s.code == own -> -2; s.code == code -> if (code.length >= 2) -1 else 9; s.ta != null && Fuzzy.norm(s.ta).startsWith(n) -> 0; s.ta != null && Fuzzy.norm(s.ta).contains(" $n") -> 1; else -> Fuzzy.score(q, s.name) } ?: return@mapNotNull null
             Triple(k, s.name.length, s)
         }.sortedWith(compareBy({ it.first }, { it.second })).take(limit).map { it.third }
     }

@@ -12,6 +12,11 @@ class TimetableTest {
         repeat(3000) { tt.plus(DAYTRAIN.copy(no = "${30000 + it}")) }; go.set(false); r.join(); assertNull(bad.get()); assertEquals(3001, tt.size)
     }
     @Test fun misspeltStations() { for ((q, c) in listOf("trichy" to "TPJ", "Thiruchirapalli" to "TPJ", "tirunelvelli" to "TEN", "villipuram" to "VM", "chenglpattu" to "CGL", "egmore" to "MS", "madras egmore" to "MS", "dindugal" to "DG", "மதுரை" to "MDU", "tuticorin" to "TN", "mdu" to "MDU")) assertEquals(q, c, STN.search(q).firstOrNull()?.code) }
+    /** Names as people type them in Tamil: the second word alone, the everyday name, and vowels typed as two signs. */
+    @Test fun stationsInTamil() {
+        val s = StationIndex(listOf(Station("CBE", "Coimbatore Junction", "கோயம்புத்தூர் சந்திப்பு", 11.0, 76.97), Station("KMU", "Kumbakonam", "கும்பகோணம்", 10.95, 79.39), Station("MSB", "Chennai Beach", "சென்னை கடற்கரை", 13.09, 80.29), Station("MS", "Chennai Egmore", "சென்னை எழும்பூர்", 13.08, 80.26), Station("TEN", "Tirunelveli Junction", "திருநெல்வேலி சந்திப்பு", 8.73, 77.71)))
+        for ((q, c) in listOf("கோவை" to "CBE", "நெல்லை" to "TEN", "எழும்பூர்" to "MS", "எழும்" to "MS", "கடற்கரை" to "MSB", "கும்பக\u0bc7\u0bbeணம்" to "KMU", "கும்பகோ" to "KMU", "திருநெல்" to "TEN")) assertEquals(q, c, s.search(q).firstOrNull()?.code)
+    }
     @Test fun noticeNames() { for ((q, c) in listOf("Dr MGR Chennai Central" to "MAS", "KSR Bengaluru" to "SBC", "Tiruchchirappalli" to "TPJ", "Villupuram Jn" to "VM", "Chennai Egmore" to "MS")) assertEquals(q, c, STN.resolve(q)); assertNull(STN.resolve("Nowhere Town")) }
     @Test fun trainsByNumberAndName() { assertEquals("12635", TT.search("vaigi").first().no); assertEquals("12635", TT.search("126").first().no); assertEquals("12637", TT.search("pandiyan").first().no); assertTrue(TT.search("zzzz").isEmpty()) }
     @Test fun betweenStations() { assertEquals(listOf("12635", "12637"), TT.between("MS", "MDU", mon).map { it.train.no }); assertEquals(listOf("12637"), TT.between("MS", "MDU", mon, "SL").map { it.train.no }); assertEquals(listOf("12635"), TT.between("MS", "MDU", mon, null, 720..900).map { it.train.no }); assertTrue(TT.between("MDU", "MS", mon).isEmpty()) }
