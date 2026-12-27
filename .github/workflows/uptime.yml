@@ -1,0 +1,52 @@
+name: Uptime
+# Asks the server every ten minutes whether it is working. When it is not, an issue is opened here, and GitHub mails
+# the owner about it. When it works again, the issue is closed. GitHub may start a planned run some minutes late.
+on:
+  schedule: [{ cron: '4,14,24,34,44,54 * * * *' }]
+  workflow_dispatch:
+  push: { paths: ['.github/workflows/uptime.yml'], branches: [main] }
+permissions: { issues: write, actions: write }
+concurrency: { group: uptime }
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SERVER: https://railcomet.wagtongue.workers.dev
+      PAGE: https://vikramma27.github.io/railcomet
+      TITLE: The server needs a look
+    steps:
+      - name: Ask three times before calling it down
+        id: ask
+        run: |
+          for turn in 1 2 3; do
+            answer=$(curl -sS -m 20 "$SERVER/v1/up" 2>&1 || true)
+            if jq -e '.ok == true' <<<"$answer" >/dev/null 2>&1; then well=yes; break; fi
+            well=no; [ $turn = 3 ] || sleep 75
+          done
+          # The page the app is installed from, and the small file that tells the app where the server is.
+          page=yes; for file in "" server.json; do curl -fsS -m 20 --retry 2 -o /dev/null "$PAGE/$file" || page=no; done
+          { echo "well=$well"; echo "page=$page"; echo "answer<<END"; head -c 1500 <<<"$answer"; echo; echo "END"; } >> "$GITHUB_OUTPUT"
+          echo "server: $well, page: $page"; head -c 600 <<<"$answer"
+      - name: Open or close the issue
+        env:
+          WELL: ${{ steps.ask.outputs.well }}
+          PAGE_UP: ${{ steps.ask.outputs.page }}
+          ANSWER: ${{ steps.ask.outputs.answer }}
+        run: |
+          open=$(gh api "repos/$REPO/issues?state=open&per_page=100" --jq "[.[] | select(.title == env.TITLE and .user.login == \"github-actions[bot]\")][0].number // empty")
+          if [ "$WELL" = yes ] && [ "$PAGE_UP" = yes ]; then
+            [ -z "$open" ] || gh issue close "$open" -R "$REPO" -c "Everything works again since $(TZ=Asia/Kolkata date '+%-d %b, %H:%M') IST."
+          elif [ -z "$open" ]; then
+            down=$(jq -r '.parts // {} | to_entries[] | select(.value.state == "down") | .key' <<<"$ANSWER" 2>/dev/null | paste -sd, | sed 's/,/, /g' || true)
+            { echo "Seen at $(TZ=Asia/Kolkata date '+%-d %b, %H:%M') IST, after asking three times."; echo
+              echo "- Server: $([ "$WELL" = yes ] && echo working || echo "not well${down:+ ($down)}")"; echo "- Page: $([ "$PAGE_UP" = yes ] && echo working || echo "not reachable")"; echo
+              echo "What to do is in docs/maintenance.md, under \"The server needs a look\". This issue closes by itself when everything works again."; echo; echo '```'; echo "$ANSWER"; echo '```'; } > body.md
+            gh issue create -R "$REPO" -t "$TITLE" -F body.md
+          fi
+      - name: Keep this watch switched on
+        # GitHub stops planned runs after 60 days without a commit. Switching it on again starts those days anew.
+        if: always()
+        run: '[ "$(date +%H%M | cut -c1-3)" != "034" ] || gh api -X PUT "repos/$REPO/actions/workflows/uptime.yml/enable"'

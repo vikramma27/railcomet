@@ -27,7 +27,23 @@ Open **More**, **Where the facts come from** in the app. Each source shows its s
 | Needs you | The service rejected your key | Make a new key on that service's site and save it (next section) |
 | Not answering | The service is down or its answers changed shape | Wait a day. If it stays, the code needs a change |
 | Railway posts: not answering | FxTwitter often fails for a few minutes. The server keeps trying and catches up | Nothing. If it lasts days, use the X app's notifications as in the setup guide |
-| No word from your server | The phone cannot reach your server | Check the internet, then <https://www.cloudflarestatus.com> |
+| No word from the server | The phone cannot reach the server | Check the internet, then <https://www.cloudflarestatus.com> |
+
+### The server needs a look
+
+GitHub asks the server every ten minutes whether it is working (`.github/workflows/uptime.yml`). It asks three times before it calls anything down. Then it opens an issue with the title "The server needs a look", and GitHub sends you a mail. The issue closes by itself when everything works again. The website shows the same state above its three steps.
+
+| The issue names | What it means | What to do |
+|---|---|---|
+| clock | The server's own timer has not run for a quarter of an hour | Look at <https://www.cloudflarestatus.com>. If all is well there, deploy again: `npx wrangler deploy` in `server` |
+| posts | No answer about @GMSRailway for two hours | Usually passes by itself. If it lasts a day, FxTwitter has changed or closed |
+| cancelled | The list of cancelled trains is three hours old | Look at irctc.dev under "Things that run out" |
+| push | Google does not take messages any more | Check the Firebase key, then save it again as below |
+| no part at all | The server does not answer | Free plans stop at 100,000 requests a day and start again at 05:30 IST |
+
+If the server ever has to move to another address, change `site/server.json`. Every installed app reads it when the old address stops answering, and connects to the new one by itself.
+
+When this repository is made private, move the watch and the website to the small public one first. Watching every ten minutes would use up a private repository's free minutes.
 
 ### Saving a new key
 

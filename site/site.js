@@ -36,6 +36,9 @@
     if (v.cam) { const c = v.cam(k); Scene.look({ speed: 3, ...c, dist: c.dist * (wide() ? 1 : 1.12), head: c.head + (!wide() && id === 'top' ? 44 : 0), cy }); } v.tick && v.tick(k);
   };
 
+  // Whether the server behind the app is well right now. Nothing is said when that cannot be found out.
+  fetch('server.json').then(r => r.json()).then(j => fetch(j.server + '/v1/up')).then(r => r.json()).then(u => { const e = $('#up'); e.dataset.state = u.state; e.textContent = { ok: 'Live service: working now', partly: 'Live service: working, but one source is not answering', down: 'Live service: having trouble. The app still shows what it has saved' }[u.state] || ''; e.hidden = !e.textContent; }).catch(() => {});
+
   // Only call it a download once there is a file to download.
   fetch('https://api.github.com/repos/vikramma27/railcomet/releases?per_page=1').then(r => r.ok ? r.json() : []).then(([r]) => {
     const a = r && r.assets.find(x => /^railcomet[-.\d]*\.apk$/i.test(x.name)); if (!a) return;

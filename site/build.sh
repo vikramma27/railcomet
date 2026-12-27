@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out="${1:-_site}"
 mkdir -p "$out/scene" "$out/demo"
-cp -r site/index.html site/site.css site/site.js site/icon.svg site/vendor "$out/"
+cp -r site/index.html site/site.css site/site.js site/icon.svg site/server.json site/vendor "$out/"
 [ -f site/poster.jpg ] && cp site/poster.jpg "$out/"
 cp design/data.js design/scene.js design/station.js "$out/scene/"
 cp design/* "$out/demo/"

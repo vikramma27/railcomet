@@ -31,7 +31,7 @@ class JourneyTest {
     @Test fun aFarMastIsRejected() { val k = tracker(); k.add(gps(100.0, 900)); assertFalse(k.add(mast(400.0, 905))); assertEquals(100.0, k.now(t(900)).km, 2.0); assertTrue(k.add(mast(106.0, 906))) }
     /** A list made years ago holds masts that have moved. One of them alone may neither ring the alarm early nor hold it back. */
     @Test fun oneWronglyListedMastIsNotBelieved() {
-        fun old(km: Double, min: Int) = mast(km, min).copy(sure = false)
+        fun old(km: Double, min: Int) = mast(km, min).copy(sure = false); val tpj = route.km("TPJ")!!
         val k = tracker(); assertFalse("the very first mast says the train is almost there", k.add(old(end - 5, 900))); assertFalse(WakeRule.check(k, plan, t(900)).ring); assertFalse("still the same mast", k.add(old(end - 5, 902)))
         assertFalse("the next one is somewhere else", k.add(old(tpj - 40, 1060))); assertTrue("and the one after that agrees with it", k.add(old(tpj - 33, 1064))); assertEquals(Guide.TOWER, k.now(t(1064)).guide); assertEquals(tpj - 33, k.now(t(1064)).km, 2.0)
         val m = tracker(); assertTrue("two masts at once agree with each other", m.add(mast(tpj, 1105)))

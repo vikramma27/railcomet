@@ -32,7 +32,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 @Serializable data class Settings(
-    val tamil: Boolean = false, val theme: String = "auto", val calm: Boolean = false, val quiet: Quiet = Quiet(), val delayMin: Int = 10, val news: Boolean = true, val welcomed: Boolean = false,
+    val tamil: Boolean = false, val theme: String = "auto", val calm: Boolean = false, val quiet: Quiet = Quiet(), val delayMin: Int = 10, val news: Boolean = true, val welcomed: Boolean = false, /** The page where some phones let an app start by itself was opened. Android cannot say whether it was switched on. */ val autostart: Boolean = false,
     val alarmKm: Double = 30.0, val alarmMin: Int = 25, val towers: Boolean = true, val server: String? = null, val token: String? = null, val phone: String = UUID.randomUUID().toString(),
 )
 /** What the app remembers about its own work. */
@@ -371,6 +371,6 @@ object Repo {
         val p = Vault.unpack(file, pw)?.let { runCatching { J.decodeFromString(Pack.serializer(), it.toString(Charsets.UTF_8)) }.getOrNull() } ?: return@withContext null
         p.files.forEach { (id, b) -> if (id.matches(Regex("[A-Za-z0-9-]{1,80}"))) Vault.save(app, id, android.util.Base64.decode(b, android.util.Base64.NO_WRAP)) }
         val allowed = setOf("watch", "ticket", "paper", "trip", "recent", "mast", "train"); items.put(p.items.filter { it.first in allowed }.map { Item(it.first, it.second, it.third, System.currentTimeMillis()) })
-        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> set { o -> n.copy(phone = o.phone, server = o.server, token = o.token, welcomed = true) } } }; tt.plus(list("train", Train.serializer())); table.value++; heard(); Push.start(app); p.items.size
+        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> set { o -> n.copy(phone = o.phone, server = o.server, token = o.token, welcomed = true, autostart = o.autostart) } } }; tt.plus(list("train", Train.serializer())); table.value++; heard(); Push.start(app); p.items.size
     }
 }
