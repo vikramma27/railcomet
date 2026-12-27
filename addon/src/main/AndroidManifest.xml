@@ -12,7 +12,7 @@
         <receiver android:name=".SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS"><intent-filter android:priority="1"><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter></receiver>
         <service android:name=".PostListener" android:exported="true" android:label="@string/listener" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
-            <!-- Only ordinary alerts, never ongoing or silent ones. -->
+            <!-- Never ongoing ones. Silent ones count, because the owner may have silenced the X app. -->
             <meta-data android:name="android.service.notification.default_filter_types" android:value="alerting|conversations|silent" />
         </service>
     </application>

@@ -2,6 +2,7 @@ package io.github.vikramma27.railcomet.addon
 
 import android.app.Notification
 import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
@@ -28,7 +29,10 @@ class SmsReceiver : BroadcastReceiver() {
 class PostListener : NotificationListenerService() {
     private val seen = LinkedHashSet<Int>()
     override fun onListenerConnected() { runCatching { activeNotifications?.forEach(::look) } }
+    /** Android sometimes lets go of a listener, for example to save memory. Whatever arrived meanwhile is read on the way back. */
+    override fun onListenerDisconnected() = back(this)
     override fun onNotificationPosted(n: StatusBarNotification) = look(n)
+    companion object { fun back(c: Context) { runCatching { requestRebind(ComponentName(c, PostListener::class.java)) } } }
     private fun look(n: StatusBarNotification) {
         val e = n.notification?.extras ?: return; val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString(); val texts = listOfNotNull(e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT)).map { it.toString() }
         for (t in texts) if (Pass.post(n.packageName, title, t) && seen.add(t.hashCode())) { if (seen.size > 60) seen.remove(seen.first()); Pass.send(this, "x", t, n.notification.`when`.takeIf { it > 0 } ?: n.postTime) }
