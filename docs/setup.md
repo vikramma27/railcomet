@@ -54,7 +54,7 @@ If Play Protect blocks the add-on, leave it out. Sharing a ticket message to Rai
 2. Tap **Try the alarm sound** once.
 3. On the train, tap **I'm on the train, follow it**.
 
-The alarm rings at whichever comes first. Without GPS it uses phone masts, and without those it uses the timetable and rings early. It cannot ring if the phone is switched off.
+The alarm rings at whichever comes first. Without GPS it uses phone masts, and without those it uses the timetable and rings early. It cannot ring if the phone is switched off. If the phone restarts on the way, unlock it once so that Railcomet can put the alarm back.
 
 ### Phone masts, for places without GPS
 

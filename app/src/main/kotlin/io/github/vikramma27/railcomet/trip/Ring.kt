@@ -9,6 +9,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -31,7 +32,7 @@ import railcomet.core.t
 
 /** A real alarm: it plays on the alarm channel, so silent mode does not stop it, and grows louder until someone stops it. */
 class RingService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var player: MediaPlayer? = null; private var lock: PowerManager.WakeLock? = null; private var level = -1
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var player: MediaPlayer? = null; private var lock: PowerManager.WakeLock? = null; private var level = -1; private var tone: ToneGenerator? = null
     override fun onBind(i: Intent?): IBinder? = null
     override fun onStartCommand(i: Intent?, f: Int, s: Int): Int {
         if (i?.action == "stop") { quiet(); return START_NOT_STICKY }
@@ -50,12 +51,14 @@ class RingService : Service() {
         lock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "railcomet:alarm").apply { acquire(12 * 60_000L) }; val am = getSystemService(AudioManager::class.java)
         // An alarm volume of nearly nothing would let someone sleep past their stop.
         runCatching { val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); level = am.getStreamVolume(AudioManager.STREAM_ALARM); if (level < max * 6 / 10) am.setStreamVolume(AudioManager.STREAM_ALARM, max * 6 / 10, 0) else level = -1 }
-        val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-        player = runCatching { MediaPlayer().apply { setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); setDataSource(this@RingService, uri); isLooping = true; setVolume(.35f, .35f); prepare(); start() } }.getOrNull()
+        // The phone's alarm sound may be set to none or its file may be gone. Then the ringtone is tried, and at last a tone that needs no file.
+        val sounds = listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION).mapNotNull { k -> runCatching { RingtoneManager.getActualDefaultRingtoneUri(this, k) }.getOrNull() }
+        player = sounds.firstNotNullOfOrNull { uri -> val m = MediaPlayer(); runCatching { m.apply { setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); setDataSource(this@RingService, uri); isLooping = true; setVolume(.35f, .35f); prepare(); start() } }.onFailure { m.release() }.getOrNull() }
+        if (player == null) scope.launch { tone = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 100) }.getOrNull(); while (tone != null) { runCatching { tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 700) }; delay(1000) } }
         val v = getSystemService(Vibrator::class.java); runCatching { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 400, 700, 900), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
         scope.launch { for (k in 1..13) { delay(1500); val x = .35f + k * .05f; runCatching { player?.setVolume(x, x) } } }; scope.launch { delay(10 * 60_000); val r = ringing.value; quiet(); if (r != null && !r.test) Notify.care(this@RingService, t("The alarm for ${r.to} rang for 10 minutes and stopped by itself.", "${r.to} அலாரம் 10 நிமிடம் ஒலித்துத் தானாக நின்றது.")) }
     }
-    private fun quiet() { runCatching { player?.stop(); player?.release() }; player = null; getSystemService(Vibrator::class.java).cancel(); if (level >= 0) runCatching { getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, level, 0) }; level = -1; lock?.takeIf { it.isHeld }?.release(); lock = null; ringing.value = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); Notify.cancel(this, Notify.ALARM_ID); stopSelf() }
+    private fun quiet() { runCatching { player?.stop(); player?.release() }; player = null; runCatching { tone?.stopTone(); tone?.release() }; tone = null; getSystemService(Vibrator::class.java).cancel(); if (level >= 0) runCatching { getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, level, 0) }; level = -1; lock?.takeIf { it.isHeld }?.release(); lock = null; ringing.value = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); Notify.cancel(this, Notify.ALARM_ID); stopSelf() }
     override fun onDestroy() { if (ringing.value != null) quiet(); scope.cancel(); super.onDestroy() }
     data class Ring(val trip: String?, val to: String?, val coach: String?, val km: Double?, val min: Double?, val why: String, val test: Boolean)
     companion object {

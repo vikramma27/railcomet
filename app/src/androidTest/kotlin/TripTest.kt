@@ -50,6 +50,19 @@ class TripTest : Phone() {
     }
     @Test fun lostSignalNearTheStopRingsEarly() { val t = trip(45, km = 30.0, min = 25); open(false); main { act.track(t) }; Thread.sleep(3000); val early = Journeys.backstop(t, Repo.now()); assertNotNull(early); assertTrue("without any signal it rings before the chosen 25 minutes", early!!.isBefore(Repo.now().plusSeconds((45 - 25) * 60L))) }
     @Test fun aLateTrainMovesTheAlarm() { val t = trip(200); val before = Journeys.backstop(t, Repo.now())!!; Fake.lives = mapOf("12635" to Made.live(delay = 60)); wait { Repo.forget(); Repo.live("12635") }; until("the delay") { Repo.trips.value.first().delay == 60 }; val after = Journeys.backstop(Repo.trips.value.first(), Repo.now())!!; assertEquals(60.0, (after.epochSecond - before.epochSecond) / 60.0, 15.0) }
+    /** The phone slept or lost its signal long ago, so what it last knew may not postpone the alarm. */
+    @Test fun anOldPositionDoesNotHoldTheAlarmBack() {
+        val t = trip(90); open(false); val k = Journeys.tracker(t)!!; val w = k.now(Repo.now()).copy(guide = Guide.GPS); val c = WakeRule.check(k, t.plan, Repo.now()).copy(ring = false, guide = Guide.GPS, minLeft = 90.0)
+        fun ring() = ctx.sendBroadcast(Intent(ctx, AlarmReceiver::class.java).setAction("ring").putExtra("trip", t.id))
+        Journeys.now.value = Now(t, w, c, null, null, null, null); ring(); Thread.sleep(3000); assertNull("a position from just now knows better", RingService.ringing.value)
+        Journeys.now.value = Now(t, w, c, null, null, null, null, SystemClock.elapsedRealtime() - 20 * 60_000); ring(); until("the alarm") { RingService.ringing.value != null }; RingService.stop(ctx)
+    }
+    @Test fun thePhoneStaysAwakeOnlyWhileFollowing() { val t = trip(200); open(false); main { act.track(t) }; until("staying awake", 30) { sh("dumpsys power").contains("railcomet:trip") }; wait { Journeys.end(ctx, t.id) }; until("sleep again", 20) { !sh("dumpsys power").substringAfter("Wake Locks:").substringBefore("Suspend Blockers").contains("railcomet:trip") } }
+    @Test fun aStoppedJourneyOffersToGoOn() { val t = trip(200); wait { Repo.saveTrip(t.copy(tracking = true, lastAt = Repo.now().minusSeconds(1800).toString())) }; until("saved") { Repo.trips.value.any { it.tracking } }; wait { Journeys.rearm(ctx) }; until("the question") { title(Notify.START_ID) == "Continue your journey?" }; assertTrue(big(Notify.START_ID)!!, big(Notify.START_ID)!!.contains("still set")); until("not following") { Repo.trips.value.none { it.tracking } } }
+    @Test fun ringsEvenWhenThePhoneHasNoAlarmSound() {
+        val keys = listOf("alarm_alert", "ringtone", "notification_sound"); val old = keys.associateWith { sh("settings get system $it").trim() }
+        try { keys.forEach { sh("settings put system $it content://media/internal/audio/media/999999") }; open(false); main { RingService.start(act, null) }; until("a sound", 15) { sounding() }; RingService.stop(ctx); until("silence") { !sounding() } } finally { old.forEach { (k, v) -> if (v == "null" || v.isEmpty()) sh("settings delete system $k") else sh("settings put system $k $v") } }
+    }
     @Test fun theTestSoundCanBeStopped() { trip(200); open(false); go(P.ALARM, "12635", Made.DAY, "MDU"); shot("alarm-page"); main { RingService.start(act, null) }; until("the sound", 10) { sounding() }; calm(); see("Alarm test"); shot("alarm-test"); tap("Stop the alarm"); until("silence") { !sounding() } }
     @Test fun aLowBatteryOnTheWayIsSaidOnce() {
         val t = trip(200); open(false)

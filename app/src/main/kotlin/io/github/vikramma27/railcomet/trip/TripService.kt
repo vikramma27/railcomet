@@ -15,6 +15,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.telephony.CellInfo
 import android.telephony.CellInfoGsm
 import android.telephony.CellInfoLte
@@ -41,16 +42,18 @@ import java.time.Instant
 class TripService : Service(), LocationListener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var trip: Trip? = null; private var tracker: Tracker? = null; private var saved = 0L; private var slow = false; private var warned = false; private var speed: Double? = null
     override fun onBind(i: Intent?): IBinder? = null
+    /** Without this the phone may sleep in a coach with no GPS, and nobody would listen to the masts. */
+    private val lock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "railcomet:trip").apply { setReferenceCounted(false) } }
     private val lm by lazy { getSystemService(LocationManager::class.java) }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
         val first = Notify.base(this, Notify.TRIP).setContentTitle(t("Following your train", "உங்கள் ரயிலைப் பின்தொடர்கிறது")).setOngoing(true).build()
         try { ServiceCompat.startForeground(this, Notify.TRIP_ID, first, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) }
         catch (e: Exception) { // Android refuses this from the background or without permission. The timetable alarm is still set.
-            stopSelf(); return START_NOT_STICKY }
+            val c = applicationContext; Repo.scope.launch { Repo.ready.await(); Repo.trips.value.firstOrNull { it.tracking && it.on && !it.rang }?.let { Journeys.goOn(c, it, false) } }; stopSelf(); return START_NOT_STICKY }
         scope.launch {
             Repo.ready.await(); val id = i?.getStringExtra("trip") ?: Repo.trips.value.firstOrNull { it.tracking }?.id; val t = Repo.trips.value.firstOrNull { it.id == id }; val k = t?.let { Journeys.tracker(it) }; if (t == null || k == null) { stopSelf(); return@launch }
-            trip = t.copy(tracking = true); tracker = k; Repo.saveTrip(trip!!); listen(3000); while (trip != null) { look(); delay(if (slow) 60_000 else 15_000) }
+            trip = t.copy(tracking = true, lastAt = Repo.now().toString()); tracker = k; Repo.saveTrip(trip!!); listen(3000); while (trip != null) { lock.acquire(5 * 60_000L); look(); delay(if (slow) 60_000 else 15_000) }
         }
         return START_STICKY
     }
@@ -92,7 +95,7 @@ class TripService : Service(), LocationListener {
     }
     /** How full the battery is, or null while it is charging, when there is nothing to warn about. */
     private fun battery(): Int? { val i = ContextCompat.registerReceiver(this, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED) ?: return null; if (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return null; val of = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100); val at = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); return if (at < 0 || of <= 0) null else (at * 100 / of).coerceIn(1, 100) }
-    override fun onDestroy() { runCatching { lm.removeUpdates(this) }; scope.cancel(); super.onDestroy() }
+    override fun onDestroy() { runCatching { lm.removeUpdates(this) }; if (trip != null) Journeys.now.value = null; trip = null; if (lock.isHeld) lock.release(); scope.cancel(); super.onDestroy() }
     companion object {
         fun start(c: Context, trip: String): Boolean = runCatching { ContextCompat.startForegroundService(c, Intent(c, TripService::class.java).putExtra("trip", trip)) }.isSuccess
         fun stop(c: Context) { c.stopService(Intent(c, TripService::class.java)) }

@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import io.github.vikramma27.railcomet.MainActivity
 import io.github.vikramma27.railcomet.alerts.Notify
@@ -19,7 +20,10 @@ import java.time.Instant
 import java.time.LocalDate
 
 /** What the journey screen shows while a trip is being followed. */
-data class Now(val trip: Trip, val where: Where, val check: AlarmCheck, val speed: Double?, val eta: Instant?, val near: String?, val battery: Int?)
+data class Now(val trip: Trip, val where: Where, val check: AlarmCheck, val speed: Double?, val eta: Instant?, val near: String?, val battery: Int?, private val tick: Long = SystemClock.elapsedRealtime()) {
+    /** Whether this was worked out just now. A sleeping or stopped phone leaves an old one behind, and an old position must never hold the alarm back. */
+    val fresh get() = SystemClock.elapsedRealtime() - tick < 150_000
+}
 
 /** Starting, following and restoring trips. A second alarm set with Android itself rings even if the app is stopped. */
 object Journeys {
@@ -58,7 +62,12 @@ object Journeys {
     suspend fun rearm(c: Context, boot: Boolean = false) {
         for (t in Repo.trips.value) { val eta = tracker(t)?.eta(t.plan.stop) ?: continue
             if (Repo.now().isAfter(eta.plusSeconds(6 * 3600))) { disarm(c, t); Repo.drop("trip", t.id); continue }; arm(c, t)
-            if (boot && t.tracking) { Repo.saveTrip(t.copy(tracking = false)); ask(c, t, t("Continue your journey?", "பயணத்தைத் தொடரவா?"), t("The phone restarted. The alarm is set from the timetable; tap to follow your train by GPS again.", "மொபைல் மீண்டும் தொடங்கியது. அலாரம் அட்டவணைப்படி உள்ளது; GPS மூலம் மீண்டும் பின்தொடர தட்டவும்.")) } }
+            val quiet = now.value?.let { it.trip.id == t.id && it.fresh } != true && (instant(t.lastAt)?.isBefore(Repo.now().minusSeconds(600)) ?: true)
+            if (t.tracking && !t.rang && (boot || quiet)) goOn(c, t, boot) }
+    }
+    /** Following has stopped without the owner wanting it. */
+    suspend fun goOn(c: Context, t: Trip, boot: Boolean) {
+        Repo.saveTrip(t.copy(tracking = false)); ask(c, t, t("Continue your journey?", "பயணத்தைத் தொடரவா?"), if (boot) t("The phone restarted. The alarm is set from the timetable; tap to follow your train by GPS again.", "மொபைல் மீண்டும் தொடங்கியது. அலாரம் அட்டவணைப்படி உள்ளது; GPS மூலம் மீண்டும் பின்தொடர தட்டவும்.") else t("Android stopped following your train. The alarm is still set from the timetable; tap to follow by GPS again.", "Android பின்தொடர்வதை நிறுத்தியது. அலாரம் அட்டவணைப்படி உள்ளது; GPS மூலம் மீண்டும் பின்தொடர தட்டவும்."))
     }
     fun ask(c: Context, t: Trip, title: String, text: String) = Notify.post(c, Notify.START_ID, Notify.base(c, Notify.LATE).setContentTitle(title).setContentText(text).setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(Notify.open(c, "track:${t.id}")).setAutoCancel(true).build())
     fun place(code: String) = Repo.stations.name(code)
@@ -71,8 +80,8 @@ class AlarmReceiver : BroadcastReceiver() {
         val done = goAsync(); val id = i.getStringExtra("trip"); Repo.scope.launch { try { Repo.ready.await(); val t = Repo.trips.value.firstOrNull { it.id == id } ?: return@launch
             if (i.action == "board") { if (!t.tracking) Journeys.ask(c, t, t("Boarding ${Repo.tt.train(t.train)?.name ?: t.train}?", "${Repo.tt.train(t.train)?.name ?: t.train} ஏறுகிறீர்களா?"), t("Tap when you are on the train, and Railcomet follows it by GPS.", "ரயிலில் ஏறியதும் தட்டவும்; Railcomet GPS மூலம் பின்தொடரும்.")); return@launch }
             if (i.getBooleanExtra("must", false)) { RingService.start(c, t.id); return@launch }; if (!t.on || t.rang) return@launch
-            // GPS or masts may know better than the timetable. If they do, wait for them.
-            val live = Journeys.now.value; if (live != null && live.trip.id == t.id && live.check.guide != Guide.TIMETABLE && !live.check.ring) { Journeys.ringSoon(c, t.id, (live.check.minLeft - t.plan.minutes).toLong().coerceIn(2, 60) * 60); return@launch }
+            // GPS or masts may know better than the timetable. If they do, wait for them, but look again within ten minutes.
+            val live = Journeys.now.value; if (live != null && live.fresh && live.trip.id == t.id && live.check.guide != Guide.TIMETABLE && !live.check.ring) { Journeys.ringSoon(c, t.id, (live.check.minLeft - t.plan.minutes).toLong().coerceIn(2, 10) * 60); return@launch }
             RingService.start(c, t.id) } finally { done.finish() } }
     }
 }

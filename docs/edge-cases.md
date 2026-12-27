@@ -46,6 +46,10 @@ Every situation in the product document has a designed state and a test. Tests e
 | Phone asleep and locked | Rings and lights the screen | `ringsInDeepSleepAndLightsTheScreen` (phone) |
 | Low battery on the way | Warns once, unless it is charging | `aLowBatteryOnTheWayIsSaidOnce` (phone) |
 | Late train | The alarm moves with it | `aLateTrainMovesTheAlarm` (phone) |
+| The last known position is old because the phone slept | Only a position from the last minutes may hold the alarm back; otherwise it rings by the timetable | `anOldPositionDoesNotHoldTheAlarmBack` (phone) |
+| No GPS in the coach and the screen is off | The app keeps the processor awake while it follows a train, and only then | `thePhoneStaysAwakeOnlyWhileFollowing` (phone) |
+| Android stops the app on the way | The timetable alarm stays set, and a notification offers to go on | `aStoppedJourneyOffersToGoOn` (phone) |
+| The phone has no alarm sound | Tries the ringtone, then a tone that needs no file | `ringsEvenWhenThePhoneHasNoAlarmSound` (phone) |
 | Coach order changed or reversed | Marked as expected until confirmed | `coach order` (server), the platform page in every look test (phone) |
 
 ## Tickets and documents
