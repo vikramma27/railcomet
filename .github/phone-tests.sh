@@ -51,7 +51,15 @@ case "${PART:-look}" in
     # Four hours later, a few minutes before Madurai.
     adb shell date @1799076600 >/dev/null; for i in $(seq 1 30); do adb shell dumpsys activity services $PKG | grep -q RingService && break; sleep 2; done
     adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground" | head -6 | tee $OUT/ringing-while-locked.txt; grep -q RingService $OUT/ringing-while-locked.txt || { echo "PROBLEM: the alarm did not ring on the locked phone"; BAD=1; }
-    adb exec-out screencap -p > $OUT/ringing-while-locked.png
+    sleep 4; adb exec-out screencap -p > $OUT/ringing-while-locked.png
+    # Whoever is awake must be able to stop it without typing the PIN first.
+    for i in 1 2 3; do
+      adb shell uiautomator dump /sdcard/lock.xml >/dev/null 2>&1; adb shell cat /sdcard/lock.xml | tr '>' '\n' > $OUT/locked-screen.txt
+      XY=$(grep -i 'text="Stop the alarm"' $OUT/locked-screen.txt | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF==4{print int(($1+$3)/2), int(($2+$4)/2)}')
+      [ -n "$XY" ] && { adb shell input tap $XY; sleep 3; break; }; sleep 3
+    done
+    adb shell dumpsys activity services $PKG | grep -q "ServiceRecord.*RingService" && { echo "PROBLEM: the alarm cannot be stopped on the locked phone (button at: ${XY:-not found})"; BAD=1; }
+    adb exec-out screencap -p > $OUT/stopped-while-locked.png
     adb shell input keyevent 82; sleep 2; adb shell input text 1234; sleep 1; adb shell input keyevent 66; sleep 12; adb shell dumpsys user | grep -i "State:" | head -2; adb shell locksettings clear --old 1234
     run after-pin $P.AfterLockedRing; clock; run muted $P.MutedTest
     adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION

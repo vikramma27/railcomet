@@ -56,6 +56,8 @@ export async function noteFailure(ctx, source, row, err, user = false) {
   let wait = err.until ? err.until - now : (WAIT[err.wait ?? err.kind] ?? WAIT.down)(fails, ctx.random);
   if (err.again) wait = Math.max(wait, Math.min(60, 2 ** (fails - 1)) * MINUTE); // still too often: wait twice as long each time
   if (source.longestRest) wait = Math.min(wait, source.longestRest * MINUTE);
+  // A service that fails at random is asked a few times in a row before it rests. The first rests end with the next run, later ones grow.
+  if (source.burst && err.kind === 'down' && !err.wait && !err.again) wait = fails % source.burst ? 0 : Math.min(12, 3 * 2 ** Math.max(0, fails / source.burst - 4)) * MINUTE;
   const until = wait > 0 ? Math.round(now + Math.max(wait, err.retryAfter ?? 0)) : now + (err.retryAfter ?? 0);
   await ctx.db.batch([
     ctx.db.prepare(`UPDATE sources SET last_err_at = ?2, err_kind = ?3, err_text = ?4, fails = ?5, open_until = ?6 WHERE id = ?1`)

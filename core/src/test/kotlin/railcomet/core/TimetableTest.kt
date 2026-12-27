@@ -31,7 +31,8 @@ class TimetableTest {
     /** Notices write "Madurai Express", never "Madurai Junction". A train on a watched route must not be missed for that. */
     @Test fun stationsAreFoundTheWayNoticesWriteThem() {
         val s = StationIndex(listOf(Station("MDU", "Madurai Junction", lat = 10.0, lon = 78.0), Station("MS", "Chennai Egmore", lat = 10.0, lon = 78.0), Station("MAS", "MGR Chennai Central", lat = 10.0, lon = 78.0), Station("TPJ", "Tiruchchirappalli Junction", lat = 10.0, lon = 78.0), Station("MSB", "Chennai Beach", lat = 10.0, lon = 78.0), Station("ED", "Erode Junction", lat = 10.0, lon = 78.0), Station("TN", "Tuticorin", lat = 10.0, lon = 78.0), Station("AB", "Ab", lat = 10.0, lon = 78.0)))
-        fun hit(c: String, text: String) = s.mark(c)!! in Fuzzy.sound(text); val note = "Train No. 16127 Chennai \u2013 Guruvayur Express is cancelled"
+        fun hit(c: String, text: String) = s.mark(c)!! in Fuzzy.sound(text)
+        val note = "Train No. 16127 Chennai \u2013 Guruvayur Express is cancelled"
         assertTrue(hit("MS", note)); assertTrue(hit("MAS", note)); assertFalse(hit("MDU", note)); assertTrue(hit("MDU", "16867 Villupuram - Madurai MEMU")); for (x in listOf("Trichy", "Tiruchchirappalli", "Tiruchirappalli", "Thiruchirapalli")) assertTrue(x, hit("TPJ", "$x - Karaikal Passenger"))
         assertTrue(hit("TN", "Mysuru-Thoothukudi Express")); assertTrue(hit("ED", "Erode Jolarpettai MEMU")); assertFalse("a suburban stop is not all of Chennai", hit("MSB", note)); assertNull("too short to mean anything", s.mark("AB")); assertNull(s.mark("XX"))
     }

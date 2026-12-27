@@ -26,7 +26,7 @@ export const ACCOUNTS = [
 ].map((a) => ({ every: 15, label: 'official', wants: useful, ...a }));
 export const byNumber = new Map(ACCOUNTS.map((a) => [a.x, a]));
 
-const MOST = 6; // accounts in one run, so that it stays far below the free plan's 50 requests
+const MOST = 5; // accounts in one run, so that it stays far below the free plan's 50 requests
 /**
  * Whose turn it is. Everybody with the same rhythm is spread over it, so that no run has more to do than another.
  * `read`: when each was last read. One whose last turn failed is asked again in the next run instead of waiting a whole round.
@@ -84,7 +84,7 @@ function whole(p) {
 export const xposts = {
   id: 'x-posts', name: 'Railway posts on X (FxTwitter)', label: 'official', home: 'https://docs.fxembed.com/api/introduction', keyName: null,
   // They allow 1,000 a minute. This asks for about five every five minutes.
-  quota: { minute: 16, day: 3500, auto: 3500 }, unmetered: true, alwaysThere: true, longestRest: 15,
+  quota: { minute: 16, day: 3500, auto: 3500 }, unmetered: true, alwaysThere: true, longestRest: 15, burst: 3,
   address: open,
   posts: {
     /** `with_replies` because the plain list has failed for everyone since 10 December 2026. */

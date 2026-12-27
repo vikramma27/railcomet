@@ -69,7 +69,7 @@ test('only the chosen accounts count, by number: a copycat with the same name do
 });
 
 test('Southern Railway is always read first and every time, and no run has more than six accounts to ask', () => {
-  for (let i = 0; i < 12; i++) { const l = due(T0 + i * 5 * MINUTE); assert.equal(l[0].handle, 'GMSRailway'); assert.ok(l.length <= 6, `${l.length}`); }
+  for (let i = 0; i < 12; i++) { const l = due(T0 + i * 5 * MINUTE); assert.equal(l[0].handle, 'GMSRailway'); assert.ok(l.length <= 5, `${l.length}`); }
   assert.deepEqual(ACCOUNTS.filter((a) => a.label === 'official').map((a) => a.handle), ['GMSRailway', 'DrmChennai', 'drmmadurai', 'DRMTPJ', 'SalemDRM', 'drm_tvc', 'DRMPalghat', 'cmrlofficial']);
   assert.equal(new Set(ACCOUNTS.map((a) => a.id)).size, ACCOUNTS.length); assert.equal(new Set(ACCOUNTS.map((a) => a.x)).size, ACCOUNTS.length);
 });
@@ -79,8 +79,8 @@ test('an account whose turn failed is asked again five minutes later, the longes
   assert.deepEqual(usual, due(T0).map((a) => a.handle), 'nobody is late, so nobody is asked out of turn');
   const [one, two] = ACCOUNTS.filter((a) => !usual.includes(a.handle));
   read.set(one.x, T0 - 25 * MINUTE); read.delete(two.x);
-  assert.deepEqual(due(T0, read).map((a) => a.handle), [usual[0], two.handle, one.handle, ...usual.slice(1)].slice(0, 6));
-  assert.equal(due(T0, new Map([['1', 1]])).length, 6, 'however many are late');
+  assert.deepEqual(due(T0, read).map((a) => a.handle), [usual[0], two.handle, one.handle, ...usual.slice(1)].slice(0, 5));
+  assert.equal(due(T0, new Map([['1', 1]])).length, 5, 'however many are late');
 });
 
 test('an account that is not the railway\'s own is always marked, and only its news about our region counts', async () => {
@@ -145,6 +145,14 @@ test('one failed answer is asked again at once, and the backup is left alone', a
   assert.equal((await w.health('x-posts')).state, 'ok');
 });
 
+test('a service that fails at random is asked again in every round, not less and less', async () => {
+  const w = world({ env: ON, replies: [['api.fxtwitter.com', broken], ['syndication', json({}, 429)]] });
+  for (let i = 0; i < 4; i++) { const before = w.to('api.fxtwitter.com').length; await tick(w); assert.equal(w.to('api.fxtwitter.com').length - before, 3, `round ${i + 1}`); }
+  w.replies = set([broken, broken, feed([fx(LATE, { at: w.time - 18 * MINUTE })])]);
+  await tick(w);
+  assert.equal((await w.health('x-posts')).state, 'ok', 'the third question is answered');
+});
+
 test('X\'s page cuts long posts: the whole text is fetched, or waited for, and at last shown as cut', async () => {
   const key = id(), start = LATE.slice(0, 270), long = () => embed([tweet(start + ' https://t.co/abc', { key, at: T0 - MINUTE })]);
   const w = world({ env: { ...ON }, replies: [['/status/', json({ code: 200, status: fx(LATE, { key }) })], ['api.fxtwitter.com', broken], ['syndication', long()]] });
@@ -170,7 +178,7 @@ test('trouble of any kind never stops the clock, is asked about less and less, a
     const w = world({ env: ON, replies: [['http', bad]] });
     for (let i = 0; i < 48; i++) await tick(w); // four hours
     const asked = w.to('api.fxtwitter.com').length;
-    assert.ok(asked < 60, `asked ${asked} times instead of 144`);
+    assert.ok(asked < 65, `asked ${asked} times instead of 144`);
     assert.ok(asked >= 14, `asked ${asked} times: it must notice within a quarter of an hour that it works again`);
     const h = await w.health('x-posts');
     assert.ok(['down', 'quota'].includes(h.state), `${h.state}: ${h.message}`);
