@@ -60,3 +60,8 @@ CREATE TABLE IF NOT EXISTS cache (
 CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NOT NULL
 );
+
+-- The owner's private copy of a printed timetable. Only their own phones can ask for it.
+CREATE TABLE IF NOT EXISTS files (
+  name TEXT PRIMARY KEY, version TEXT NOT NULL, body TEXT NOT NULL, updated_at INTEGER NOT NULL
+);

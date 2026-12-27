@@ -47,6 +47,9 @@ test('every kind of answer, as the app will receive it', async () => {
   keep('events', page);
   keep('test-push', (await w.ask('/v1/test-push', { method: 'POST', body: { id: 'phone-0001' } })).json);
   keep('health', (await w.ask('/v1/health')).json);
+  // A made-up train: the real file is private and never used in a test.
+  await w.ask('/v1/timetable', { method: 'PUT', body: [{ no: '99901', name: 'Made Up Express', type: 'EXP', days: '1111100', classes: ['SL'], validFrom: '2026-01-01', validTo: null, src: 'tag2026:0', stops: [{ c: 'MS', a: null, d: 600, km: 0 }, { c: 'MDU', a: 1100, d: null, km: 493 }] }] });
+  keep('timetable', (await w.ask('/v1/timetable')).json);
   keep('error-not_configured', (await world().ask('/v1/live/12635')).json);
   keep('error-bad_request', (await world().ask('/v1/live/abc')).json);
 });

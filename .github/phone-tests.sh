@@ -23,7 +23,10 @@ case "${PART:-look}" in *-1) SHARD="-e numShards 2 -e shardIndex 0" ;; *-2) SHAR
 case "${PART:-look}" in
   look*) run look $P.LookTest ;;
   edge*) run edge $P.EdgeTest ;;
-  trip) run trip $P.TripTest ;;
+  trip)
+    # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
+    ( while :; do adb logcat -v raw -s RailcometSms:I < /dev/null | tr -d '\r' | while IFS= read -r l; do case "$l" in ---*|"") ;; *) adb emu sms send 5556767 "$l" < /dev/null ;; esac; done; sleep 1; done ) > $OUT/sms.txt 2>&1 & SMS=$!
+    run trip $P.TripTest; kill $SMS 2>/dev/null ;;
   restart)
     # A real restart with a journey running
     run before $P.BeforeRestart
@@ -33,7 +36,7 @@ case "${PART:-look}" in
     adb shell dumpsys alarm | grep -A3 "$PKG" | head -20 > $OUT/alarms-after-restart.txt; adb shell dumpsys notification --noredact | grep -c "Continue your journey" | sed 's/^/asked to continue: /' | tee -a $OUT/alarms-after-restart.txt
     grep -q "$PKG" $OUT/alarms-after-restart.txt || { echo "PROBLEM: no alarm after the restart, before anyone opened the app"; BAD=1; }
     run after $P.AfterRestart
-    adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
+    adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
     run denied $P.DeniedTest ;;
 esac
 adb logcat -d > $OUT/logcat.txt; grep -E "FATAL EXCEPTION|AndroidRuntime: |RailcometTest|Railcomet:" $OUT/logcat.txt | cut -c1-300 | head -40

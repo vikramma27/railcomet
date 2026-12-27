@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name" translatable="false">Railcomet</string>
     <string name="widget_about">Your next journey, with its source and age</string>
-    <string name="addon_permission">Pass tickets and railway posts to Railcomet</string>
+    <string name="listener">Railcomet: Southern Railway posts</string>
 </resources>

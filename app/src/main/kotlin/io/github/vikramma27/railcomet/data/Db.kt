@@ -25,6 +25,7 @@ data class Item(val kind: String, val id: String, val json: String, val at: Long
     @Upsert suspend fun put(i: Item)
     @Upsert suspend fun put(i: List<Item>)
     @Query("DELETE FROM item WHERE kind = :kind AND id = :id") suspend fun drop(kind: String, id: String)
+    @Query("DELETE FROM item WHERE kind = :kind AND id IN (:ids)") suspend fun drop(kind: String, ids: List<String>)
     @Query("DELETE FROM item WHERE kind = :kind") suspend fun clear(kind: String)
     @Query("DELETE FROM item WHERE kind = :kind AND at < :before") suspend fun older(kind: String, before: Long)
     @Query("SELECT COUNT(*) FROM item WHERE kind = :kind") suspend fun count(kind: String): Int

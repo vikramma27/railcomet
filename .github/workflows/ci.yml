@@ -17,8 +17,8 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v6.5.0
         with: { gradle-version: 9.9.4 }
-      - name: Rules, both apps and their unit tests
-        run: gradle --continue --parallel :core:test :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :addon:testDebugUnitTest :addon:assembleDebug
+      - name: Rules, the app and their unit tests
+        run: gradle --continue --parallel :core:test :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with: { name: reports, path: '**/build/reports/**', if-no-files-found: ignore, retention-days: 7 }
@@ -38,7 +38,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.5.0
         with: { gradle-version: 9.9.4 }
       # The shrunk release build is made here too, so a mistake in it shows before a release.
-      - run: gradle --continue --parallel :app:lintDebug :addon:lintDebug :app:assembleRelease :addon:assembleRelease
+      - run: gradle --continue --parallel :app:lintDebug :app:assembleRelease
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with: { name: lint, path: '**/build/reports/lint*', if-no-files-found: ignore, retention-days: 7 }

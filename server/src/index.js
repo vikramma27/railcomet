@@ -94,6 +94,28 @@ async function register(ctx, request) {
   return success(now, { id, registered: true });
 }
 
+/**
+ * Takes the owner's timetable file. It is looked at only from the outside: reading hundreds of trains here
+ * would use up the free plan's processor time. The PC checks the file before it sends it, the phone after.
+ */
+async function saveTimetable(ctx, request) {
+  const raw = await request.arrayBuffer();
+  if (raw.byteLength > 1_500_000) throw wrong('That is too much data.');
+  const text = new TextDecoder().decode(raw);
+  if (!/^\s*\[\s*\{\s*"no"\s*:\s*"\d{4,5}"/.test(text.slice(0, 200)) || !/\}\s*\]\s*$/.test(text.slice(-40))) throw wrong('That is not a timetable in this app\'s format.');
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+  const version = [...hash.subarray(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join(''), now = ctx.now();
+  await ctx.db.prepare(`INSERT INTO files(name, version, body, updated_at) VALUES ('timetable', ?1, ?2, ?3)
+    ON CONFLICT(name) DO UPDATE SET version = excluded.version, body = excluded.body, updated_at = excluded.updated_at`).bind(version, text, now).run();
+  return success(now, { version });
+}
+/** `have` is the version the phone holds. When it is the same, only that is said and nothing is sent again. */
+async function readTimetable(ctx, _, q) {
+  const f = await ctx.db.prepare("SELECT version, updated_at AS at, CASE WHEN version = ?1 THEN NULL ELSE body END AS body FROM files WHERE name = 'timetable'").bind(q.get('have') ?? '').first();
+  const now = ctx.now();
+  return send(200, `{"ok":true,"serverTime":"${ist(now)}","source":null,"fetchedAt":"${ist(f?.at ?? now)}","data":{"version":${JSON.stringify(f?.version ?? null)},"trains":${f?.body ?? null}}}`);
+}
+
 async function testPush(ctx, request) {
   const id = deviceId((await body(request)).id);
   const stop = pushProblem(ctx.env);
@@ -131,6 +153,12 @@ const ROUTES = [
   ['GET', /^\/v1\/board\/([^/]+)$/, (ctx, m) => answer(ctx, 'board', { station: station(m[1], 'board') })],
   ['GET', /^\/v1\/coach\/([^/]+)$/, (ctx, m) => answer(ctx, 'coach', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/schedule\/([^/]+)$/, (ctx, m) => answer(ctx, 'schedule', { train: trainNo(m[1]) })],
+  ['GET', /^\/v1\/timetable$/, readTimetable],
+  ['PUT', /^\/v1\/timetable$/, (ctx, _, __, request) => saveTimetable(ctx, request)],
+  ['DELETE', /^\/v1\/timetable$/, async (ctx) => {
+    const r = await ctx.db.prepare("DELETE FROM files WHERE name = 'timetable' RETURNING name").first();
+    return success(ctx.now(), { removed: Boolean(r) });
+  }],
   ['GET', /^\/v1\/between$/, (ctx, _, q) => {
     const p = { from: station(q.get('from'), 'first'), to: station(q.get('to'), 'second'), date: day(q.get('date'), ctx.now()) };
     if (p.from === p.to) throw wrong('The two stations are the same.');

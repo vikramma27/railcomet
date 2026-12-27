@@ -32,7 +32,9 @@ import io.github.vikramma27.railcomet.data.Paper
 import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.data.Trip
 import io.github.vikramma27.railcomet.gl.Stage
+import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Importer
+import io.github.vikramma27.railcomet.trip.PostListener
 import io.github.vikramma27.railcomet.trip.RingService
 import io.github.vikramma27.railcomet.trip.TripService
 import io.github.vikramma27.railcomet.ui.*
@@ -57,7 +59,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch { Repo.ready.await(); build(); if (saved == null) handle(intent) }
         lifecycleScope.launch { RingService.ringing.collect { r -> val on = r != null; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) } else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { ui.now = Repo.now(); delay(15_000) } } }
-        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { Repo.sync() } } else Stuck() }
+        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { Repo.sync(); Repo.fetchTimetable() } } else Stuck() }
     }
     private fun build() {
         val font = ResourcesCompat.getFont(this, if (Lang.tamil) R.font.anek_tamil else R.font.anek_latin)!!
@@ -98,8 +100,13 @@ class MainActivity : FragmentActivity() {
         val me = Uri.parse("package:$packageName"); val app = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me); val i = when (f) {
             Notify.Fix.NOTIFICATIONS -> { if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) || !asked)) { asked = true; need(listOf(Manifest.permission.POST_NOTIFICATIONS)) {}; return }; Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName) }
             Notify.Fix.CHANNEL -> { val m = getSystemService(NotificationManager::class.java); val c = listOf(Notify.URGENT, Notify.ALARM).firstOrNull { m.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE } ?: Notify.URGENT; Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, c) }
-            Notify.Fix.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me); Notify.Fix.EXACT -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me) else app; Notify.Fix.FULLSCREEN -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me) else app; Notify.Fix.CLOCK -> Intent(Settings.ACTION_DATE_SETTINGS); else -> return }
+            Notify.Fix.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me); Notify.Fix.EXACT -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me) else app; Notify.Fix.FULLSCREEN -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me) else app; Notify.Fix.CLOCK -> Intent(Settings.ACTION_DATE_SETTINGS); Notify.Fix.UNUSED -> if (Build.VERSION.SDK_INT >= 30) Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, me) else app; else -> return }
         runCatching { startActivity(i) }.onFailure { runCatching { startActivity(app) } }
     }
     private var asked = false
+    fun details(pkg: String = packageName) { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))) } }
+    /** Asks for new booking messages. When Android does not even show its question, the app's own settings page is the only way left. */
+    fun allowSms() = need(listOf(Manifest.permission.RECEIVE_SMS)) { if (!Auto.sms(this) && !shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)) details() }
+    /** Android keeps this switch on a page of its own. */
+    fun allowPosts() { val all = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS); val one = if (Build.VERSION.SDK_INT >= 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, android.content.ComponentName(this, PostListener::class.java).flattenToString()) else all; runCatching { startActivity(one) }.onFailure { runCatching { startActivity(all) }.onFailure { details() } } }
 }

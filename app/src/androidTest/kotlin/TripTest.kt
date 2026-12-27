@@ -98,5 +98,35 @@ class TripTest : Phone() {
             until("the warning", 40) { nm.activeNotifications.any { it.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.contains("12%") == true } }; go(P.ALARM, "12635", Made.DAY, "MDU"); see("Battery at 12%"); shot("trip-battery")
         } finally { sh("dumpsys battery reset") }
     }
-    @Test fun addonMessagesArrive() { wait { Made.ALL.forEach { Repo.keepTrain(it) } }; ctx.sendBroadcast(Intent(ctx, AddonReceiver::class.java).putExtra("kind", "sms").putExtra("text", "PNR:4512345678,TRN:12635,DOJ:05-01-27,2S,MS-MDU,DP:13:20,A KUMAR+0,D4 42,Fare:220")); until("the ticket") { Repo.tickets.value.size == 1 }; ctx.sendBroadcast(Intent(ctx, AddonReceiver::class.java).putExtra("kind", "sms").putExtra("text", "Your parcel is on its way")); Thread.sleep(800); assertEquals(1, Repo.tickets.value.size) }
+    /** A real SMS: the script beside this phone sends whatever is written to the log under this name. */
+    private fun text(s: String) { android.util.Log.i("RailcometSms", s) }
+    private val booking = "PNR:4512345678,TRN:12635,DOJ:05-01-27,2S,MS-MDU,DP:13:20,A KUMAR+0,D4 42,Fare:220"
+    @Test fun aRealBookingSmsBecomesATicketByItself() {
+        assertTrue("SMS is allowed", Auto.sms(ctx)); wait { Made.ALL.forEach { Repo.keepTrain(it) } }; text(booking); until("the ticket", 90) { Repo.tickets.value.size == 1 }
+        val k = Repo.tickets.value.single(); assertEquals("4512345678", k.pnr); assertEquals("sms", k.from_); until("the time it was read") { Repo.memory.value.smsAt != null }
+        text("123456 is the OTP for your IRCTC booking. PNR 4512345699"); text("Your parcel is on its way"); text(booking.replace("4512345678", "4512345680")); until("the second ticket", 90) { Repo.tickets.value.any { it.pnr == "4512345680" } }
+        assertEquals("nothing else was read", setOf("4512345678", "4512345680"), Repo.tickets.value.map { it.pnr }.toSet())
+    }
+    private fun post(id: Int, title: String, text: String) = nm.notify("post", id, android.app.Notification.Builder(ctx, io.github.vikramma27.railcomet.alerts.Notify.NEWS).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(text.take(40)).setStyle(android.app.Notification.BigTextStyle().bigText(text)).build())
+    /** The real way in: Android's own access switch, a real notification, and Android calling the listener. */
+    @Test fun aRailwayPostOnTheScreenBecomesAnAlert() {
+        val me = "${ctx.packageName}/${PostListener::class.java.name}"; wait { Made.ALL.forEach { Repo.keepTrain(it) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")) }; Auto.apps = setOf(ctx.packageName)
+        val words = "Train No.12635 Chennai Egmore - Madurai Vaigai Express scheduled to leave Chennai Egmore at 13.20 hrs on 05.01.2027 is fully cancelled."
+        try {
+            assertFalse("off at first", Auto.posts(ctx)); post(1, "GM, Southern Railway @GMSRailway", words); Thread.sleep(1500); assertEquals("nothing is read before it is allowed", 0, notes().size)
+            sh("cmd notification allow_listener $me"); until("the access") { Auto.posts(ctx) }; until("the alert for a post that was already there", 60) { notes().size == 1 }; val a = Repo.alerts.value.single(); assertEquals(Kind.CANCELLED, a.kind); assertEquals("gmsr-x", a.source.id); assertNotNull(Repo.memory.value.postAt)
+            post(2, "A friend", words.replace("12635", "12636")); post(3, "Southern Railway", "Southern Railway liked your post about trains"); post(4, "GM, Southern Railway @GMSRailway", words); Thread.sleep(3000); assertEquals("no second alert, and nobody else's words", 1, notes().size); assertEquals(1, Repo.alerts.value.size)
+        } finally { sh("cmd notification disallow_listener $me"); (1..4).forEach { nm.cancel("post", it) } }
+    }
+    /** An alarm set by the printed times moves when the newer ones come, and never disappears because a newer list lacks its station. */
+    @Test fun newerTimesMoveTheAlarmAndNeverLoseIt() {
+        val book = Made.VAIGAI.copy(src = "tag2026:21", stops = Made.VAIGAI.stops.filter { it.c in setOf("MS", "TPJ", "MDU") }); val am = ctx.getSystemService(android.app.AlarmManager::class.java); fun due() = am.nextAlarmClock?.triggerTime ?: 0
+        Fake.trains = emptyList(); Fake.printed = Printed("v1", listOf(book)); wait { Repo.fetchTimetable(true) }; assertEquals(3, Repo.tt.train("12635")!!.stops.size); assertNotNull(wait { Journeys.save("12635", java.time.LocalDate.parse("2027-01-05"), "MS", "MDU", AlarmPlan("MDU"), null) }); until("the alarm") { due() > 0 }; val first = due()
+        Fake.trains = listOf(Made.VAIGAI.copy(stops = Made.VAIGAI.stops.filter { it.c != "MDU" })); Thread.sleep(21_000); wait { Repo.schedule("12635") }; Thread.sleep(2500); assertEquals("the list without the station is not taken", 3, Repo.tt.train("12635")!!.stops.size); assertEquals(first, due())
+        Fake.trains = listOf(Made.VAIGAI.copy(stops = Made.VAIGAI.stops.map { s -> s.copy(a = s.a?.plus(30), d = s.d?.plus(30)) })); wait { Repo.forget(); Repo.schedule("12635") }; until("the full list") { Repo.tt.train("12635")!!.stops.size == 7 }; until("the alarm to move") { due() == first + 30 * 60_000 }
+        // The same holds when the printed list changes or is taken off the server while an alarm depends on it.
+        val pandian = Made.PANDIAN.copy(src = "tag2026:21"); Fake.trains = emptyList(); Fake.printed = Printed("v2", listOf(pandian)); wait { Repo.db.items().clear("train"); Repo.tt.swap(setOf("12635", "12637"), emptyList()); Repo.forget(); Repo.fetchTimetable(true) }
+        assertNotNull(wait { Journeys.save("12637", java.time.LocalDate.parse("2027-01-05"), "MS", "MDU", AlarmPlan("MDU"), null) }); Fake.printed = Printed(); wait { Repo.fetchTimetable(true) }; assertNotNull("kept while the alarm needs it", Repo.tt.train("12637")); assertNotNull(Journeys.tracker(Repo.trips.value.first { it.train == "12637" }))
+        wait { Repo.trips.value.forEach { Journeys.end(ctx, it.id) }; Repo.fetchTimetable(true) }; assertNull("gone afterwards", Repo.tt.train("12637")); assertNull(Repo.memory.value.table)
+    }
 }

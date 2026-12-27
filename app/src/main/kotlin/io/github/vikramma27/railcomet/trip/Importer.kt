@@ -11,14 +11,12 @@ import io.github.vikramma27.railcomet.data.Paper
 import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.data.Vault
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import railcomet.core.*
 import java.time.Instant
 import java.util.UUID
 
-/** Brings tickets in from a share, a file or the add-on. Nothing leaves the phone. */
+/** Brings tickets in from a share, a file or a booking SMS. Nothing leaves the phone. */
 object Importer {
     sealed interface Result { data class Added(val id: String, val merged: Boolean) : Result; data class Fill(val draft: Ticket) : Result; data class Failed(val say: String) : Result }
     private const val MAX = 20 * 1024 * 1024
@@ -41,13 +39,4 @@ object Importer {
     suspend fun paper(c: Context, u: Uri): String? = withContext(Dispatchers.IO) { val d = bytes(c, u) ?: return@withContext t("This file could not be opened, or it is larger than 20 MB.", "கோப்பைத் திறக்க முடியவில்லை, அல்லது 20 MB-க்கு மேல் உள்ளது."); val mime = c.contentResolver.getType(u) ?: if (d.copyOf(4).toString(Charsets.ISO_8859_1) == "%PDF") "application/pdf" else "image/*"
         if (mime != "application/pdf" && !mime.startsWith("image/")) return@withContext t("Only PDFs and pictures can be kept here.", "PDF மற்றும் படங்களை மட்டுமே இங்கு வைக்கலாம்."); val id = "doc-" + UUID.randomUUID(); Vault.save(c, id, d); Repo.put("paper", id, Paper.serializer(), Paper(id, name(c, u), mime, d.size.toLong(), Instant.now().toString())); null }
     @Suppress("DEPRECATION") fun shared(i: Intent): Pair<String?, Uri?> = i.getStringExtra(Intent.EXTRA_TEXT) to (i.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri)
-}
-
-/** Messages from the optional add-on. Only an app signed with the same key can send them. */
-class AddonReceiver : android.content.BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) {
-        val text = i.getStringExtra("text")?.take(20_000) ?: return; val kind = i.getStringExtra("kind"); val done = goAsync()
-        val job = Repo.scope.launch { Repo.ready.await(); if (kind == "sms") { val x = TicketReader(Repo.stations).read(text, "sms", Instant.now()); if (x != null) Importer.text(text, "sms") } else if (kind == "x") Repo.post(text, Instant.ofEpochMilli(i.getLongExtra("at", System.currentTimeMillis()))) }
-        Repo.scope.launch { withTimeoutOrNull(9_000) { job.join() }; done.finish() }
-    }
 }

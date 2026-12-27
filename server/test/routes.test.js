@@ -272,3 +272,38 @@ test('with no keys at all, every question says so and the rest keeps working', a
   assert.equal(h.status, 200);
   assert.ok(h.json.data.sources.every((s) => s.state === 'not_configured'));
 });
+
+test('the private timetable: kept, handed out once per version, replaced and taken away', async () => {
+  const w = world(), train = (no) => ({ no, name: 'Made Up Express', stops: [{ c: 'MS', a: null, d: 600 }, { c: 'MDU', a: 1100, d: null }] });
+  assert.deepEqual((await w.ask('/v1/timetable')).json.data, { version: null, trains: null }, 'nothing there yet');
+  const first = await w.ask('/v1/timetable', { method: 'PUT', body: [train('99901')] });
+  assert.equal(first.status, 200);
+  const v1 = first.json.data.version;
+  assert.match(v1, /^[0-9a-f]{16}$/);
+  w.time += 3_600_000;
+  const got = await w.ask('/v1/timetable');
+  assert.deepEqual(got.json.data, { version: v1, trains: [train('99901')] });
+  assert.equal(got.json.fetchedAt, '2026-12-27T10:00:00+05:30', 'the age is the age of the file');
+  assert.deepEqual((await w.ask(`/v1/timetable?have=${v1}`)).json.data, { version: v1, trains: null }, 'not sent twice');
+  const v2 = (await w.ask('/v1/timetable', { method: 'PUT', body: [train('99901'), train('99902')] })).json.data.version;
+  assert.notEqual(v2, v1);
+  assert.equal((await w.ask(`/v1/timetable?have=${v1}`)).json.data.trains.length, 2, 'a new edition is sent');
+  for (const body of ['', '[]', '{}', 'nonsense', '[{"no":"12"}]', '[{"no":"99901"', `[{"no":"99901","x":"${'x'.repeat(1_500_001)}"}]`]) {
+    assert.equal((await w.ask('/v1/timetable', { method: 'PUT', body })).status, 400, body.slice(0, 20));
+  }
+  assert.equal((await w.ask(`/v1/timetable?have=${v2}`)).json.data.version, v2, 'a wrong file changes nothing');
+  assert.deepEqual((await w.ask('/v1/timetable', { method: 'DELETE' })).json.data, { removed: true });
+  assert.deepEqual((await w.ask('/v1/timetable', { method: 'DELETE' })).json.data, { removed: false });
+  assert.deepEqual((await w.ask(`/v1/timetable?have=${v2}`)).json.data, { version: null, trains: null });
+  assert.equal(w.calls.length, 0, 'no railway service is asked');
+});
+test('a stranger gets no timetable, cannot replace it and learns nothing', async () => {
+  const w = world();
+  await w.ask('/v1/timetable', { method: 'PUT', body: [{ no: '99901', name: 'Made Up Express' }] });
+  for (const method of ['GET', 'PUT', 'DELETE']) for (const token of [null, 'wrong']) {
+    const r = await w.ask('/v1/timetable', { method, token, body: method === 'PUT' ? [{ no: '99902' }] : undefined });
+    assert.equal(r.status, 401);
+    assert.deepEqual(Object.keys(r.json).sort(), ['ok', 'serverTime']);
+  }
+  assert.equal((await w.ask('/v1/timetable')).json.data.trains[0].no, '99901');
+});

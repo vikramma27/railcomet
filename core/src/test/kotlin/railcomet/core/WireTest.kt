@@ -10,7 +10,7 @@ import java.io.File
 class WireTest {
     private val files = File("src/test/resources/wire").listFiles()!!.sortedBy { it.name }
     private fun answer(name: String) = J.parseToJsonElement(files.first { it.name == "$name.json" }.readText()).jsonObject
-    private val types: Map<String, KSerializer<*>> = mapOf("live" to Live.serializer(), "board" to Board.serializer(), "coach" to Rake.serializer(), "pnr" to Pnr.serializer(), "seats" to Seats.serializer(), "fare" to Fare.serializer(), "schedule" to Train.serializer(), "between" to Legs.serializer(), "events" to EventPage.serializer(), "health" to Healths.serializer(), "config" to FirebaseConfig.serializer())
+    private val types: Map<String, KSerializer<*>> = mapOf("live" to Live.serializer(), "board" to Board.serializer(), "coach" to Rake.serializer(), "pnr" to Pnr.serializer(), "seats" to Seats.serializer(), "fare" to Fare.serializer(), "schedule" to Train.serializer(), "between" to Legs.serializer(), "events" to EventPage.serializer(), "health" to Healths.serializer(), "config" to FirebaseConfig.serializer(), "timetable" to Printed.serializer())
     /** Sent for whoever looks after the server; the app has no use for them. */
     private val unread = setOf("push", "lastError")
 

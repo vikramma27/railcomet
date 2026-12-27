@@ -17,6 +17,12 @@ class AlertsTest {
     @Test fun mutingATrainWinsOverItsRoute() { val route = Watch("r", WatchType.ROUTE, from = "MS", to = "MDU"); assertNotNull(d(ev(Kind.CANCELLED, "12635"), listOf(route))); assertNull(d(ev(Kind.CANCELLED, "12635"), listOf(route, train.copy(muted = true)))); assertNotNull(d(ev(Kind.CANCELLED, "12637"), listOf(route, train.copy(muted = true)))) }
     @Test fun sameNoticeTwiceIsOneAlert() { val e = ev(Kind.CANCELLED, "12635"); val a = d(e)!!.alert; assertNull(d(e, known = listOf(a))); assertFalse(d(ev(Kind.CANCELLED, "12635", src = RR), known = listOf(a))!!.notify) }
     @Test fun cancellationReversedUpdatesTheSameNotification() { val a = d(ev(Kind.CANCELLED, "12635"))!!.alert; val b = d(ev(Kind.RESTORED, "12635", pub = "2027-01-04T11:50:00+05:30"), known = listOf(a))!!; assertEquals(a.notif, b.alert.notif); assertTrue(b.notify); assertEquals(AlertState.RESTORED, b.alert.state) }
+    /** The printed book names only the bigger stops. A watched small station must still be matched when the server's list knows it, and a full list must still say no. */
+    @Test fun aStopMissingFromThePrintedBookIsStillMatched() {
+        val book = DAYTRAIN.copy(src = "tag2026:21", stops = DAYTRAIN.stops.filter { it.c in setOf("MS", "TPJ", "MDU") }); val tt = Timetable(listOf(book), STN); val cgl = Watch("s", WatchType.STATION, station = "CGL"); val leg = Watch("r", WatchType.ROUTE, from = "CGL", to = "MDU"); val e = ev(Kind.CANCELLED, "12635")
+        fun m(spare: Train?, w: Watch) = Matcher(tt) { spare }.match(e, w); assertNotNull(m(DAYTRAIN, cgl)); assertNotNull(m(DAYTRAIN, leg)); assertNull("nobody knows more", m(null, cgl)); assertNotNull("the book is enough", m(null, Watch("m", WatchType.ROUTE, from = "MS", to = "MDU")))
+        assertNull("a full list is trusted", Matcher(TT) { DAYTRAIN.copy(stops = DAYTRAIN.stops + Stop("CBE", 1400)) }.match(e, Watch("c", WatchType.STATION, station = "CBE")))
+    }
     @Test fun restoredWithoutACancellationSaysNothing() = assertNull(d(ev(Kind.RESTORED, "12635")))
     @Test fun changedTimeUpdatesTheSameNotification() { val a = d(ev(Kind.RESCHEDULED, "12635", time = "15:00"))!!.alert; val b = d(ev(Kind.RESCHEDULED, "12635", time = "16:30", pub = "2027-01-04T11:50:00+05:30"), known = listOf(a))!!; assertEquals(a.notif, b.alert.notif); assertTrue(b.alert.title.contains("16:30")) }
     @Test fun officialWinsAndTheConflictShows() {

@@ -15,7 +15,7 @@ async function heard(work) {
   try { await work(); } finally { Object.assign(console, keep); process.stdout.write = out; process.stderr.write = err; }
   return said.join('\n');
 }
-const dump = (w) => ['sources', 'events', 'lists', 'devices', 'cache', 'kv'].map((t) => JSON.stringify(w.db.all(`SELECT * FROM ${t}`))).join('\n');
+const dump = (w) => ['sources', 'events', 'lists', 'devices', 'cache', 'kv', 'files'].map((t) => JSON.stringify(w.db.all(`SELECT * FROM ${t}`))).join('\n');
 
 test('a PNR is never logged, stored, cached or pushed, whatever the sources answer', async () => {
   const echo = json({ success: false, code: 'BAD', error: { code: 'BAD', message: `PNR ${PNR} is wrong` }, message: `PNR ${PNR}` }, 400);

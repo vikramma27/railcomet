@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "railcomet"
-include(":core", ":app", ":addon")
+include(":core", ":app")

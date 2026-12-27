@@ -33,6 +33,8 @@ fun t(en: String, ta: String) = if (Lang.tamil) ta else en
     fun stop(code: String) = stops.firstOrNull { it.c == code }
     fun index(code: String) = stops.indexOfFirst { it.c == code }
 }
+/** The owner's private timetable as their server hands it over. No version means there is none; no trains means the phone already has this version. */
+@Serializable data class Printed(val version: String? = null, val trains: List<Train>? = null)
 
 @Serializable enum class Kind {
     @SerialName("cancelled") CANCELLED, @SerialName("partly_cancelled") PARTLY, @SerialName("delayed") DELAYED,

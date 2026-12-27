@@ -25,7 +25,10 @@ class Matcher(private val tt: Timetable, /** A shorter stand-in for a train whos
     fun match(e: RailEvent, w: Watch): Match? {
         if (w.muted || !e.parsed) return null
         if (e.kind == Kind.DELAYED && (e.delayMin ?: 0) < w.delayMin) return null
-        val days = e.days; val tr = tt.train(e.trainNo, days.firstOrNull()) ?: e.trainNo?.let(spare)
+        val days = e.days; val own = tt.train(e.trainNo, days.firstOrNull())
+        // The printed book leaves out small stops. If the watched place is missing there, whatever else is known about the train decides.
+        val short = own != null && Timetable.edition(own) != null && listOfNotNull(w.station, w.from, w.to).any { own.index(it) < 0 }
+        val tr = if (own == null || short) e.trainNo?.let(spare) ?: own else own
         fun at(code: String?): Match? {
             val s = code?.let { tr?.stop(it) }; if (code != null && tr != null && s == null) return null
             val off = (s?.dayOffset ?: 0).toLong(); val here = days.map { it.plusDays(off) }

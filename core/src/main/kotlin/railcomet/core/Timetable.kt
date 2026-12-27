@@ -18,6 +18,8 @@ class Timetable(trains: List<Train>, val stations: StationIndex) {
     val size get() = map.size
     fun plus(t: Train) = plus(listOf(t))
     @Synchronized fun plus(l: Collection<Train>) { map = map + l.groupBy { it.no } }
+    /** Takes trains away and adds others in one step, so no screen ever sees half of a new edition. */
+    @Synchronized fun swap(drop: Set<String>, add: Collection<Train>) { map = (map - drop) + add.groupBy { it.no } }
     /** A number can have two versions, for example a holiday timetable. The one valid on the date wins. */
     fun train(no: String?, on: LocalDate? = null): Train? { val l = map[no] ?: return null; return if (on == null) l.last() else l.filter { valid(it, on) }.maxByOrNull { it.validFrom ?: "" } ?: l.last() }
 
@@ -44,6 +46,8 @@ class Timetable(trains: List<Train>, val stations: StationIndex) {
         fun valid(t: Train, d: LocalDate) = (t.validFrom == null || d.toString() >= t.validFrom) && (t.validTo == null || d.toString() <= t.validTo)
         /** Days are for leaving the first station. An unknown pattern counts as running, and the screen says so. */
         fun runs(t: Train, d: LocalDate) = valid(t, d) && (t.days == null || t.days.getOrNull(d.dayOfWeek.value - 1) == '1')
+        /** The year of the printed book a train was read from, or null when it came from anywhere else. The book names only the bigger stops, so a fuller list always goes before it. */
+        fun edition(t: Train): Int? = t.src?.let { Regex("^tag(\\d{4})(:|$)").find(it) }?.groupValues?.get(1)?.toInt()
         fun parse(json: String) = J.decodeFromString(ListSerializer(Train.serializer()), json)
         fun stations(json: String) = StationIndex(J.decodeFromString(ListSerializer(Station.serializer()), json))
         fun daysText(d: String?): String {

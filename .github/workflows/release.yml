@@ -19,7 +19,7 @@ jobs:
             r=$(gh run list --workflow $w --limit 40 --json headSha,conclusion --jq "[.[]|select(.conclusion==\"success\")][0].headSha // \"\"")
             [ -n "$r" ] || { echo "No successful $w run yet"; exit 1; }
             git fetch -q --depth=200 origin main
-            c=$(git diff --name-only "$r" HEAD -- app core addon gradle '*.kts' | head -5); [ -z "$c" ] || { echo "$w has not passed for these changes:"; echo "$c"; exit 1; }
+            c=$(git diff --name-only "$r" HEAD -- app core gradle '*.kts' | head -5); [ -z "$c" ] || { echo "$w has not passed for these changes:"; echo "$c"; exit 1; }
           done
       - uses: actions/setup-java@v6.3.0
         with: { distribution: temurin, java-version: 21 }
@@ -29,15 +29,14 @@ jobs:
         env: { SIGNING_KEY: '${{ secrets.SIGNING_KEY }}', SIGNING_PASSWORD: '${{ secrets.SIGNING_PASSWORD }}', SIGNING_STORE: '${{ runner.temp }}/railcomet.p12' }
         run: |
           echo "$SIGNING_KEY" | base64 -d > "$SIGNING_STORE"
-          gradle :app:assembleRelease :addon:assembleRelease
+          gradle :app:assembleRelease
           rm -f "$SIGNING_STORE"
           V=1.0.${{ github.run_number }}; mkdir out
           cp app/build/outputs/apk/release/app-release.apk out/railcomet-$V.apk
-          cp addon/build/outputs/apk/release/addon-release.apk out/railcomet-addon-$V.apk
           T=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1)
           for f in out/*.apk; do "$T/apksigner" verify --print-certs "$f" | grep -E "SHA-256 digest" | head -1; "$T/aapt2" dump badging "$f" | grep -E "^package|targetSdk"; done
           # Nothing private may be inside the installers.
-          for f in out/*.apk; do rm -rf x; mkdir x; unzip -q "$f" -d x; if grep -rlE "workers\.dev|BEGIN PRIVATE KEY" x; then echo "Something private is in $f"; exit 1; fi; [ ! -e x/assets/rail/trains.json ] || exit 1; done
+          for f in out/*.apk; do rm -rf x; mkdir x; unzip -q "$f" -d x; if grep -rlE "workers\.dev|BEGIN PRIVATE KEY|tag2026:[0-9]" x; then echo "Something private is in $f"; exit 1; fi; [ ! -e x/assets/rail/trains.json ] || exit 1; done
           (cd out && sha256sum *.apk > checksums.txt); ls -l out
       - uses: actions/upload-artifact@v7.0.2
         with: { name: signed, path: out/, retention-days: 7 }
@@ -62,5 +61,5 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}', NOTES: '${{ inputs.notes }}' }
         run: |
           V=1.0.${{ github.run_number }}
-          { echo "${NOTES:-A new version of Railcomet.}"; echo; echo "- **railcomet-$V.apk** is the app. Android 8 or newer."; echo "- **railcomet-addon-$V.apk** is optional. It passes booking SMS and Southern Railway posts to the app."; echo; echo "How to install: https://github.com/vikramma27/railcomet/blob/main/docs/setup.md"; echo; echo "Unofficial. Not made by or connected with Indian Railways or IRCTC."; } > notes.md
+          { echo "${NOTES:-A new version of Railcomet.}"; echo; echo "- **railcomet-$V.apk** is the app. Android 8 or newer."; echo "- It is a single app now. If you had installed the separate add-on, uninstall it."; echo; echo "How to install: https://github.com/vikramma27/railcomet/blob/main/docs/setup.md"; echo; echo "Unofficial. Not made by or connected with Indian Railways or IRCTC."; } > notes.md
           gh release create "v$V" out/*.apk out/checksums.txt --title "Railcomet $V" --notes-file notes.md --target "$GITHUB_SHA" --latest

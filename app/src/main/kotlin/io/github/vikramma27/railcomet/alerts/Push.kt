@@ -21,7 +21,9 @@ import com.google.firebase.messaging.RemoteMessage
 import io.github.vikramma27.railcomet.data.No
 import io.github.vikramma27.railcomet.data.Ok
 import io.github.vikramma27.railcomet.data.Repo
+import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Journeys
+import io.github.vikramma27.railcomet.trip.PostListener
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -72,7 +74,7 @@ class PushService : FirebaseMessagingService() {
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); whenBack(applicationContext, 0); return Result.success() }
-        runCatching { Repo.fillBooks() }; if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(applicationContext); return Result.success()
+        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(applicationContext); return Result.success()
     }
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
         /** Tells the owner once a day at most when a source needs their help. */

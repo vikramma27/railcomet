@@ -126,6 +126,23 @@ class EdgeTest : Phone() {
         assertEquals("Own Train 540", Repo.tt.train("30540")!!.name); assertEquals(540, Repo.db.items().let { d -> wait { d.all("train") } }.count { it.id.startsWith("30") }); val size = Repo.tt.size
         for (bad in listOf("", "hello", "{}", "[]", "[{\"no\":\"12\",\"name\":\"x\"}]")) assertNull(bad, wait { Repo.addTimetable(bad) }); assertEquals(size, Repo.tt.size)
     }
+    /** The owner's private timetable arrives by itself, works without internet, gives way to fuller lists and goes when it is taken off the server. */
+    @Test fun thePrivateTimetableComesAndGoesByItself() {
+        val stops = listOf(Stop("MS", null, 1200, 0.0), Stop("TPJ", 1500, 1505, 337.0), Stop("MDU", 1640, null, 493.0)); val book = listOf(Train("16009", "Printed Night Express", "EXP", "1111111", listOf("SL"), "2026-01-01", null, "tag2026:21", stops), Train("16010", "Second Printed Express", "EXP", "1111111", listOf("SL"), "2026-01-01", null, "tag2026:21", stops), Made.VAIGAI.copy(name = "Printed Vaigai", src = "tag2026:21", stops = stops)); Fake.trains = emptyList()
+        try {
+            open(); wait { Repo.keepTrain(Made.VAIGAI.copy(src = "railradar")) }; Fake.printed = Printed("v1", book); wait { Repo.fetchTimetable(true) }; assertEquals("Printed Night Express", Repo.tt.train("16009")!!.name); assertEquals("a fuller list stays", 7, Repo.tt.train("12635")!!.stops.size)
+            // A closed phone keeps it, and it can be searched and read without internet.
+            assertEquals(2, wait { Repo.db.items().all("train") }.count { "tag2026" in it.json }); Fake.mode = "dead"; go(P.TRAIN, "16009"); see("Printed Night Express", "printed timetable of 2026"); assertTrue(Repo.tt.search("printed nigt").any { it.no == "16009" }); assertTrue(Repo.tt.between("MS", "MDU", java.time.LocalDate.parse("2027-01-05")).any { it.train.no == "16010" }); go(P.SOURCES); find("Trains at a Glance 2026")
+            // A server in trouble, or an answer nobody can read, changes nothing.
+            for (m in listOf("dead", "down", "garbage", "key")) { Fake.mode = m; wait { Repo.fetchTimetable(true) }; assertNotNull(m, Repo.tt.train("16009")) }; Fake.mode = "ok"; Fake.printed = Printed("bad", listOf(Train("1", "x"))); wait { Repo.fetchTimetable(true) }; assertNotNull(Repo.tt.train("16009")); assertEquals("v1", Repo.memory.value.table)
+            // The same edition is not sent again, and the next one replaces it as a whole.
+            Fake.printed = Printed("v1", book); Fake.asked.clear(); wait { Repo.fetchTimetable(true); Repo.fetchTimetable() }; assertEquals("asked once, and not again on the same day", listOf("/v1/timetable?have=v1"), Fake.asked.filter { "timetable" in it }); Fake.printed = Printed("v2", listOf(book[0].copy(name = "Printed Again Express", src = "tag2027:21"))); wait { Repo.fetchTimetable(true) }; assertEquals("Printed Again Express", Repo.tt.train("16009")!!.name); assertNull("no longer printed", Repo.tt.train("16010")); assertEquals("Trains at a Glance 2027", Repo.source(Repo.tt.train("16009")!!).name)
+            // Opening a train asks for its full list, which then stays.
+            Fake.trains = listOf(book[0].copy(name = "Full Night Express", src = null, stops = stops + Stop("TEN", 1800, null, 650.0))); wait { Repo.forget() }; go(P.TRAIN, "16009"); until("the full list") { Repo.tt.train("16009")!!.stops.size == 4 }; Fake.printed = Printed(); wait { Repo.fetchTimetable(true) }; assertEquals("Full Night Express", Repo.tt.train("16009")!!.name); assertNull(Repo.memory.value.table)
+        } finally { Fake.mode = "ok"; Fake.printed = Printed(); wait { Repo.fetchTimetable(true) } }
+    }
+    /** The page for booking messages and posts, before and after they are allowed. */
+    @Test fun theAutomaticPageSaysWhatIsOn() { val me = "${ctx.packageName}/io.github.vikramma27.railcomet.trip.PostListener"; try { open(); go(P.AUTO); see("Tickets from booking SMS", "Allow notifications to be read"); find("Allow restricted settings"); go(P.MORE); find("Messages on, posts off"); sh("cmd notification allow_listener $me"); go(P.AUTO); main { ui.now = Repo.now() }; see("Change notification access", "The X app is not on this phone"); assertFalse(dev.hasObject(By.textContains("restricted settings"))); shot("auto-on") } finally { sh("cmd notification disallow_listener $me") } }
     /** Some phones' key stores do not answer for a moment, often right after starting. That must never cost the owner their tickets. */
     @Test fun aBusyKeyStoreNeverCostsTheTickets() {
         wait { Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.tickets.value.size == 1 }; val real = Vault.kept; val before = ctx.getSharedPreferences("wrapped", 0).all.toString(); var asked = 0

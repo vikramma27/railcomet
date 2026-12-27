@@ -11,7 +11,9 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import io.github.vikramma27.railcomet.data.*
+import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Journeys
+import io.github.vikramma27.railcomet.trip.Pass
 import io.github.vikramma27.railcomet.trip.RingService
 import io.github.vikramma27.railcomet.trip.TripService
 import io.github.vikramma27.railcomet.ui.*
@@ -55,9 +57,9 @@ object Fake {
     @Volatile var rev = 0
     var events: List<RailEvent> = emptyList()
         set(v) { field = v; rev++ }
-    var lives: Map<String, Live> = emptyMap(); var boards: Map<String, Board> = emptyMap(); var rakes: Map<String, Rake> = emptyMap(); var pnr: Pnr? = null; var legs: Map<String, Legs> = emptyMap(); var health = Healths(); var source = Made.RR; var trains = Made.ALL
+    var lives: Map<String, Live> = emptyMap(); var boards: Map<String, Board> = emptyMap(); var rakes: Map<String, Rake> = emptyMap(); var pnr: Pnr? = null; var legs: Map<String, Legs> = emptyMap(); var health = Healths(); var source = Made.RR; var trains = Made.ALL; @Volatile var printed = Printed()
     init { thread(isDaemon = true) { while (true) runCatching { val s = socket.accept(); thread(isDaemon = true) { runCatching { serve(s) }; runCatching { s.close() } } } } }
-    fun reset() { mode = "ok"; hold = null; skew = 0; asked.clear(); events = emptyList(); lives = emptyMap(); boards = emptyMap(); rakes = emptyMap(); pnr = null; legs = emptyMap(); trains = Made.ALL; source = Made.RR
+    fun reset() { mode = "ok"; hold = null; skew = 0; asked.clear(); events = emptyList(); lives = emptyMap(); boards = emptyMap(); rakes = emptyMap(); pnr = null; legs = emptyMap(); trains = Made.ALL; source = Made.RR; printed = Printed()
         health = Healths(listOf(Health("railradar", "RailRadar", state = "ok", lastSuccess = Instant.now().minusSeconds(240).toString(), quota = Quota("month", 112, 500)), Health("irctcdev", "irctc.dev", state = "quota", message = "The free requests for today are used up"), Health("sr-press", "Southern Railway", Label.OFFICIAL, "not_configured", "Waiting for permission"), Health("railcore", "RailCore", state = "needs_attention", message = "Your key was not accepted"))) }
     private fun serve(s: Socket) {
         if (mode == "dead") { android.util.Log.i("RailcometTest", "asked while there is no server"); return }; val r = s.getInputStream().bufferedReader(); val (_, path) = (r.readLine() ?: return).split(' '); var len = 0; while (true) { val h = r.readLine() ?: break; if (h.isEmpty()) break; if (h.startsWith("content-length:", true)) len = h.substringAfter(':').trim().toInt() }; repeat(len) { r.read() }; asked += path; while (hold?.let { path.startsWith(it) } == true) Thread.sleep(50); if (mode == "dead") return
@@ -68,6 +70,7 @@ object Fake {
         val (code, body) = when {
             mode == "down" -> no(503, "down", "The rail services are not answering."); mode == "quota" -> no(429, "quota", "The free requests for today are used up."); mode == "key" -> no(401, "unauthorized", "no"); mode == "garbage" -> 200 to "<html>Service page</html>"
             path.startsWith("/v1/events") -> ok("""{"events":${J.encodeToString(kotlinx.serialization.builtins.ListSerializer(RailEvent.serializer()), if ((q["since"]?.toIntOrNull() ?: 0) < rev) events else emptyList())},"cursor":"$rev"}"""); path.startsWith("/v1/config") -> no(503, "not_configured", "Push is not set up."); path.startsWith("/v1/health") -> ok(J.encodeToString(Healths.serializer(), health))
+            path.startsWith("/v1/timetable") -> ok(J.encodeToString(Printed.serializer(), if (q["have"] == printed.version) printed.copy(trains = null) else printed))
             path.startsWith("/v1/live/") -> lives[last]?.let { ok(J.encodeToString(Live.serializer(), it), at = instant(it.reportedAt) ?: now) } ?: none; path.startsWith("/v1/schedule/") -> trains.firstOrNull { it.no == last }?.let { ok(J.encodeToString(Train.serializer(), it)) } ?: none
             path.startsWith("/v1/board/") -> boards[last]?.let { ok(J.encodeToString(Board.serializer(), it)) } ?: none; path.startsWith("/v1/coach/") -> rakes[last]?.let { ok(J.encodeToString(Rake.serializer(), it)) } ?: none; path.startsWith("/v1/pnr") -> pnr?.let { ok(J.encodeToString(Pnr.serializer(), it)) } ?: none
             path.startsWith("/v1/between") -> ok(J.encodeToString(Legs.serializer(), legs["${q["from"]}|${q["to"]}"] ?: Legs(trains.mapNotNull { t -> val a = t.stop(q["from"] ?: ""); val b = t.stop(q["to"] ?: ""); if (a != null && b != null && t.index(a.c) < t.index(b.c)) Leg(t.no, t.name, t.type, a.c, b.c, a.at, b.arr, t.days, t.classes) else null })))
@@ -85,7 +88,7 @@ abstract class Phone {
     val ui get() = act.ui
 
     @Before fun clean() = runBlocking {
-        Ui.quietForTests = true; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Fake.reset(); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast", "later")) Repo.db.items().clear(k); Repo.forget()
+        Ui.quietForTests = true; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Auto.apps = Pass.X; Fake.reset(); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast", "later")) Repo.db.items().clear(k); Repo.forget()
         Repo.set { Settings(server = Fake.url, token = "a-made-up-password-for-tests", news = false, phone = it.phone, theme = "day") }; Repo.remember { Memory(fresh = false, contact = Instant.now().toString(), newsAt = Instant.now().toString()) }; Repo.lives.value = emptyMap(); Repo.table.value++
         Repo.put("watch", "w-down", Watch.serializer(), Watch("w-down", WatchType.ROUTE, from = "MS", to = "MDU", pinned = true)); 
         // A new app looks for news at once, so some may still arrive after the clearing above.

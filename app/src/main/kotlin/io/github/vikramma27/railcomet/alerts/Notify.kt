@@ -67,7 +67,7 @@ object Notify {
     fun lost(c: Context) = care(c, again(), gone())
     fun care(c: Context, text: String, title: String = t("Railcomet needs a look", "Railcomet கவனம் தேவை")) = post(c, HEALTH, base(c, CARE).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
 
-    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, PAIR, CLOCK, SEEN, NONE }
+    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, PAIR, CLOCK, UNUSED, SEEN, NONE }
     data class Problem(val title: String, val say: String, val fix: Fix, val grave: Boolean = true)
     /** What could keep an alert or an alarm from arriving, worst first. Shown in the app, because a notification could not say it. */
     fun problems(c: Context): List<Problem> {
@@ -78,6 +78,7 @@ object Notify {
         if (Build.VERSION.SDK_INT in 31..32 && !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) out += Problem(t("Exact alarms are not allowed", "துல்லிய அலாரம் அனுமதிக்கப்படவில்லை"), t("The wake-up alarm could ring late.", "எழுப்பும் அலாரம் தாமதமாக ஒலிக்கலாம்."), Fix.EXACT)
         if (Build.VERSION.SDK_INT >= 34 && !m.canUseFullScreenIntent()) out += Problem(t("The alarm cannot fill the screen", "அலாரம் முழுத்திரையில் தெரியாது"), t("It still rings, but only as a notification.", "ஒலிக்கும், ஆனால் அறிவிப்பாக மட்டும்."), Fix.FULLSCREEN, false)
         if (!c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)) out += Problem(t("The battery saver can delay alerts", "பேட்டரி சேமிப்பு அறிவிப்புகளைத் தாமதிக்கலாம்"), brand(), Fix.BATTERY, false)
+        if (Build.VERSION.SDK_INT >= 30 && !c.packageManager.isAutoRevokeWhitelisted) out += Problem(t("Android may switch this app off", "Android இந்த ஆப்பை நிறுத்தக்கூடும்"), t("If you do not open Railcomet for a few months, Android takes its permissions away and stops its alerts. Tap here and switch off the setting for unused apps.", "சில மாதங்கள் Railcomet-ஐத் திறக்காவிட்டால், Android அதன் அனுமதிகளை நீக்கி அறிவிப்புகளை நிறுத்தும். இங்கே தட்டி, பயன்படுத்தாத ஆப்களுக்கான அமைப்பை அணைக்கவும்."), Fix.UNUSED, false)
         if (s.server == null) out += Problem(t("Your server is not connected", "உங்கள் சர்வர் இணைக்கப்படவில்லை"), t("Live trains and alerts start once you pair this phone.", "இந்த மொபைலை இணைத்த பின் நேரலை மற்றும் அறிவிப்புகள் தொடங்கும்."), Fix.PAIR)
         else instant(mem.contact)?.let { val h = (Instant.now().epochSecond - it.epochSecond) / 3600; if (h >= 6) out += Problem(t("No word from your server for $h hours", "$h மணி நேரமாக சர்வரிடமிருந்து தகவல் இல்லை"), mem.say ?: t("New alerts may be missing.", "புதிய அறிவிப்புகள் விடுபட்டிருக்கலாம்."), Fix.NONE) }
         mem.skew?.let { out += Problem(t("This phone's clock is wrong", "இந்த மொபைலின் நேரம் தவறு"), t("It is ${kotlin.math.abs(it) / 60} min off. Railcomet uses your server's clock instead.", "${kotlin.math.abs(it) / 60} நிமிட வேறுபாடு. Railcomet உங்கள் சர்வரின் நேரத்தைப் பயன்படுத்துகிறது."), Fix.CLOCK, false) }

@@ -22,5 +22,7 @@ class TimetableTest {
         val c = City(listOf(CityLine("south", "South")), listOf(CityService("1", "south", stops = listOf(CityStop("MSB", 300), CityStop("TBM", 340))), CityService("H", "south", validFrom = "2027-01-14", validTo = "2027-01-14", stops = listOf(CityStop("MSB", 360), CityStop("TBM", 400)))))
         assertEquals(listOf("1"), c.next("MSB", "TBM", mon, 0).map { it.first.no }); assertEquals(listOf("H"), c.next("MSB", "TBM", LocalDate.of(2027, 1, 14), 0).map { it.first.no }); assertTrue(c.next("TBM", "MSB", mon, 0).isEmpty())
     }
+    @Test fun aNewEditionReplacesTheOldInOneStep() { val t = Timetable(listOf(DAYTRAIN, NIGHT), STN); t.swap(setOf("12635"), listOf(MAIL.copy(name = "New"))); assertNull(t.train("12635")); assertNotNull(t.train("12637")); assertEquals("New", t.train(MAIL.no)!!.name); t.swap(emptySet(), emptyList()); assertEquals(2, t.size) }
+    @Test fun printedBooksAreRecognised() { for ((s, y) in listOf("tag2026:19,20" to 2026, "tag2027" to 2027, "tag2026" to 2026, "railradar" to null, "tag" to null, "tag20261:3" to null, "mytag2026:1" to null, null to null)) assertEquals("$s", y, Timetable.edition(DAYTRAIN.copy(src = s))) }
     @Test fun dateWords() { val d = LocalDate.of(2027, 1, 5); assertEquals("5 Jan 2027", span(listOf(d))); assertEquals("5 Jan to 7 Jan 2027", span(listOf(d, d.plusDays(1), d.plusDays(2)))); assertEquals("5 Jan and 9 Jan 2027", span(listOf(d, d.plusDays(4)))) }
 }

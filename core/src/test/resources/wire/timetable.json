@@ -1,0 +1,37 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": null,
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "version": "c6d71b9e85ceb542",
+  "trains": [
+   {
+    "no": "99901",
+    "name": "Made Up Express",
+    "type": "EXP",
+    "days": "1111100",
+    "classes": [
+     "SL"
+    ],
+    "validFrom": "2026-01-01",
+    "validTo": null,
+    "src": "tag2026:0",
+    "stops": [
+     {
+      "c": "MS",
+      "a": null,
+      "d": 600,
+      "km": 0
+     },
+     {
+      "c": "MDU",
+      "a": 1100,
+      "d": null,
+      "km": 493
+     }
+    ]
+   }
+  ]
+ }
+}
