@@ -78,7 +78,7 @@ class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         /** Tells the owner once a day at most when a source needs their help. */
         suspend fun health(c: Context) {
             val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (Repo.memory.value.care == today || Repo.server() == null) return
-            Repo.checkHealth(); val bad = (Repo.health.value as? Ok)?.kept?.data?.sources?.filter { it.state == "needs_attention" } ?: return; if (bad.isEmpty()) return
+            val bad = (Repo.checkHealth() as? Ok)?.kept?.data?.sources?.filter { it.state == "needs_attention" } ?: return; if (bad.isEmpty()) return
             Repo.remember { it.copy(care = today) }; Notify.care(c, bad.joinToString(". ") { "${it.name}: ${io.github.vikramma27.railcomet.ui.remark(it) ?: ""}" })
         }
         /** Looks once more as soon as there is a connection, even if Android has closed the app by then. */

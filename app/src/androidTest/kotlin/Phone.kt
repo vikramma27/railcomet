@@ -110,7 +110,7 @@ abstract class Phone {
     fun gone(sec: Int, still: () -> Boolean): Boolean { val end = System.currentTimeMillis() + sec * 1000; while (still()) { if (System.currentTimeMillis() > end) return false; Thread.sleep(250) }; return true }
     fun keysUp() = sh("dumpsys input_method").contains("mInputShown=true")
     fun shot(name: String) { val b = ins.uiAutomation.takeScreenshot() ?: return; val f = File(ctx.getExternalFilesDir("shots"), "$name.jpg"); val h = 1300; f.outputStream().use { Bitmap.createScaledBitmap(b, b.width * h / b.height, h, true).compress(Bitmap.CompressFormat.JPEG, 82, it) } }
-    fun notes() = nm.activeNotifications.filter { it.id !in setOf(11, 12) && !(it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0 && it.id == Int.MAX_VALUE) && it.tag == null }
+    fun notes() = nm.activeNotifications.filter { it.id !in setOf(11, 12, io.github.vikramma27.railcomet.alerts.Notify.HEALTH) && !(it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY != 0 && it.id == Int.MAX_VALUE) && it.tag == null }
     fun title(id: Int) = nm.activeNotifications.firstOrNull { it.id == id }?.notification?.extras?.getCharSequence("android.title")?.toString()
     fun big(id: Int) = nm.activeNotifications.firstOrNull { it.id == id }?.notification?.extras?.getCharSequence("android.bigText")?.toString()
 
