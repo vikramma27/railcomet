@@ -52,6 +52,9 @@ Every situation in the product document has a designed state and a test. Tests e
 | You choose another station or distance on the way | The journey follows the new choice at once and never brings the old one back | `anotherStationChosenOnTheWayIsUsedAtOnce` (phone) |
 | You follow a train with the alarm off | Following ends by itself at your station, so the battery is spared | `followingEndsAtTheStationWithTheAlarmOff` (phone) |
 | Following or the test sound is stopped at the very moment something starts | Nothing crashes, and an alarm that is about to ring still rings | `startingAndStoppingAtTheSameMomentIsSafe` (phone) |
+| The phone is busy with messages for other apps when the alarm is due | The alarm message is marked urgent, so Android delivers it first | `theAlarmMessageIsUrgent` (phone) |
+| The alarm is due while the encrypted storage is still opening after a restart | It rings after six seconds at the latest, and the station's name follows | `ringsEvenWhileTheStorageIsStillOpening` (phone) |
+| A journey is ended the moment after it was saved | It goes, and so does its alarm | `aJourneyEndedAtOnceIsGoneWithItsAlarm` (phone) |
 | The phone has no alarm sound | Tries the ringtone, then a tone that needs no file | `ringsEvenWhenThePhoneHasNoAlarmSound` (phone) |
 | Coach order changed or reversed | Marked as expected until confirmed | `coach order` (server), the platform page in every look test (phone) |
 

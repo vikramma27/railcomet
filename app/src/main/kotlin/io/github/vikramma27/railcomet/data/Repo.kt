@@ -115,13 +115,13 @@ object Repo {
     suspend fun set(f: (Settings) -> Settings) = setLock.withLock { val n = f(settings.value); settings.value = n; Lang.tamil = n.tamil; write("set", "settings", Settings.serializer(), n) }
     suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
     suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }
-    suspend fun saveTrip(t: Trip) = put("trip", t.id, Trip.serializer(), t)
+    suspend fun saveTrip(t: Trip) { put("trip", t.id, Trip.serializer(), t); trips.value = list("trip", Trip.serializer()) }
     /** Straight from storage, because the list on the screen follows a moment later. */
     suspend fun trip(id: String) = read("trip", id, Trip.serializer())
     private val tripLock = Mutex()
     /** Changes a journey as it is saved at this moment. The screen, the journey service and the alarm all do this, and none may undo what another has just written. A journey that was ended stays gone. */
     suspend fun changeTrip(id: String, new: Trip? = null, f: (Trip) -> Trip): Trip? = tripLock.withLock { (read("trip", id, Trip.serializer()) ?: new)?.let(f)?.also { saveTrip(it) } }
-    suspend fun dropTrip(id: String) = tripLock.withLock { drop("trip", id) }
+    suspend fun dropTrip(id: String) = tripLock.withLock { drop("trip", id); trips.value = list("trip", Trip.serializer()) }
     suspend fun saveTicket(t: Ticket) = put("ticket", t.id, Ticket.serializer(), t)
     suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); watches.value = list("watch", Watch.serializer()); scope.launch { fillBooks(); lookAgain(); sync() } }
     private val fresh = java.util.concurrent.atomic.AtomicInteger()

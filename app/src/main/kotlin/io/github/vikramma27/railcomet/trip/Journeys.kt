@@ -15,6 +15,7 @@ import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.data.Trip
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import railcomet.core.*
 import java.time.Instant
 import java.time.LocalDate
@@ -36,9 +37,11 @@ object Journeys {
         val s = Repo.tt.train(train)?.let { Repo.statusOf(it, start) }; val trip = Repo.changeTrip(id, Trip(id, train, start.toString(), from, to, plan)) { it.copy(from = from, to = to, plan = plan, on = plan.on, rang = false, delay = s?.delay ?: it.delay, coach = coach ?: it.coach) } ?: return null
         arm(Repo.app, trip); return trip
     }
-    suspend fun end(c: Context, id: String) { Repo.trips.value.firstOrNull { it.id == id }?.let { t -> disarm(c, t); Repo.dropTrip(t.id) }; TripService.stop(c); now.value = null }
+    suspend fun end(c: Context, id: String) { Repo.dropTrip(id); disarm(c, id); TripService.stop(c); now.value = null }
 
-    private fun intent(c: Context, t: Trip, what: String) = PendingIntent.getBroadcast(c, (what + t.id).hashCode(), Intent(c, AlarmReceiver::class.java).setAction(what).putExtra("trip", t.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    /** The message that rings is marked urgent. Without that, a busy phone can hold it back behind the messages of other apps for half a minute and more. */
+    fun call(c: Context, id: String, what: String = "ring"): Intent = Intent(c, AlarmReceiver::class.java).setAction(what).putExtra("trip", id).apply { if (what == "ring") addFlags(Intent.FLAG_RECEIVER_FOREGROUND) }
+    private fun intent(c: Context, id: String, what: String) = PendingIntent.getBroadcast(c, (what + id).hashCode(), call(c, id, what), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     /** The latest moment at which the alarm must ring if nothing better is known. */
     fun backstop(t: Trip, from: Instant): Instant? {
         val tr = tracker(t) ?: return null; val eta = tr.eta(t.plan.stop) ?: return null; if (from.isAfter(eta.plusSeconds(1800))) return null
@@ -46,22 +49,22 @@ object Journeys {
         var m = from; while (m.isBefore(eta)) { if (WakeRule.check(tr, t.plan, m).ring) return m; m = m.plusSeconds(60) }; return maxOf(from, eta.minusSeconds((t.plan.minutes + 15) * 60L))
     }
     fun arm(c: Context, t: Trip) {
-        val am = c.getSystemService(AlarmManager::class.java); if (!t.on || t.rang) return disarm(c, t); val at = backstop(t, Repo.now()) ?: return disarm(c, t); val shift = Repo.memory.value.skew ?: 0
+        val am = c.getSystemService(AlarmManager::class.java); if (!t.on || t.rang) return disarm(c, t.id); val at = backstop(t, Repo.now()) ?: return disarm(c, t.id); val shift = Repo.memory.value.skew ?: 0
         val show = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java).putExtra("go", "alarm:${t.train}"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val ms = maxOf(at.minusSeconds(shift).toEpochMilli(), System.currentTimeMillis() + 3000)
-        if (exact(am)) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, show), intent(c, t, "ring")) else am.setWindow(AlarmManager.RTC_WAKEUP, ms - 5 * 60_000, 5 * 60_000, intent(c, t, "ring"))
-        val go = Repo.tt.train(t.train)?.stop(t.from)?.at?.let { startOf(t).plusSeconds((it + t.delay) * 60L) }; if (go != null && go.isAfter(Repo.now()) && !t.tracking) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, go.minusSeconds(shift).toEpochMilli(), intent(c, t, "board"))
+        if (exact(am)) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, show), intent(c, t.id, "ring")) else am.setWindow(AlarmManager.RTC_WAKEUP, ms - 5 * 60_000, 5 * 60_000, intent(c, t.id, "ring"))
+        val go = Repo.tt.train(t.train)?.stop(t.from)?.at?.let { startOf(t).plusSeconds((it + t.delay) * 60L) }; if (go != null && go.isAfter(Repo.now()) && !t.tracking) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, go.minusSeconds(shift).toEpochMilli(), intent(c, t.id, "board"))
     }
     private fun exact(am: AlarmManager) = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
     /** [must] rings even if the trip is already marked as rung, for when Android refused the first try. */
     fun ringSoon(c: Context, id: String, seconds: Long, must: Boolean = false) {
-        val am = c.getSystemService(AlarmManager::class.java); val p = PendingIntent.getBroadcast(c, ("ring$id").hashCode(), Intent(c, AlarmReceiver::class.java).setAction("ring").putExtra("trip", id).putExtra("must", must), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val ms = System.currentTimeMillis() + seconds * 1000
+        val am = c.getSystemService(AlarmManager::class.java); val p = PendingIntent.getBroadcast(c, ("ring$id").hashCode(), call(c, id).putExtra("must", must), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val ms = System.currentTimeMillis() + seconds * 1000
         if (exact(am)) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, Notify.open(c, "ring")), p) else am.setWindow(AlarmManager.RTC_WAKEUP, ms, 60_000, p)
     }
-    private fun disarm(c: Context, t: Trip) { val am = c.getSystemService(AlarmManager::class.java); am.cancel(intent(c, t, "ring")); am.cancel(intent(c, t, "board")) }
+    private fun disarm(c: Context, id: String) { val am = c.getSystemService(AlarmManager::class.java); am.cancel(intent(c, id, "ring")); am.cancel(intent(c, id, "board")) }
     /** Puts every alarm back, and asks the owner to continue a journey the restart interrupted. */
     suspend fun rearm(c: Context, boot: Boolean = false) {
         for (t in Repo.trips.value) { val eta = tracker(t)?.eta(t.plan.stop) ?: continue
-            if (Repo.now().isAfter(eta.plusSeconds(6 * 3600))) { disarm(c, t); Repo.dropTrip(t.id); continue }; arm(c, t)
+            if (Repo.now().isAfter(eta.plusSeconds(6 * 3600))) { disarm(c, t.id); Repo.dropTrip(t.id); continue }; arm(c, t)
             val quiet = now.value?.let { it.trip.id == t.id && it.fresh } != true && (instant(t.lastAt)?.isBefore(Repo.now().minusSeconds(600)) ?: true)
             if (t.tracking && !t.rang && (boot || quiet)) goOn(c, t, boot) }
     }
@@ -77,11 +80,15 @@ object Journeys {
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        val done = goAsync(); val id = i.getStringExtra("trip"); Repo.scope.launch { try { Repo.ready.await(); val t = Repo.trips.value.firstOrNull { it.id == id } ?: return@launch
+        val done = goAsync(); val id = i.getStringExtra("trip"); Repo.scope.launch { try {
+            // Android allows an urgent message ten seconds. If the saved journeys are still being opened, ring now: an alarm that was no longer wanted would have been taken back.
+            if (i.action == "ring" && id != null && withTimeoutOrNull(6000) { opened(); true } == null) { RingService.start(c, id); return@launch }
+            opened(); val t = id?.let { Repo.trip(it) } ?: return@launch
             if (i.action == "board") { if (!t.tracking) Journeys.ask(c, t, t("Boarding ${Repo.tt.train(t.train)?.name ?: t.train}?", "${Repo.tt.train(t.train)?.name ?: t.train} ஏறுகிறீர்களா?"), t("Tap when you are on the train, and Railcomet follows it by GPS.", "ரயிலில் ஏறியதும் தட்டவும்; Railcomet GPS மூலம் பின்தொடரும்.")); return@launch }
             if (i.getBooleanExtra("must", false)) { RingService.start(c, t.id); return@launch }; if (!t.on || t.rang) return@launch
             // GPS or masts may know better than the timetable. If they do, wait for them, but look again within ten minutes.
             val live = Journeys.now.value; if (live != null && live.fresh && live.trip.id == t.id && live.check.guide != Guide.TIMETABLE && !live.check.ring) { Journeys.ringSoon(c, t.id, (live.check.minLeft - t.plan.minutes).toLong().coerceIn(2, 10) * 60); return@launch }
             RingService.start(c, t.id) } finally { done.finish() } }
     }
+    companion object { /** Replaced in a test to act like a phone whose storage is slow to open. */ var opened: suspend () -> Unit = { Repo.ready.await() } }
 }

@@ -57,12 +57,24 @@ class TripTest : Phone() {
         until("the alarm for the new station", 60) { near("DG"); Thread.sleep(900); RingService.ringing.value != null }; assertEquals(Journeys.place("DG"), RingService.ringing.value!!.to); RingService.stop(ctx)
         wait { Journeys.end(ctx, t.id) }; Thread.sleep(3000); assertTrue("an ended journey stays gone", Repo.trips.value.isEmpty())
     }
+    /** The list on the screen follows a moment after the saving, and an ending may come before it. */
+    @Test fun aJourneyEndedAtOnceIsGoneWithItsAlarm() {
+        val clock = ctx.getSystemService(android.app.AlarmManager::class.java); val t = trip(200); until("the alarm is set") { clock.nextAlarmClock != null }
+        Repo.trips.value = emptyList(); wait { Journeys.end(ctx, t.id) }; assertNull("still saved", wait { Repo.trip(t.id) }); until("the alarm is taken back") { clock.nextAlarmClock == null }; assertTrue(Repo.trips.value.isEmpty())
+    }
+    /** Right after a restart the encrypted storage may still be opening when the alarm is due. */
+    @Test fun ringsEvenWhileTheStorageIsStillOpening() {
+        val t = trip(90); open(false); val before = AlarmReceiver.opened; AlarmReceiver.opened = { kotlinx.coroutines.awaitCancellation() }
+        try { ctx.sendBroadcast(Journeys.call(ctx, t.id)); until("the alarm", 40) { RingService.ringing.value != null }; until("marked") { Repo.trips.value.first { it.id == t.id }.rang }; RingService.stop(ctx); until("silence") { RingService.ringing.value == null }
+            RingService.start(ctx, "a journey nobody can name"); until("the alarm without a name") { RingService.ringing.value != null }; calm(); see("Wake up", "Your station"); shot("alarm-no-name") } finally { AlarmReceiver.opened = before; RingService.stop(ctx) }
+    }
+    @Test fun theAlarmMessageIsUrgent() { assertTrue(Journeys.call(ctx, "x").flags and Intent.FLAG_RECEIVER_FOREGROUND != 0); assertEquals(0, Journeys.call(ctx, "x", "board").flags and Intent.FLAG_RECEIVER_FOREGROUND) }
     @Test fun aNewJourneyIsFollowedAtOnce() { trip(200); wait { Journeys.end(ctx, "12635|${Made.DAY}") }; until("none") { Repo.trips.value.isEmpty() }; open(false); repeat(3) { val t = wait { Journeys.save("12635", java.time.LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU", 30.0, 25, true), "D4").also { x -> TripService.start(act, x!!.id) } }!!; until("following, time ${it + 1}") { Repo.trips.value.any { x -> x.tracking } && Journeys.now.value?.trip?.id == t.id }; wait { Journeys.end(ctx, t.id) }; until("ended") { Repo.trips.value.isEmpty() && Journeys.now.value == null }; Thread.sleep(800) } }
     @Test fun followingEndsAtTheStationWithTheAlarmOff() { val t = trip(90); wait { Journeys.save("12635", java.time.LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU", 30.0, 25, false), "D4") }; open(false); main { act.track(t) }; until("following") { Repo.trips.value.any { it.tracking } }; until("the end of the journey", 60) { near("MDU"); Thread.sleep(900); Repo.trips.value.none { it.tracking } }; assertNull(RingService.ringing.value); until("sleep again", 20) { !awake() } }
     /** The phone slept or lost its signal long ago, so what it last knew may not postpone the alarm. */
     @Test fun anOldPositionDoesNotHoldTheAlarmBack() {
         val t = trip(90); open(false); val k = Journeys.tracker(t)!!; val w = k.now(Repo.now()).copy(guide = Guide.GPS); val c = WakeRule.check(k, t.plan, Repo.now()).copy(ring = false, guide = Guide.GPS, minLeft = 90.0)
-        fun ring() = ctx.sendBroadcast(Intent(ctx, AlarmReceiver::class.java).setAction("ring").putExtra("trip", t.id))
+        fun ring() = ctx.sendBroadcast(Journeys.call(ctx, t.id))
         Journeys.now.value = Now(t, w, c, null, null, null, null); ring(); Thread.sleep(3000); assertNull("a position from just now knows better", RingService.ringing.value)
         Journeys.now.value = Now(t, w, c, null, null, null, null, SystemClock.elapsedRealtime() - 20 * 60_000); ring(); until("the alarm") { RingService.ringing.value != null }; RingService.stop(ctx)
     }

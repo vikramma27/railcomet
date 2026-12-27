@@ -37,7 +37,7 @@ class RingService : Service() {
     override fun onBind(i: Intent?): IBinder? = null
     override fun onStartCommand(i: Intent?, f: Int, s: Int): Int {
         last = s; if (i?.action == "stop") { quiet(); return START_NOT_STICKY }
-        val id = i?.getStringExtra("trip"); val test = id == null; val trip = Repo.trips.value.firstOrNull { it.id == id }; val to = trip?.let { Journeys.place(it.plan.stop) }
+        val id = i?.getStringExtra("trip"); val test = id == null; val trip = Repo.trips.value.firstOrNull { it.id == id }; val to = trip?.let { Journeys.place(it.plan.stop) } ?: if (test) null else t("Your station", "உங்கள் நிலையம்")
         val title = if (test) t("This is how the alarm sounds", "அலாரம் இப்படி ஒலிக்கும்") else t("Wake up. $to is near", "எழுந்திருங்கள். $to அருகில்"); val now = Journeys.now.value?.takeIf { it.trip.id == id }
         val text = now?.let { t("${it.check.kmLeft.toInt()} km away. ${it.check.why}", "${it.check.kmLeft.toInt()} கி.மீ. தூரத்தில். ${it.check.why}") } ?: if (test) t("Tap Stop to end the test.", "சோதனையை முடிக்க 'நிறுத்து' தட்டவும்.") else t("From the timetable, so it may be early.", "அட்டவணைப்படி, சற்று முன்னதாக இருக்கலாம்.")
         val open = PendingIntent.getActivity(this, 21, Intent(this, MainActivity::class.java).putExtra("go", "ring").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
@@ -45,7 +45,9 @@ class RingService : Service() {
         val n = Notify.base(this, Notify.ALARM).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true).setFullScreenIntent(open, true).setContentIntent(open).addAction(0, t("Stop the alarm", "அலாரத்தை நிறுத்து"), stop).build()
         try { ServiceCompat.startForeground(this, Notify.ALARM_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) } catch (e: Exception) { Notify.post(this, Notify.ALARM_ID, n) }
         if (ringing.value == null) play(); ringing.value = Ring(id, to, trip?.coach, now?.check?.kmLeft, now?.check?.minLeft, now?.check?.why ?: if (test) t("Test only", "சோதனை மட்டும்") else t("From the timetable, so it may be early", "அட்டவணைப்படி, சற்று முன்னதாக இருக்கலாம்"), test)
-        if (trip != null && !trip.rang) Repo.scope.launch { Repo.changeTrip(trip.id) { if (it.plan == trip.plan) it.copy(rang = true) else it } }
+        // Right after a restart the saved journeys may still be opening. The alarm does not wait for them; the name of the station follows.
+        if (id != null && trip == null && !Repo.ready.isCompleted) scope.launch { Repo.ready.await(); if (ringing.value?.trip == id) onStartCommand(i, f, last) }
+        if (id != null && trip?.rang != true) Repo.scope.launch { Repo.ready.await(); Repo.changeTrip(id) { if (trip == null || it.plan == trip.plan) it.copy(rang = true) else it } }
         return START_NOT_STICKY
     }
     private fun play() {
@@ -57,7 +59,7 @@ class RingService : Service() {
         player = sounds.firstNotNullOfOrNull { uri -> val m = MediaPlayer(); runCatching { m.apply { setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); setDataSource(this@RingService, uri); isLooping = true; setVolume(.35f, .35f); prepare(); start() } }.onFailure { m.release() }.getOrNull() }
         if (player == null) scope.launch { tone = runCatching { ToneGenerator(AudioManager.STREAM_ALARM, 100) }.getOrNull(); while (tone != null) { runCatching { tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 700) }; delay(1000) } }
         val v = getSystemService(Vibrator::class.java); runCatching { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 400, 700, 900), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
-        scope.launch { for (k in 1..13) { delay(1500); val x = .35f + k * .05f; runCatching { player?.setVolume(x, x) } } }; scope.launch { delay(10 * 60_000); val r = ringing.value; quiet(); if (r != null && !r.test) Notify.care(this@RingService, t("The alarm for ${r.to} rang for 10 minutes and stopped by itself.", "${r.to} அலாரம் 10 நிமிடம் ஒலித்துத் தானாக நின்றது.")) }
+        scope.launch { for (k in 1..13) { delay(1500); val x = .35f + k * .05f; runCatching { player?.setVolume(x, x) } } }; scope.launch { delay(10 * 60_000); val r = ringing.value; quiet(); if (r != null && !r.test) Notify.care(this@RingService, t("${r.to}: the alarm rang for 10 minutes and stopped by itself.", "${r.to} அலாரம் 10 நிமிடம் ஒலித்துத் தானாக நின்றது.")) }
     }
     /** Ends the sound. An alarm that Android is about to deliver keeps the service alive and still rings. */
     private fun quiet() { scope.coroutineContext.cancelChildren(); runCatching { player?.stop(); player?.release() }; player = null; runCatching { tone?.stopTone(); tone?.release() }; tone = null; getSystemService(Vibrator::class.java).cancel(); if (level >= 0) runCatching { getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, level, 0) }; level = -1; lock?.takeIf { it.isHeld }?.release(); lock = null; ringing.value = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); Notify.cancel(this, Notify.ALARM_ID); stopSelf(last) }
