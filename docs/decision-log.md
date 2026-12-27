@@ -7,6 +7,8 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **The PRD alone is the specification.** (Owner, 27 Dec 2026.) `Railway_Radar_Project_Starter.md` was not used.
 - **Name: Railcomet.** (Owner.) No trademark register was checked, because the app is private and not sold.
 - **Design: one continuous camera shot** from the state to a seat, on a familiar layout with a search bar, tabs and cards. (Owner approved the working design.)
+- **Two independent design reviews before 1.0.4.** (Owner, 27 Dec 2026, mandatory.) Reviewers who had not built the app looked at pictures from the test phones and at the code. Their findings were fixed before the release. The panel now follows the finger, the camera never cuts between pages, and what matters most stands first.
+- **Every movement can be switched off.** "Less motion" in the settings, or Android's own switch for animations, shows each picture finished.
 - **No test rides.** (Owner.) The app is tested on GitHub's Android phone; problems from real journeys are fixed when reported. Alert delay against official sources, and behaviour on the owner's own phones, are therefore not proven by a test.
 
 ## Sources

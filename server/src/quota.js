@@ -92,9 +92,13 @@ export function reached(source, a, user) {
   return null;
 }
 
+/** Half of what people may ask in a day is for everybody's phones. The rest is kept for the owner's, whose keys these are. */
+const forAll = (a) => ({ ...a, userDayLimit: Math.max(1, Math.floor(a.userDayLimit / 2)) });
+
 /** Takes one request out of the allowance. Returns null when it was taken, else the limit reached. */
-export async function reserve(db, env, source, row, now, user) {
-  const a = allowance(env, source, row, now);
+export async function reserve(db, env, source, row, now, user, shared = false) {
+  const limits = (r) => (shared ? forAll(allowance(env, source, r, now)) : allowance(env, source, r, now));
+  const a = limits(row);
   const full = reached(source, a, user);
   if (full) return full;
   const got = await db.prepare(`
@@ -114,7 +118,7 @@ export async function reserve(db, env, source, row, now, user) {
   if (got) return null;
   // Someone else took the last one between our look and our claim.
   const again = await db.prepare('SELECT * FROM sources WHERE id = ?1').bind(source.id).first();
-  return reached(source, allowance(env, source, again, now), user)
+  return reached(source, limits(again), user)
     ?? { scope: 'minute', say: `${source.name} is busy; try again shortly`, until: now + MINUTE };
 }
 

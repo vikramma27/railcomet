@@ -84,7 +84,7 @@ class Network(net: Net, private val stations: StationIndex) {
 }
 
 @Serializable enum class Guide { GPS, TOWER, TIMETABLE }
-data class Fix(val lat: Double, val lon: Double, val accuracy: Double, val at: Instant, val speed: Double? = null, val guide: Guide = Guide.GPS)
+data class Fix(val lat: Double, val lon: Double, val accuracy: Double, val at: Instant, val speed: Double? = null, val guide: Guide = Guide.GPS, /** False when it rests on one mast that somebody else has placed, perhaps years ago. */ val sure: Boolean = true)
 /** What the journey screen and the alarm know right now. */
 data class Where(val km: Double, val guide: Guide, val at: Instant, val speed: Double?, val offRoute: Boolean, val warn: String? = null)
 
@@ -94,12 +94,20 @@ class Tracker(val route: Route, private val train: Train, private val start: Ins
     var tower: Where? = null; private set
     private var off = 0; var offRoute = false; private set
     var rejected = 0; private set
+    private var doubt: Where? = null; private var agree = 0
+    /** One mast alone may be listed in the wrong place. Masts met one after another that fit a moving train are believed. Returns whether [km] is one of them. */
+    private fun fits(km: Double, f: Fix, need: Int): Boolean {
+        val d = doubt; val step = d?.let { abs(km - it.km) }; if (step != null && step < .3) return false
+        agree = if (d != null && step!! <= 180 * (f.at.epochSecond - d.at.epochSecond) / 3600.0 + 8) agree + 1 else 1; doubt = Where(km, f.guide, f.at, null, false); return agree >= need
+    }
 
     fun add(f: Fix): Boolean {
         val last = listOfNotNull(gps, tower).maxByOrNull { it.at }
         if (last != null && f.at.isBefore(last.at)) return false
         // The longer the silence, the further along the line the train may be by now.
         val s = route.snap(f.lat, f.lon, last?.km?.takeIf { !offRoute }, 80.0 + (last?.let { (f.at.epochSecond - it.at.epochSecond) / 3600.0 * 180 } ?: 0.0))
+            // A mast far from where another mast put the train may still be the one that is right.
+            .let { if (f.guide == Guide.TOWER && last?.guide == Guide.TOWER && it.off > 12) route.snap(f.lat, f.lon) else it }
         if (f.guide == Guide.GPS) {
             if (f.accuracy > 1500) return false
             if (s.off > maxOf(2.5, f.accuracy / 1000 * 2)) { off++; if (off >= 3) offRoute = true; return false }
@@ -108,9 +116,9 @@ class Tracker(val route: Route, private val train: Train, private val start: Ins
         if (last != null) {
             val h = (f.at.epochSecond - last.at.epochSecond) / 3600.0; val slack = if (f.guide == Guide.TOWER) 8.0 else if (last.guide == Guide.TOWER) 15.0 else 1.5
             // No train here goes 180 km/h, so a bigger step is a wrong mast or a bad fix.
-            if (abs(s.km - last.km) > 180 * h + slack) { rejected++; if (f.guide == Guide.TOWER || rejected < 4) return false }
-        }
-        rejected = 0
+            if (abs(s.km - last.km) > 180 * h + slack) { rejected++; if (if (f.guide == Guide.TOWER) last.guide == Guide.GPS || !fits(s.km, f, 4) else rejected < 4) return false }
+        } else if (!f.sure && !fits(s.km, f, 2)) return false
+        rejected = 0; doubt = null; agree = 0
         val w = Where(s.km, f.guide, f.at, f.speed, false); if (f.guide == Guide.GPS) gps = w else tower = w
         observe(w); return true
     }
@@ -173,14 +181,21 @@ object Masts {
         if (heard.isEmpty()) return null
         val mid = heard.minByOrNull { m -> heard.sumOf { Geo.km(m.lat, m.lon, it.lat, it.lon) } }!!; val ok = heard.filter { Geo.km(mid.lat, mid.lon, it.lat, it.lon) < 30 }
         val w = ok.map { 1 / maxOf(500.0, it.range) }; val s = w.sum()
-        return Fix(ok.indices.sumOf { ok[it].lat * w[it] } / s, ok.indices.sumOf { ok[it].lon * w[it] } / s, ok.minOf { it.range }, at, null, Guide.TOWER)
+        return Fix(ok.indices.sumOf { ok[it].lat * w[it] } / s, ok.indices.sumOf { ok[it].lon * w[it] } / s, ok.minOf { it.range }, at, null, Guide.TOWER, ok.size > 1 || ok[0].src == "own")
     }
-    /** Tells whether a mast is within about 10 to 20 km of a railway line. */
-    fun near(lines: List<Edge>): (Mast) -> Boolean {
-        fun box(lat: Double, lon: Double) = Math.floor(lat * 10).toInt() * 10_000 + Math.floor(lon * 10).toInt()
-        val boxes = HashSet<Int>(); for (e in lines) for (p in e.pts) for (i in -1..1) for (j in -1..1) boxes += box(p[0], p[1]) + i * 10_000 + j
-        return { box(it.lat, it.lon) in boxes }
+}
+/** The masts near the app's railway lines, made once by data/build_masts.py and shipped inside the app. 13 bytes each, sorted, so one is found in a few steps. */
+class MastBook(private val b: ByteArray) {
+    val size = if (b.size < 10 || b.copyOf(6).toString(Charsets.US_ASCII) != "MASTS1") 0 else num(6, 4).toInt().coerceIn(0, (b.size - 10) / ROW)
+    private fun num(at: Int, n: Int): Long { var v = 0L; for (i in 0 until n) v = (v shl 8) or (b[at + i].toLong() and 0xff); return v }
+    fun find(id: String): Mast? {
+        val k = mark(site(id)); var lo = 0; var hi = size - 1
+        while (lo <= hi) { val m = (lo + hi) ushr 1; val at = 10 + m * ROW; val v = num(at, 6); if (v < k) lo = m + 1 else if (v > k) hi = m - 1 else return Mast(id, num(at + 6, 3) * 60.0 / STEP, 60 + num(at + 9, 3) * 60.0 / STEP, 1, num(at + 12, 1) * 250.0, "mozilla") }
+        return null
     }
-    /** A line of an OpenCelliD export: radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,averageSignal */
-    fun openCellId(line: String): Mast? { val f = line.split(','); if (f.size < 10) return null; val lon = f[6].toDoubleOrNull() ?: return null; val lat = f[7].toDoubleOrNull() ?: return null; if (lat !in 6.0..38.0 || lon !in 68.0..98.0) return null; return Mast(key(f[0], f[1].toIntOrNull() ?: return null, f[2].toIntOrNull() ?: return null, f[3].toIntOrNull() ?: return null, f[4].toLongOrNull() ?: return null), lat, lon, f[9].toIntOrNull() ?: 1, f[8].toDoubleOrNull()?.coerceIn(500.0, 35000.0) ?: 5000.0, "OpenCelliD") }
+    companion object { private const val ROW = 13; private const val STEP = (1 shl 24).toDouble()
+        /** On 4G the first part of a cell's number names the mast, and the list knows the mast rather than each of its cells. */
+        fun site(id: String): String { val f = id.split('-'); return if (f.size == 5 && f[0] == "LTE") "LTE-${f[1]}-${f[2]}-${(f[4].toLongOrNull() ?: 0) shr 8}" else id }
+        /** FNV-1a, the low 48 bits: the same few lines in Kotlin and in Python. */
+        fun mark(id: String): Long { var h = -0x340d631b7bdddcdbL; for (c in id.toByteArray()) h = (h xor (c.toLong() and 0xff)) * 0x100000001b3L; return h and 0xffffffffffffL } }
 }

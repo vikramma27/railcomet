@@ -28,7 +28,7 @@ import java.time.LocalDate
 /** Every screen: where its panel starts, which tab it belongs to, and how deep the camera has dived. */
 enum class P(val top: Float, val tab: Int, val level: Int, val world: Boolean = false, val main: Boolean = false) {
     HOME(.52f, 0, 0, main = true), ROUTE(.45f, 0, 1, main = true), TRAIN(.47f, 0, 2, main = true), PLATFORM(.52f, 0, 3, true, true), TICKETS(.5f, 1, 4, true, true), TICKET(.5f, 1, 4, true, true), ALARM(.5f, 0, 2, main = true), LOCAL(.5f, 0, 1, main = true), ALERTS(.44f, 2, 0, main = true), ALERT(.44f, 2, 0, main = true), SEARCH(.4f, 0, 0), MORE(.3f, 3, 0, main = true),
-    SEATS(.36f, 0, 2), NEARBY(.42f, 0, 1), SPEED(.5f, 0, 2), WATCHES(.3f, 2, 0), WATCH(.24f, 2, 0), PAIR(.24f, 3, 0), CHECKS(.24f, 3, 0), HELP(.24f, 3, 0), PAPERS(.24f, 1, 4), BACKUP(.24f, 3, 0), SETTINGS(.24f, 3, 0), SOURCES(.24f, 3, 0), ABOUT(.24f, 3, 0), EDIT(.2f, 1, 4), HISTORY(.24f, 2, 0), AUTO(.24f, 3, 0);
+    SEATS(.36f, 0, 2), NEARBY(.42f, 0, 1), SPEED(.5f, 0, 2), WATCHES(.3f, 2, 0), WATCH(.24f, 2, 0), LINK(.24f, 3, 0), CHECKS(.24f, 3, 0), HELP(.24f, 3, 0), PAPERS(.24f, 1, 4), BACKUP(.24f, 3, 0), SETTINGS(.24f, 3, 0), SOURCES(.24f, 3, 0), ABOUT(.24f, 3, 0), EDIT(.2f, 1, 4), HISTORY(.24f, 2, 0), AUTO(.24f, 3, 0);
     /** Where the five steps from the state down to a seat mean something. */
     val steps get() = main && this != MORE && this != ALERTS && this != ALERT
     /** Here the list itself flies the camera along the line, so scrolling must not cover the map. */
@@ -62,7 +62,9 @@ class Ui(val act: MainActivity) {
     var now by mutableStateOf<Instant>(Repo.now()); var moment by mutableStateOf<Moment?>(null); var open by mutableStateOf(false); var spot by mutableStateOf(Spot.MID); var big: Boolean get() = spot == Spot.HIGH; set(v) { spot = if (v) Spot.HIGH else Spot.MID }; var draft: Ticket? = null; var watchDraft: Watch? = null; var say by mutableStateOf<String?>(null)
     private var left = 0L
     val still: Boolean get() = Repo.settings.value.calm || android.provider.Settings.Global.getFloat(act.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f || quietForTests
-    var drawn by mutableIntStateOf(0); private set; var pairCode by mutableStateOf<String?>(null)
+    var drawn by mutableIntStateOf(0); private set
+    /** The start page with every permission, opened again from More. What is being asked for right now, and whether everything was asked once. */
+    var permits by mutableStateOf(false); var asking by mutableStateOf<Need?>(null); var walked by mutableStateOf(false)
     /** Asks for the scene to be drawn again after a small change on the same screen. */
     fun redraw() { drawn++ }
     fun toast(s: String) { say = s }

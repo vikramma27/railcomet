@@ -17,6 +17,7 @@ jobs:
           set -euo pipefail
           curl -fsSL --retry 5 --retry-all-errors -C - -o mls.gz https://archive.org/download/MLS_Full_Cell_Export_Final/MLS-full-cell-export-final.csv.gz
           echo "7e70756d5f9337479f42611a93a8b0a2  mls.gz" | md5sum -c -
-          zcat mls.gz | LC_ALL=C grep -aE '^[A-Z]+,40[45],' | python3 data/build_masts.py masts.bin
+          zcat mls.gz | LC_ALL=C grep -aE '^[A-Z]+,40[45],' | python3 data/build_masts.py masts.bin near.csv
+          gzip -9 near.csv
       - uses: actions/upload-artifact@v7.0.2
-        with: { name: masts, path: masts.bin, retention-days: 14 }
+        with: { name: masts, path: "masts.bin\nnear.csv.gz", retention-days: 14 }

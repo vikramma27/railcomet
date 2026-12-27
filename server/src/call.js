@@ -129,7 +129,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     throw new SourceError(kind, row.err_text ?? `${source.name} is resting after errors`, { resting: true });
   }
   const a = allowance(ctx.env, source, row, now);
-  const full = await reserve(ctx.db, ctx.env, source, row, now, user);
+  const full = await reserve(ctx.db, ctx.env, source, row, now, user, user && !['owner', 'admin'].includes(ctx.who?.kind ?? 'admin'));
   if (full) throw new SourceError('quota', full.say, { until: full.until, resting: true });
 
   let res;

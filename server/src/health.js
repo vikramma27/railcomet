@@ -58,7 +58,7 @@ export async function health(ctx) {
     };
   });
   const f = all.get(FCM.id) ?? {}, wrong = pushProblem(env);
-  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM devices').first();
+  const { n } = await db.prepare("SELECT (SELECT COUNT(*) FROM devices WHERE id <> '*') + (SELECT COUNT(*) FROM installs WHERE kind IN ('phone', 'guest')) AS n").first();
   const push = {
     state: !env.FCM_SERVICE_ACCOUNT ? 'not_configured' : wrong || f.err_kind === 'key' ? 'needs_attention' : f.err_kind ? 'down' : f.last_ok ? 'ok' : 'stale',
     message: wrong ?? (f.err_kind ? f.err_text : f.last_ok ? 'Working' : 'No message sent yet'),

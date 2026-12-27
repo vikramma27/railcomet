@@ -5,6 +5,8 @@ import { fingerprint } from './hash.js';
 import { HOUR, MINUTE } from './time.js';
 
 export const FCM = { id: 'fcm', name: 'Push messages' };
+/** Everybody but the owner's own phones listens to this. In `devices` they are all together one row. */
+export const TOPIC = 'news', EVERYONE = '*';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
@@ -71,7 +73,7 @@ async function sendOne(ctx, acc, access, token, data) {
   try {
     res = await request(ctx, `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(acc.project_id)}/messages:send`, {
       method: 'POST', headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { token, data, android: { priority: 'HIGH', ttl: '86400s', collapse_key: data.type } } }),
+      body: JSON.stringify({ message: { ...(token.startsWith('topic/') ? { topic: token.slice(6) } : { token }), data, android: { priority: 'HIGH', ttl: '86400s', collapse_key: data.type } } }),
     });
   } catch { return { state: 'again', wait: 0 }; }
   if (res.status === 200) return { state: 'sent' };
@@ -141,7 +143,8 @@ export async function pay(ctx, cursor) {
   return deliver(ctx, results, (p) => ({ type: 'events', cursor: to, count: String(p.pending) }));
 }
 
-export async function sendTest(ctx, id) {
-  const phone = await ctx.db.prepare('SELECT * FROM devices WHERE id = ?1').bind(id).first();
+/** `token` is given by a phone that is not in the list: it asks for a message to itself. */
+export async function sendTest(ctx, id, token = null) {
+  const phone = token ? { id, token, fails: 0 } : await ctx.db.prepare('SELECT * FROM devices WHERE id = ?1').bind(id).first();
   return phone && deliver(ctx, [{ ...phone, pending: 0 }], () => ({ type: 'test' }));
 }

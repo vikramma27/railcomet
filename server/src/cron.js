@@ -2,11 +2,13 @@
 import { callSource, SourceError, unusable } from './call.js';
 import { BadData } from './check.js';
 import { cursorNow, essence, remembered, takeIn, takeNotices, takePosts, tidy } from './events.js';
+import { forget } from './installs.js';
 import { owe, pay } from './push.js';
 import { indianrailapi, irctcdev, railradar, srpress, xembed, xposts } from './sources/index.js';
 import { granted } from './sources/srpress.js';
 import { ACCOUNTS } from './sources/xposts.js';
 import { DAY, istMinute, MINUTE } from './time.js';
+import { beat } from './up.js';
 
 export const CRONS = {
   list: '*/15 * * * *',
@@ -124,11 +126,12 @@ export async function onClock(ctx, cron) {
   } else if (cron === CRONS.hour) {
     const hour = Math.floor(istMinute(ctx.now()) / 60);
     if (SWEEPS.includes(hour)) await calmly(sweep(ctx, railradar));
-    else if (hour === 2) await tidy(ctx.db, ctx.now());
+    else if (hour === 2) { await tidy(ctx.db, ctx.now()); await forget(ctx.db, ctx.now()); }
     else if (hour === 3) await calmly(keyCheck(ctx));
   } else if (cron === CRONS.tick) {
     await calmly(pressReleases(ctx));
     await railwayPosts(ctx);
     await pay(ctx, () => cursorNow(ctx.db));
+    await beat(ctx); // last, so that it proves the whole round went through
   }
 }

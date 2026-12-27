@@ -29,6 +29,15 @@ class JourneyTest {
     @Test fun signalLostNearTheStopStillRings() { val k = tracker(); k.add(gps(end - 55, 1235)); val rang = (1236..1290).first { WakeRule.check(k, plan.copy(minutes = 10), t(it)).ring }; assertTrue("rang at $rang", rang < 1270) }
     @Test fun aRealPositionCorrectsTheDelay() { val k = tracker(); k.add(gps(route.km("TPJ")!!, 1150)); assertEquals(47.5, k.delayMin.toDouble(), 4.0); assertEquals(t(1270 + k.delayMin), k.eta("MDU")) }
     @Test fun aFarMastIsRejected() { val k = tracker(); k.add(gps(100.0, 900)); assertFalse(k.add(mast(400.0, 905))); assertEquals(100.0, k.now(t(900)).km, 2.0); assertTrue(k.add(mast(106.0, 906))) }
+    /** A list made years ago holds masts that have moved. One of them alone may neither ring the alarm early nor hold it back. */
+    @Test fun oneWronglyListedMastIsNotBelieved() {
+        fun old(km: Double, min: Int) = mast(km, min).copy(sure = false)
+        val k = tracker(); assertFalse("the very first mast says the train is almost there", k.add(old(end - 5, 900))); assertFalse(WakeRule.check(k, plan, t(900)).ring); assertFalse("still the same mast", k.add(old(end - 5, 902)))
+        assertFalse("the next one is somewhere else", k.add(old(tpj - 40, 1060))); assertTrue("and the one after that agrees with it", k.add(old(tpj - 33, 1064))); assertEquals(Guide.TOWER, k.now(t(1064)).guide); assertEquals(tpj - 33, k.now(t(1064)).km, 2.0)
+        val m = tracker(); assertTrue("two masts at once agree with each other", m.add(mast(tpj, 1105)))
+        // Even a pair can be wrong. Four in a row that fit a moving train win against it.
+        val n = tracker(); assertTrue(n.add(mast(40.0, 1105))); for (i in 0..2) assertFalse(n.add(mast(tpj + 5 * i, 1106 + 3 * i))); assertTrue(n.add(mast(tpj + 15, 1115)))
+    }
     @Test fun mastsFarFromTheLineAreRejected() = assertFalse(tracker().add(Fix(13.6, 79.4, 3000.0, t(900), null, Guide.TOWER)))
     @Test fun wrongTrainIsNoticed() { val k = tracker(); k.add(gps(100.0, 900)); for (i in 1..3) k.add(Fix(12.3, 78.5 - i * .05, 20.0, t(900 + i), 25.0)); assertTrue(k.now(t(904)).offRoute); assertNotNull(k.now(t(904)).warn); k.add(gps(106.0, 906)); assertFalse(k.offRoute) }
     @Test fun oneBadFixIsNotAWrongTrain() { val k = tracker(); k.add(gps(100.0, 900)); k.add(Fix(12.3, 78.5, 20.0, t(901), 25.0)); assertFalse(k.offRoute) }
@@ -36,7 +45,9 @@ class JourneyTest {
     @Test fun masts() {
         val a = Masts.learn(null, "LTE-404-40-1-2", 11.0, 79.0, 1); val b = Masts.learn(a, a.id, 11.02, 79.0, 2); assertEquals(2, b.n); assertEquals(11.01, b.lat, .001); assertEquals(1, Masts.learn(b, a.id, 13.0, 80.0, 3).n); assertNull(Masts.fix(emptyList(), t(900)))
         val f = Masts.fix(listOf(b, Mast("x", 11.03, 79.02), Mast("far", 20.0, 75.0)), t(900))!!; assertEquals(11.02, f.lat, .03)
-        val c = Masts.openCellId("LTE,404,40,1234,567890,0,78.12,9.92,2500,14,1,1500000000,1700000000,0")!!; assertEquals("LTE-404-40-1234-567890", c.id); assertEquals(9.92, c.lat, 1e-6); assertNull(Masts.openCellId("radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,averageSignal"))
+        // Packed by data/build_masts.py: a 4G mast, found through any of its cells, and a 2G cell.
+        val book = MastBook("4d415354533100000002b24ad83ada8237ced95671538cc84da249645a2a53494d4fdf0a".chunked(2).map { it.toInt(16).toByte() }.toByteArray()); assertEquals(2, book.size); val c = book.find("LTE-404-40-1234-567890")!!; assertEquals("LTE-404-40-1234-567890", c.id); assertEquals(9.92, c.lat, 1e-5); assertEquals(78.12, c.lon, 1e-5); assertEquals(2500.0, c.range, .1); assertNotNull(book.find("LTE-404-40-99-567811")); assertNull(book.find("LTE-404-40-1234-568100"))
+        assertEquals(13.08, book.find("GSM-404-64-7-9")!!.lat, 1e-5); assertNull(book.find("GSM-404-64-7-8")); assertEquals(0, MastBook(ByteArray(0)).size); assertNull(MastBook("not a list".toByteArray()).find("x"))
     }
     @Test fun routeFollowsTheMap() { val n = Network(Net(mapOf("MS" to listOf(13.0783, 80.2609), "TBM" to listOf(12.9249, 80.1185)), listOf(Edge("TBM", "MS", 27.0, pts = listOf(listOf(12.9249, 80.1185), listOf(13.01, 80.2), listOf(13.0783, 80.2609))))), STN); val r = n.route(listOf("MS", "TBM"))!!; assertTrue(r.pts.size >= 4); assertTrue(r.snap(13.01, 80.2).off < .05) }
 }

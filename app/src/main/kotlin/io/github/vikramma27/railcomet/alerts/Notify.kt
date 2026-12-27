@@ -72,14 +72,14 @@ object Notify {
         val s = NotificationCompat.InboxStyle(); l.take(6).forEach { s.addLine(it.alert.title) }; if (l.size > 6) s.setSummaryText(t("and ${l.size - 6} more", "மேலும் ${l.size - 6}")); val top = l.maxByOrNull { it.alert.source.label == Label.OFFICIAL }!!.alert
         val quiet = inside(c, l.firstOrNull { it.sound } ?: l.first()); post(c, SUMMARY, base(c, if (l.any { it.sound }) URGENT else HUSH).setSilent(quiet).setContentTitle(title).setContentText(Age.source(top.source, instant(top.eventAt), Repo.now())).setStyle(s).setContentIntent(open(c, "alerts")).setAutoCancel(true).build())
     }
-    fun test(c: Context) = post(c, TEST, base(c, URGENT).setContentTitle(t("Test alert", "சோதனை அறிவிப்பு")).setContentText(t("Alerts from your server reach this phone.", "உங்கள் சர்வரின் அறிவிப்புகள் இந்த மொபைலை அடைகின்றன.")).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
+    fun test(c: Context) = post(c, TEST, base(c, URGENT).setContentTitle(t("Test alert", "சோதனை அறிவிப்பு")).setContentText(t("Alerts reach this phone.", "அறிவிப்புகள் இந்த மொபைலை அடைகின்றன.")).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
     private fun gone() = t("Saved data could not be opened", "சேமித்த தரவைத் திறக்க முடியவில்லை")
-    private fun again() = t("Railcomet had to start empty, so no alerts can arrive yet. Pair this phone again, then restore your backup file in More.", "Railcomet காலியாகத் தொடங்கியது; எனவே அறிவிப்புகள் இன்னும் வராது. இந்த மொபைலை மீண்டும் இணைத்து, 'மேலும்' பகுதியில் காப்புக் கோப்பை மீட்டெடுக்கவும்.")
+    private fun again() = t("Railcomet had to start empty. Your tickets, journeys and watches are not on this phone any more. Restore your backup file in More, or add them again.", "Railcomet காலியாகத் தொடங்கியது. உங்கள் டிக்கெட்டுகள், பயணங்கள், கவனிப்புகள் இந்த மொபைலில் இல்லை. 'மேலும்' பகுதியில் காப்புக் கோப்பை மீட்டெடுக்கவும், அல்லது மீண்டும் சேர்க்கவும்.")
     /** May happen in the night while the app is closed, and without a server no alert would ever come, so this cannot wait for the owner to look. */
     fun lost(c: Context) = care(c, again(), gone())
     fun care(c: Context, text: String, title: String = t("Railcomet needs a look", "Railcomet கவனம் தேவை")) = post(c, HEALTH, base(c, CARE).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
 
-    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, PAIR, CLOCK, UNUSED, SEEN, NONE }
+    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, LINK, CLOCK, UNUSED, SEEN, NONE }
     data class Problem(val title: String, val say: String, val fix: Fix, val grave: Boolean = true)
     /** What could keep an alert or an alarm from arriving, worst first. Shown in the app, because a notification could not say it. */
     fun problems(c: Context): List<Problem> {
@@ -91,9 +91,9 @@ object Notify {
         if (Build.VERSION.SDK_INT >= 34 && !m.canUseFullScreenIntent()) out += Problem(t("The alarm cannot fill the screen", "அலாரம் முழுத்திரையில் தெரியாது"), t("It still rings, but only as a notification.", "ஒலிக்கும், ஆனால் அறிவிப்பாக மட்டும்."), Fix.FULLSCREEN, false)
         if (!c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)) out += Problem(t("The battery saver can delay alerts", "பேட்டரி சேமிப்பு அறிவிப்புகளைத் தாமதிக்கலாம்"), brand(), Fix.BATTERY, false)
         if (Build.VERSION.SDK_INT >= 30 && !c.packageManager.isAutoRevokeWhitelisted) out += Problem(t("Android may switch this app off", "Android இந்த ஆப்பை நிறுத்தக்கூடும்"), t("If you do not open Railcomet for a few months, Android takes its permissions away and stops its alerts. Tap here and switch off the setting for unused apps.", "சில மாதங்கள் Railcomet-ஐத் திறக்காவிட்டால், Android அதன் அனுமதிகளை நீக்கி அறிவிப்புகளை நிறுத்தும். இங்கே தட்டி, பயன்படுத்தாத ஆப்களுக்கான அமைப்பை அணைக்கவும்."), Fix.UNUSED, false)
-        if (s.server == null) out += Problem(t("Your server is not connected", "உங்கள் சர்வர் இணைக்கப்படவில்லை"), t("Live trains and alerts start once you pair this phone.", "இந்த மொபைலை இணைத்த பின் நேரலை மற்றும் அறிவிப்புகள் தொடங்கும்."), Fix.PAIR)
-        else instant(mem.contact)?.let { val h = (Instant.now().epochSecond - it.epochSecond) / 3600; if (h >= 6) out += Problem(t("No word from your server for $h hours", "$h மணி நேரமாக சர்வரிடமிருந்து தகவல் இல்லை"), mem.say ?: t("New alerts may be missing.", "புதிய அறிவிப்புகள் விடுபட்டிருக்கலாம்."), Fix.NONE) }
-        mem.skew?.let { out += Problem(t("This phone's clock is wrong", "இந்த மொபைலின் நேரம் தவறு"), t("It is ${kotlin.math.abs(it) / 60} min off. Railcomet uses your server's clock instead.", "${kotlin.math.abs(it) / 60} நிமிட வேறுபாடு. Railcomet உங்கள் சர்வரின் நேரத்தைப் பயன்படுத்துகிறது."), Fix.CLOCK, false) }
+        if (s.server == null || s.token == null) Repo.shut()?.let { out += Problem(t("Not connected yet", "இன்னும் இணைக்கப்படவில்லை"), it.say, Fix.LINK) }
+        else instant(mem.contact)?.let { val h = (Instant.now().epochSecond - it.epochSecond) / 3600; if (h >= 6) out += Problem(t("No word from the server for $h hours", "$h மணி நேரமாக சர்வரிடமிருந்து தகவல் இல்லை"), mem.say ?: t("New alerts may be missing.", "புதிய அறிவிப்புகள் விடுபட்டிருக்கலாம்."), Fix.NONE) }
+        mem.skew?.let { out += Problem(t("This phone's clock is wrong", "இந்த மொபைலின் நேரம் தவறு"), t("It is ${kotlin.math.abs(it) / 60} min off. Railcomet uses the server's clock instead.", "${kotlin.math.abs(it) / 60} நிமிட வேறுபாடு. Railcomet சர்வரின் நேரத்தைப் பயன்படுத்துகிறது."), Fix.CLOCK, false) }
         if (mem.autoFull) out += Problem(t("Today's free checks are used up", "இன்றைய இலவசச் சோதனைகள் முடிந்தன"), t("Only your most important trains were checked. You can still look any train up yourself.", "முக்கிய ரயில்கள் மட்டுமே சோதிக்கப்பட்டன. நீங்களே எந்த ரயிலையும் பார்க்கலாம்."), Fix.NONE, false)
         return out
     }

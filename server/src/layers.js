@@ -1,6 +1,7 @@
 // Asks the sources for one kind of answer, best first, until one gives it.
 import { Fail } from './answer.js';
 import { callSource, rows, SourceError, unusable } from './call.js';
+import { spend } from './installs.js';
 import { leftForUser } from './quota.js';
 import { ORDER } from './sources/index.js';
 
@@ -37,6 +38,7 @@ export async function ask(ctx, what, params) {
     const hit = await kept(ctx, key);
     if (hit) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
   }
+  await spend(ctx);
   let line = ORDER[what].filter((s) => !s[what].can || s[what].can(params));
   if (what === 'schedule' || what === 'between') {
     const all = await rows(ctx.db), now = ctx.now();

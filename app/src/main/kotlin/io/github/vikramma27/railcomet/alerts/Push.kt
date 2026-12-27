@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -36,37 +37,43 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
-/** Wake-ups from the owner's server through Firebase. The message carries no facts, only "come and look". */
+/** Wake-ups from the server through Firebase. The message carries no facts, only "come and look". */
 object Push {
     fun start(c: Context) {
         val had = Repo.memory.value.firebase; if (had != null) init(c, had)
-        Repo.scope.launch { if (Repo.server() != null && Repo.online.value) register(c) }
+        Repo.scope.launch { if (Repo.reachable && Repo.online.value) register(c) }
     }
     @Synchronized private fun init(c: Context, f: FirebaseConfig): Boolean = runCatching {
         if (FirebaseApp.getApps(c).isEmpty()) FirebaseApp.initializeApp(c, FirebaseOptions.Builder().setProjectId(f.projectId).setGcmSenderId(f.senderId).setApplicationId(f.appId).setApiKey(f.apiKey).build())
         FirebaseMessaging.getInstance().isAutoInitEnabled = true; true
     }.onFailure { Log.w("Railcomet", "push could not start: ${it.javaClass.simpleName}") }.getOrDefault(false)
-    /** Gets this phone's address for messages and gives it to the owner's server. Null means it worked. */
+    @Serializable private data class Place(val registered: Boolean = false, val topic: String? = null)
+    private val waiting get() = t("Google's message service did not answer. Alerts still come every 15 minutes or so.", "கூகுளின் செய்திச் சேவை பதிலளிக்கவில்லை. சுமார் 15 நிமிடத்திற்கு ஒருமுறை அறிவிப்புகள் வரும்.")
+    /** Gets this phone's address for messages and gives it to the server. Null means it worked. */
     suspend fun register(c: Context): String? {
-        val s = Repo.server() ?: return t("Your server is not connected.", "உங்கள் சர்வர் இணைக்கப்படவில்லை.")
-        val f = Repo.memory.value.firebase ?: when (val r = s.get("/v1/config", FirebaseConfig.serializer())) { is Ok -> r.kept.data.also { x -> Repo.remember { it.copy(firebase = x) } }; is No -> return r.say }
+        val f = Repo.memory.value.firebase ?: when (val r = Repo.reach { it.get("/v1/config", FirebaseConfig.serializer()) }) { is Ok -> r.kept.data.also { x -> Repo.remember { it.copy(firebase = x) } }; is No -> return r.say }
         if (!init(c, f)) return t("Push messages cannot start on this phone.", "இந்த மொபைலில் புஷ் செய்திகள் தொடங்கவில்லை.")
-        val token = withTimeoutOrNull(30_000) { suspendCancellableCoroutine<String?> { k -> runCatching { FirebaseMessaging.getInstance().token.addOnCompleteListener { r -> if (k.isActive) k.resume(if (r.isSuccessful) r.result else null) } }.onFailure { if (k.isActive) k.resume(null) } } } ?: return t("Google's message service did not answer. Alerts still come every 15 minutes or so.", "கூகுளின் செய்திச் சேவை பதிலளிக்கவில்லை. சுமார் 15 நிமிடத்திற்கு ஒருமுறை அறிவிப்புகள் வரும்.")
+        val token = withTimeoutOrNull(30_000) { suspendCancellableCoroutine<String?> { k -> runCatching { FirebaseMessaging.getInstance().token.addOnCompleteListener { r -> if (k.isActive) k.resume(if (r.isSuccessful) r.result else null) } }.onFailure { if (k.isActive) k.resume(null) } } } ?: return waiting
         return send(token)
     }
     suspend fun send(token: String): String? {
         val m = Repo.memory.value; val day = instant(m.registered)?.let { Instant.now().epochSecond - it.epochSecond < 86_400 } ?: false; if (m.pushToken == token && day) return null
-        val r = Repo.server()?.post("/v1/devices", buildJsonObject { put("id", Repo.settings.value.phone); put("token", token) }, JsonElement.serializer()) ?: return null
-        return if (r is Ok) { Repo.remember { it.copy(pushToken = token, registered = Instant.now().toString()) }; null } else (r as No).say
+        val r = Repo.reach { it.post("/v1/devices", buildJsonObject { put("id", Repo.settings.value.phone); put("token", token) }, Place.serializer()) }; if (r is No) return r.say
+        // The owner's phones are sent messages of their own. Everybody else listens to one address together, so one message reaches any number of phones.
+        val topic = (r as Ok).kept.data.topic?.takeIf { Regex("[A-Za-z0-9_-]{1,50}").matches(it) }; if (m.topic != null && m.topic != topic) listen(m.topic, false); if (topic != null && !listen(topic, true)) return waiting
+        Repo.remember { it.copy(pushToken = token, registered = Instant.now().toString(), topic = topic) }; return null
     }
-    suspend fun test(): String? { val r = Repo.server()?.post("/v1/test-push", buildJsonObject { put("id", Repo.settings.value.phone) }, JsonElement.serializer()) ?: return t("Your server is not connected.", "உங்கள் சர்வர் இணைக்கப்படவில்லை."); return if (r is No) r.say else null }
+    private suspend fun listen(topic: String, on: Boolean): Boolean = withTimeoutOrNull(20_000) { suspendCancellableCoroutine { k -> runCatching { FirebaseMessaging.getInstance().let { if (on) it.subscribeToTopic(topic) else it.unsubscribeFromTopic(topic) }.addOnCompleteListener { r -> if (k.isActive) k.resume(r.isSuccessful) } }.onFailure { if (k.isActive) k.resume(false) } } } ?: false
+    suspend fun test(): String? { val r = Repo.reach { it.post("/v1/test-push", buildJsonObject { put("id", Repo.settings.value.phone); Repo.memory.value.pushToken?.let { put("token", it) } }, JsonElement.serializer()) }; return if (r is No) r.say else null }
 }
 
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) { Repo.scope.launch { Repo.ready.await(); Push.send(token) } }
     override fun onMessageReceived(m: RemoteMessage) {
         // Firebase holds the phone awake for about 20 seconds. On a slow line the work goes on after that for as long as Android lets it.
-        val job = Repo.scope.launch { Repo.ready.await(); Repo.remember { it.copy(push = Instant.now().toString()) }; if (m.data["type"] == "test") { Repo.remember { it.copy(testAt = Instant.now().toString()) }; Notify.test(this@PushService) } else Repo.sync("push") }; runBlocking { withTimeoutOrNull(17_000) { job.join() } }
+        val job = Repo.scope.launch { Repo.ready.await(); Repo.remember { it.copy(push = Instant.now().toString()) }; if (m.data["type"] == "test") { Repo.remember { it.copy(testAt = Instant.now().toString()) }; Notify.test(this@PushService) } else {
+            // Phones that listen together would all ask at the very same moment. A few seconds apart is kinder to the server.
+            if (m.from?.startsWith("/topics/") == true) kotlinx.coroutines.delay(kotlin.random.Random.nextLong(3500)); Repo.sync("push") } }; runBlocking { withTimeoutOrNull(17_000) { job.join() } }
     }
 }
 
@@ -74,12 +81,12 @@ class PushService : FirebaseMessagingService() {
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); whenBack(applicationContext, 0); return Result.success() }
-        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(applicationContext); return Result.success()
+        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(applicationContext); return Result.success()
     }
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
         /** Tells the owner once a day at most when a source needs their help. */
         suspend fun health(c: Context) {
-            val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (Repo.memory.value.care == today || Repo.server() == null) return
+            val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (Repo.memory.value.care == today || !Repo.reachable) return
             val bad = (Repo.checkHealth() as? Ok)?.kept?.data?.sources?.filter { it.state == "needs_attention" } ?: return; if (bad.isEmpty()) return
             Repo.remember { it.copy(care = today) }; Notify.care(c, bad.joinToString(". ") { "${it.name}: ${io.github.vikramma27.railcomet.ui.remark(it) ?: ""}" })
         }

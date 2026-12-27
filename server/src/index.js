@@ -3,10 +3,12 @@ import { Fail, failure, refused, send, success } from './answer.js';
 import { feed } from './events.js';
 import { onClock } from './cron.js';
 import { health } from './health.js';
+import { count, hello, holder, join } from './installs.js';
 import { sha256 } from './hash.js';
 import { ask } from './layers.js';
-import { client, pushProblem, sendTest } from './push.js';
+import { client, EVERYONE, pushProblem, sendTest, TOPIC } from './push.js';
 import { addDays, isDate, ist, istDate, MINUTE } from './time.js';
+import { condition } from './up.js';
 
 const PHONES = 5, PER_MINUTE = 120, WRONG_PER_MINUTE = 20;
 const CLASSES = new Set(['1A', '2A', '3A', '3E', 'CC', 'EC', 'EA', 'FC', 'SL', '2S', 'GS', 'VS', 'VC', 'EV']);
@@ -14,9 +16,9 @@ const QUOTAS = new Set(['GN', 'TQ', 'PT', 'LD', 'SS', 'HP', 'DF', 'FT', 'YU', 'D
 
 const wrong = (say) => new Fail('bad_request', say);
 
-/** Same time taken whatever is wrong with the token: both sides are hashed, every byte compared. */
-function allowed(request, env) {
-  const sent = /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
+const sentWith = (request) => /^Bearer (\S+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
+/** The owner's PC. Same time taken whatever is wrong with the token: both sides are hashed, every byte compared. */
+function admin(sent, env) {
   const own = (env.APP_TOKEN ?? '').trim(), a = sha256(sent), b = sha256(own);
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -44,9 +46,9 @@ async function tooFast(db, now) {
   return r.n > PER_MINUTE;
 }
 
-async function body(request) {
+async function body(request, most = 8192) {
   const text = await request.text();
-  if (text.length > 8192) throw wrong('That is too much data.');
+  if (text.length > most) throw wrong('That is too much data.');
   try {
     const v = JSON.parse(text);
     if (v && typeof v === 'object' && !Array.isArray(v)) return v;
@@ -80,8 +82,14 @@ const answer = async (ctx, what, params) => {
 };
 
 async function register(ctx, request) {
-  const b = await body(request), id = deviceId(b.id), now = ctx.now();
+  const b = await body(request), now = ctx.now();
   if (typeof b.token !== 'string' || !/^[\w:.-]{20,4096}$/.test(b.token)) throw wrong('The push token is not right.');
+  if (ctx.who.kind !== 'owner' && ctx.who.kind !== 'admin') {
+    // One message reaches everybody who listens to the topic, however many they are.
+    await ctx.db.prepare('INSERT OR IGNORE INTO devices(id, token, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)').bind(EVERYONE, `topic/${TOPIC}`, now).run();
+    return success(now, { registered: true, topic: TOPIC });
+  }
+  const id = ctx.who.id ?? deviceId(b.id);
   const [, put] = await ctx.db.batch([
     // The same phone after a reinstall: a new id with the token it already had.
     ctx.db.prepare('DELETE FROM devices WHERE token = ?1 AND id <> ?2').bind(b.token, id),
@@ -91,7 +99,7 @@ async function register(ctx, request) {
       RETURNING id`).bind(id, b.token, now, PHONES),
   ]);
   if (!put.results.length) throw wrong('Five phones are registered already. Forget one of them first.');
-  return success(now, { id, registered: true });
+  return success(now, { registered: true, topic: null });
 }
 
 /**
@@ -111,16 +119,19 @@ async function saveTimetable(ctx, request) {
 }
 /** `have` is the version the phone holds. When it is the same, only that is said and nothing is sent again. */
 async function readTimetable(ctx, _, q) {
-  const f = await ctx.db.prepare("SELECT version, updated_at AS at, CASE WHEN version = ?1 THEN NULL ELSE body END AS body FROM files WHERE name = 'timetable'").bind(q.get('have') ?? '').first();
+  const ours = ctx.who.kind === 'admin' || ctx.who.kind === 'owner' || ctx.env.TAG_PERMISSION === 'granted';
+  const f = !ours ? null : await ctx.db.prepare("SELECT version, updated_at AS at, CASE WHEN version = ?1 THEN NULL ELSE body END AS body FROM files WHERE name = 'timetable'").bind(q.get('have') ?? '').first();
   const now = ctx.now();
   return send(200, `{"ok":true,"serverTime":"${ist(now)}","source":null,"fetchedAt":"${ist(f?.at ?? now)}","data":{"version":${JSON.stringify(f?.version ?? null)},"trains":${f?.body ?? null}}}`);
 }
 
 async function testPush(ctx, request) {
-  const id = deviceId((await body(request)).id);
+  const b = await body(request), ours = ctx.who.kind === 'admin' || ctx.who.kind === 'owner';
+  if (!ours && (typeof b.token !== 'string' || !/^[\w:.-]{20,4096}$/.test(b.token))) throw wrong('The push token is not right.');
+  const id = ctx.who.id ?? deviceId(b.id);
   const stop = pushProblem(ctx.env);
   if (stop) throw new Fail('not_configured', stop + '.');
-  const r = await sendTest(ctx, id);
+  const r = await sendTest(ctx, id, ours ? null : b.token);
   if (!r) throw new Fail('not_found', 'This phone is not registered.');
   if (r.gone) throw new Fail('not_found', 'Firebase no longer knows this phone. Open the app on it to register again.');
   if (!r.sent) {
@@ -129,6 +140,8 @@ async function testPush(ctx, request) {
   }
   return success(ctx.now(), { sent: true });
 }
+
+const onlyPc = (ctx) => { if (ctx.who.kind !== 'admin') throw new Fail('not_found', 'There is nothing at this address.'); };
 
 const ROUTES = [
   ['GET', /^\/v1\/health$/, async (ctx) => success(ctx.now(), await health(ctx))],
@@ -139,7 +152,7 @@ const ROUTES = [
   }],
   ['POST', /^\/v1\/devices$/, (ctx, _, __, request) => register(ctx, request)],
   ['DELETE', /^\/v1\/devices\/([^/]+)$/, async (ctx, m) => {
-    const r = await ctx.db.prepare('DELETE FROM devices WHERE id = ?1 RETURNING id').bind(deviceId(m[1])).first();
+    const r = await ctx.db.prepare('DELETE FROM devices WHERE id = ?1 RETURNING id').bind(ctx.who.id ?? deviceId(m[1])).first();
     return success(ctx.now(), { removed: Boolean(r) });
   }],
   ['POST', /^\/v1\/test-push$/, (ctx, _, __, request) => testPush(ctx, request)],
@@ -154,8 +167,9 @@ const ROUTES = [
   ['GET', /^\/v1\/coach\/([^/]+)$/, (ctx, m) => answer(ctx, 'coach', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/schedule\/([^/]+)$/, (ctx, m) => answer(ctx, 'schedule', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/timetable$/, readTimetable],
-  ['PUT', /^\/v1\/timetable$/, (ctx, _, __, request) => saveTimetable(ctx, request)],
+  ['PUT', /^\/v1\/timetable$/, (ctx, _, __, request) => { onlyPc(ctx); return saveTimetable(ctx, request); }],
   ['DELETE', /^\/v1\/timetable$/, async (ctx) => {
+    onlyPc(ctx);
     const r = await ctx.db.prepare("DELETE FROM files WHERE name = 'timetable' RETURNING name").first();
     return success(ctx.now(), { removed: Boolean(r) });
   }],
@@ -184,15 +198,38 @@ export function server(tools = {}) {
   const now = tools.now ?? Date.now, random = tools.random ?? Math.random;
   const pestering = doorkeeper();
   const context = (env) => ({ env, db: env.DB, now, random, fetch: tools.fetch ?? ((...a) => fetch(...a)) });
+  let seen = { at: -1e9, text: '', status: 503 };
+  /** Kept for 20 seconds, so that no number of visitors can use up the database's allowance. */
+  async function up(env, at) {
+    if (at - seen.at > 20_000 || at < seen.at) {
+      let c;
+      try { c = await condition(context(env)); } catch { c = { ok: false, state: 'down', serverTime: ist(at), parts: { database: { state: 'down', since: null } } }; }
+      seen = { at, text: JSON.stringify(c), status: c.state === 'down' ? 503 : 200 };
+    }
+    const r = send(seen.status, seen.text);
+    r.headers.set('access-control-allow-origin', '*');
+    return r;
+  }
   return {
     async fetch(request, env) {
       const at = now();
       try {
-        if (!allowed(request, env)) {
-          return pestering(request, at) ? send(429, { ok: false, serverTime: ist(at) }) : refused(at);
+        const url = new URL(request.url), sent = sentWith(request), ctx = context(env), door = `${request.method} ${url.pathname}`;
+        if (door === 'GET /v1/up') return await up(env, at);
+        const joining = door === 'GET /v1/hello' || door === 'POST /v1/join';
+        const id = joining ? null : holder(env, sent), boss = !joining && !id && admin(sent, env);
+        if (!id && !boss) {
+          if (pestering(request, at)) return send(429, { ok: false, serverTime: ist(at) });
+          if (joining) return success(at, url.pathname === '/v1/hello' ? hello(ctx) : await join(ctx, await body(request, 60_000)));
+          return refused(at);
         }
-        const ctx = context(env), url = new URL(request.url);
-        if (await tooFast(ctx.db, at)) throw new Fail('quota', 'Too many requests in one minute. Wait a moment.');
+        if (id) {
+          ctx.who = await count(ctx, id);
+          if (!ctx.who) return refused(at);
+        } else {
+          ctx.who = { id: null, kind: 'admin' };
+          if (await tooFast(ctx.db, at)) throw new Fail('quota', 'Too many requests in one minute. Wait a moment.');
+        }
         const here = ROUTES.map(([method, re, run]) => [method, re.exec(url.pathname), run]).filter(([, m]) => m);
         if (!here.length) throw new Fail('not_found', 'There is nothing at this address.');
         const route = here.find(([method]) => method === request.method);

@@ -66,15 +66,13 @@ class MainActivity : FragmentActivity() {
         val s = runCatching { Stage(this, Repo.net, font, ui.still) }.getOrNull() ?: return; s.onFail = { stage = null; dir = null; ui.toast(t("This phone cannot draw the 3D map. Everything else works.", "இந்த மொபைலில் 3D வரைபடம் இயங்கவில்லை. மற்ற அனைத்தும் இயங்கும்.")) }
         s.onBuzz = { p -> if (!ui.still) runCatching { getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(p, -1)) } }; stage = s; val d = Director(ui, s); dir = d; s.clock(d.clockMin(), true); if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) s.resume()
     }
-    override fun onResume() { super.onResume(); stage?.resume(); if (::ui.isInitialized) ui.resumed() }
-    override fun onPause() { stage?.pause(); ui.paused(); super.onPause() }
+    override fun onResume() { super.onResume(); stage?.resume(); if (::ui.isInitialized) ui.resumed(); if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
+    override fun onPause() { stage?.pause(); ui.paused(); if (away != null) left = true; super.onPause() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); lifecycleScope.launch { Repo.ready.await(); handle(i) } }
 
     private suspend fun handle(i: Intent) {
         i.getStringExtra("go")?.let { i.removeExtra("go"); ui.follow(it); return }
         when (i.action) {
-            // A pairing link only fills in the box. The owner still has to press Connect.
-            Intent.ACTION_VIEW -> i.dataString?.takeIf { it.startsWith("railcomet:") }?.let { ui.pairCode = it; go(P.PAIR) }
             Intent.ACTION_SEND -> { val (text, uri) = Importer.shared(i); i.action = null; val r = when { uri != null && (i.type ?: contentResolver.getType(uri) ?: "").startsWith("image/") -> { val e = Importer.paper(this, uri); ui.toast(e ?: t("Kept in Documents, encrypted", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது")); go(P.PAPERS); return }; uri != null -> Importer.file(this, uri); text != null -> Importer.text(text, "share"); else -> return }; imported(r) }
         }
     }
@@ -89,9 +87,6 @@ class MainActivity : FragmentActivity() {
     fun need(p: List<String>, then: () -> Unit) { val miss = p.filter { !has(it) }; if (miss.isEmpty()) then() else { granted = then; ask.launch(miss.toTypedArray()) } }
     fun pick(types: Array<String>, f: (Uri) -> Unit) { picked = f; runCatching { open.launch(types) }.onFailure { ui.toast(t("No file app found on this phone.", "கோப்பு ஆப் இல்லை.")) } }
     fun create(name: String, f: (Uri) -> Unit) { made = f; runCatching { save.launch(name) }.onFailure { ui.toast(t("No file app found on this phone.", "கோப்பு ஆப் இல்லை.")) } }
-    /** Google's own scanner window reads the square, so the app needs no camera permission. */
-    fun scan(f: (String) -> Unit) = runCatching { com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(this, com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder().setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()).startScan().addOnSuccessListener { c -> c.rawValue?.let(f) }.addOnFailureListener { ui.toast(noScan) } }.onFailure { ui.toast(noScan) }
-    private val noScan get() = t("The scanner could not start. Check the internet and try again, or paste the code.", "ஸ்கேனர் தொடங்கவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயலவும், அல்லது குறியீட்டை ஒட்டவும்.")
     fun track(x: Trip) = need(listOfNotNull(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null)) {
         if (!has(Manifest.permission.ACCESS_FINE_LOCATION)) ui.toast(t("Without precise location the alarm uses the timetable only and rings early.", "துல்லிய இருப்பிடம் இல்லாமல் அலாரம் அட்டவணைப்படி முன்னதாக ஒலிக்கும்."))
         else { if (!LocationManagerCompat.isLocationEnabled(getSystemService(android.location.LocationManager::class.java))) { ui.toast(t("Switch on location first.", "முதலில் இருப்பிடத்தை இயக்கவும்.")); startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }; TripService.start(this, x.id) }
@@ -104,6 +99,19 @@ class MainActivity : FragmentActivity() {
         runCatching { startActivity(i) }.onFailure { runCatching { startActivity(app) } }
     }
     private var asked = false
+    // ---- Every permission, one after another
+    private var queue = ArrayDeque<Need>(); private var every = false; private var away: Need? = null; private var left = false
+    /** Asks for everything that is missing, one thing at a time. What is refused is simply left out. */
+    fun allowAll() { every = true; queue = ArrayDeque(Need.all(this).filter { !it.have(this) }); next() }
+    fun allow(n: Need) { every = false; queue.clear(); begin(n) }
+    private fun next() { away = null; left = false; ui.now = Repo.now(); val n = queue.removeFirstOrNull(); if (n == null) { ui.asking = null; if (every) ui.walked = true } else if (n.have(this)) next() else begin(n) }
+    private fun begin(n: Need) {
+        ui.asking = n; if (n.asks.isEmpty()) return visit(n)
+        // After a second refusal Android does not show its question any more. Then only the settings page is left, and that opens only when somebody asked for this one thing.
+        need(n.asks) { val shut = n.asks.none { shouldShowRequestPermissionRationale(it) }; if (!n.have(this) && (n.asks.all { has(it) } || (shut && !every))) visit(n) else next() }
+    }
+    /** Goes to a page of the phone's settings, says what to do there, and carries on when the person comes back. */
+    private fun visit(n: Need) { away = n; left = false; n.hint?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }; n.open(this); lifecycleScope.launch { delay(3000); if (away == n && !left && lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
     fun details(pkg: String = packageName) { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))) } }
     /** Asks for new booking messages. When Android does not even show its question, the app's own settings page is the only way left. */
     fun allowSms() = need(listOf(Manifest.permission.RECEIVE_SMS)) { if (!Auto.sms(this) && !shouldShowRequestPermissionRationale(Manifest.permission.RECEIVE_SMS)) details() }

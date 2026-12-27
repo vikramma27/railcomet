@@ -130,6 +130,10 @@ class Director(private val ui: Ui, private val stage: Stage) {
         stage.look(Look(f[0], f[1], if (m.kind == "special") 5.4f else 2.3f, if (m.kind == "special") 27f else 21f, if (m.kind == "special") 24f else h + if (m.kind == "cancel") -30f else 28f, .3f, 2.6f)); if (!ui.still) delay(900)
         stage.trains(listOf(c.copy(broken = m.kind == "cancel", color = m.color))); stage.play(m.kind, x.no) { stage.alarm(if (m.kind == "cancel") 1f else .35f, if (m.kind == "cancel") 0xff2414 else m.color); hit() }
     }
+    /** The first thing anyone sees: dusk over the sea, and one train on its way from Chennai to Madurai. */
+    suspend fun welcome() { calm(); stage.platform(null); stage.clock(1105, true); stage.tags(emptyList(), 0f, 0f); val p = path(listOf("MS", "MDU")) ?: return wide(); val end = Repo.route(listOf("MS", "MDU"))!!.length
+        fun at(k: Double) = stage.trains(listOf(Comet("welcome", p, k, 0xffbe3d, true, true))); at(end * .3); stage.look(Look(11.9, 79.3, 5.2f, 20f, 30f, .24f), true); if (ui.still) return
+        stage.look(Look(11.0, 78.8, 7.4f, 24f, 14f, .22f, .25f)); var k = .3; while (true) { delay(900); k += .012; if (k > .97) k = .08; at(end * k) } }
     suspend fun ring(trip: Trip?) = withContext(Dispatchers.Default) {
         stage.platform(null); calm(); stage.tags(emptyList(), 0f, 0f); val s = Repo.stations[trip?.plan?.stop ?: "MDU"] ?: return@withContext; stage.look(Look(s.lat, s.lon, 2.3f, 17f, 205f, .33f)); stage.dome(Dome(s.lat, s.lon, 38.0, 0xffd27a)); if (!ui.still) delay(700); stage.alarm(.5f, 0xffb347)
     }

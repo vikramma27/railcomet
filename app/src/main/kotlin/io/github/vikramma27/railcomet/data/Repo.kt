@@ -38,7 +38,7 @@ import java.util.UUID
 /** What the app remembers about its own work. */
 @Serializable data class Memory(
     val cursor: String? = null, /** The day the owner was last told that a source needs them. */ val care: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
-    val autoDay: String? = null, val autoUsed: Int = 0, val autoFull: Boolean = false, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
+    val autoDay: String? = null, val autoUsed: Int = 0, val autoFull: Boolean = false, /** What this phone listens to for news, when it is not sent messages of its own. */ val topic: String? = null, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
     /** The edition of the private timetable on this phone, and when the server was last asked about it. */ val table: String? = null, val tableAt: String? = null,
     /** When a booking message last became a ticket, and when a post by the railway was last read. */ val smsAt: String? = null, val postAt: String? = null,
     /** Saved data had to be given up. Kept until the owner has read it, because it may happen while nobody is looking. */ val lost: Boolean = false,
@@ -80,6 +80,8 @@ object Repo {
             settings.value = read("set", "settings", Settings.serializer()) ?: Settings().also { write("set", "settings", Settings.serializer(), it) }; memory.value = read("set", "memory", Memory.serializer()) ?: Memory(); Lang.tamil = settings.value.tamil
             stations = Timetable.stations(asset("rail/stations.json") ?: "[]"); net = Network(asset("rail/lines.json")?.let { J.decodeFromString(Net.serializer(), it) } ?: Net(), stations)
             tt = Timetable(asset("rail/trains.json")?.let { Timetable.parse(it) } ?: emptyList(), stations); tt.plus(list("train", Train.serializer()))
+            // Versions up to 1.0.3 were paired by hand with the server's one password. Each phone has a pass of its own now.
+            settings.value.let { s -> if (Join.home != null && s.token?.startsWith("p1.") == false) set { it.copy(server = null, token = null) } }
             city = asset("rail/suburban.json")?.let { J.decodeFromString(City.serializer(), it) } ?: City(); metro = asset("rail/metro.json")?.let { J.decodeFromString(City.serializer(), it) } ?: City()
             lives.value = list("live", Kept.serializer(Live.serializer())).associateBy { it.data.trainNo }; items.all("book").forEach { i -> decode(Book.serializer(), i.json)?.let { books[i.id] = it } }
             if (memory.value.fresh) {
@@ -104,7 +106,7 @@ object Repo {
     }
     private val turn = java.util.concurrent.atomic.AtomicInteger()
     /** The first seconds after a connection returns are shaky and often kill the first question, so this asks again until the server has answered and no notice is still waiting for its train. */
-    private fun catchUp() { val me = turn.incrementAndGet(); scope.launch { for (s in longArrayOf(0, 3, 10, 30, 60, 120)) { delay(s * 1000); if (me != turn.get() || !online.value || server() == null) return@launch; if (sync("back") is Ok) { if (health.value != null) checkHealth(); if (items.count("later") == 0) return@launch } } } }
+    private fun catchUp() { val me = turn.incrementAndGet(); scope.launch { for (s in longArrayOf(0, 3, 10, 30, 60, 120)) { delay(s * 1000); if (me != turn.get() || !online.value || !reachable) return@launch; if (sync("back") is Ok) { if (health.value != null) checkHealth(); if (items.count("later") == 0) return@launch } } } }
     private fun asset(p: String) = runCatching { app.assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
 
     // ---- Saving and reading
@@ -134,22 +136,45 @@ object Repo {
     /** Everything the server still has is read once more, for a new watch or a new server. A question already on its way may not undo this. */
     suspend fun lookAgain() { fresh.incrementAndGet(); remember { it.copy(cursor = null) } }
 
-    suspend fun masts(ids: List<String>) = items.some("mast", ids).mapNotNull { decode(Mast.serializer(), it.json) }
+    /** The masts that came with the app. Read when the first journey needs them. */
+    private val book by lazy { MastBook(runCatching { app.assets.open("rail/masts.bin").use { it.readBytes() } }.getOrDefault(ByteArray(0))) }
+    /** Where the masts are that the phone can hear. What this phone found out itself with GPS comes before what the app brought along. */
+    suspend fun masts(ids: List<String>): List<Mast> { val own = items.some("mast", ids).mapNotNull { decode(Mast.serializer(), it.json) }; val had = own.map { it.id }.toSet(); return own + withContext(Dispatchers.IO) { ids.distinct().filter { it !in had }.mapNotNull { book.find(it) } } }
     suspend fun learn(id: String, lat: Double, lon: Double) { val old = read("mast", id, Mast.serializer()); put("mast", id, Mast.serializer(), Masts.learn(old, id, lat, lon, System.currentTimeMillis() / 1000)) }
-    /** Keeps only masts near a railway line, out of a file for the whole country, and never replaces what this phone found out itself. */
-    suspend fun importMasts(lines: Sequence<String>): Int {
-        var n = 0; val near = Masts.near(net.edges)
-        lines.mapNotNull { Masts.openCellId(it) }.filter(near).chunked(500).forEach { c -> val own = masts(c.map { it.id }).filter { it.src == "own" }.map { it.id }.toSet(); val l = c.filter { it.id !in own }; items.put(l.map { Item("mast", it.id, J.encodeToString(Mast.serializer(), it), System.currentTimeMillis()) }); n += l.size }
-        return n
-    }
-    suspend fun mastCount() = items.count("mast")
+    /** How many masts the app brought along, and how many this phone has learnt. */
+    suspend fun mastCount(): Pair<Int, Int> = withContext(Dispatchers.IO) { book.size } to items.count("mast")
 
     // ---- Asking the server
     fun now(): Instant = Instant.now().plusSeconds(memory.value.skew ?: 0)
     fun server(): Server? { val s = settings.value; return if (s.server != null && s.token != null) Server(s.server, s.token) else null }
-    private val unpaired get() = No("unpaired", t("Connect your server in More to see live facts.", "நேரலைத் தகவல்களுக்கு 'மேலும்' பகுதியில் உங்கள் சர்வரை இணைக்கவும்."))
+    /** Whether there is a server at all to ask. */
+    val reachable get() = server() != null || Join.home != null
+    private val joinLock = Mutex(); @Volatile private var joined = 0L; @Volatile private var refused: Pair<Long, No>? = null
+    /** A pass is asked for at most this often. The phone tests do not wait. */
+    @Volatile var rest = 30_000L
+    /** Why this phone has not been let in. Null while it is in, or while the first try is still on its way. */
+    fun shut(): No? = if (server() != null) null else if (!online.value || refused != null || !reachable) outside else null
+    /** The owner does not want to wait for the next try. */
+    suspend fun retry() { refused = null; joined = 0; enter(); sync() }
+    /** Why there is no answer when this phone has not been let in yet. */
+    private val outside: No get() = if (!online.value) No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை.")) else refused?.second ?: No("unpaired", t("Railcomet has not reached its server yet. It tries again by itself.", "Railcomet இன்னும் அதன் சர்வரை அடையவில்லை. தானாக மீண்டும் முயலும்."))
+    /** The way to the server. A new phone is let in here by itself. [old] is a pass the server no longer takes. */
+    suspend fun enter(old: Server? = null): Server? {
+        if (old == null) server()?.let { return it }; if (!online.value || (Join.home == null && settings.value.server == null)) return null
+        return joinLock.withLock {
+            server()?.let { if (old == null || it.token != old.token || System.currentTimeMillis() - joined < rest) return@withLock it }
+            if (refused?.let { System.currentTimeMillis() - it.first < rest / 2 } == true) return@withLock null
+            when (val r = Join.go(app, settings.value.server)) {
+                is No -> { refused = System.currentTimeMillis() to r; null }
+                is Ok -> { refused = null; joined = System.currentTimeMillis(); val (base, pass) = r.kept.data; set { it.copy(server = base, token = pass) }; remember { it.copy(contact = Instant.now().toString(), say = null, registered = null, pushToken = null, tableAt = if (old == null) null else it.tableAt) }
+                    scope.launch { Push.register(app); if (old == null) { fetchTimetable(true); fillBooks(6) } }; server() }
+            }
+        }
+    }
+    /** Asks the server something. A pass that has run out is renewed once on the way. */
+    suspend fun <T> reach(f: suspend (Server) -> Got<T>): Got<T> { val s = enter() ?: return outside; val r = f(s); return if (r is No && r.kind == "key") enter(s)?.let { f(it) } ?: outside else r }
     private suspend fun <T> ask(path: String, s: KSerializer<T>): Got<T> {
-        val srv = server() ?: return unpaired; val r = srv.get(path, s)
+        val r = reach { it.get(path, s) }
         if (r is Ok) { val k = r.server?.let { Age.skew(it, Instant.now()) }; if (k != memory.value.skew) remember { it.copy(skew = k) } }
         return r
     }
@@ -170,8 +195,8 @@ object Repo {
     suspend fun schedule(no: String, renew: Boolean = false): Got<Train> {
         val had = tt.train(no)
         // The printed book is shown at once. A service's fuller and newer list replaces it as soon as it arrives.
-        if (had != null && !renew && Timetable.edition(had) != null) { if (online.value && server() != null && going.add(no)) scope.launch { try { full(no) } finally { going -= no } }; return Ok(Kept(had, source(had), Instant.EPOCH.toString())) }
-        if (had != null && !renew) { val at = items.get("train", no)?.at; val days = if (had.src == "irctcdev") 1 else 30; if (at == null || System.currentTimeMillis() - at < days * 86_400_000L || !online.value || server() == null) return Ok(Kept(had, source(had), (at?.let { Instant.ofEpochMilli(it) } ?: Instant.EPOCH).toString())) }
+        if (had != null && !renew && Timetable.edition(had) != null) { if (online.value && reachable && going.add(no)) scope.launch { try { full(no) } finally { going -= no } }; return Ok(Kept(had, source(had), Instant.EPOCH.toString())) }
+        if (had != null && !renew) { val at = items.get("train", no)?.at; val days = if (had.src == "irctcdev") 1 else 30; if (at == null || System.currentTimeMillis() - at < days * 86_400_000L || !online.value || !reachable) return Ok(Kept(had, source(had), (at?.let { Instant.ofEpochMilli(it) } ?: Instant.EPOCH).toString())) }
         val r = full(no); if (had != null && !(r is Ok && r.kept.data.stops.size > 1)) return Ok(Kept(had, source(had), Instant.EPOCH.toString())); return r
     }
     private val going: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
@@ -194,9 +219,9 @@ object Repo {
     private val bookLock = Mutex()
     /** The printed timetable the owner keeps on their server. Every phone fetches it by itself, once a day at most, and drops it again when it is taken off the server. A fuller list from a service, or a file the owner added, always stays. */
     suspend fun fetchTimetable(now: Boolean = false) {
-        ready.await(); if (server() == null || !online.value) return
+        ready.await(); if (!reachable || !online.value) return
         bookLock.withLock {
-            val m = memory.value; val base = settings.value.server; val ago = instant(m.tableAt)?.let { Instant.now().epochSecond - it.epochSecond }; if (!now && ago != null && ago in 0 until 86_400) return
+            enter() ?: return; val m = memory.value; val base = settings.value.server; val ago = instant(m.tableAt)?.let { Instant.now().epochSecond - it.epochSecond }; if (!now && ago != null && ago in 0 until 86_400) return
             val p = (ask("/v1/timetable?have=${m.table ?: ""}", Printed.serializer()) as? Ok)?.kept?.data ?: return; if (settings.value.server != base) return
             if (p.version != m.table) withContext(NonCancellable + Dispatchers.Default) {
                 val new = p.trains.orEmpty().filter { usable(it) && Timetable.edition(it) != null }.map { net.measured(it) }; if (p.version != null && new.isEmpty()) return@withContext
@@ -222,7 +247,7 @@ object Repo {
     suspend fun seats(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/seats?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Seats.serializer(), 600)
     suspend fun fare(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/fare?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Fare.serializer(), 86_400)
     /** Never remembered here either, unless it belongs to a ticket the owner saved. */
-    suspend fun pnr(p: String): Got<Pnr> { val s = server() ?: return unpaired; return s.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
+    suspend fun pnr(p: String): Got<Pnr> = reach { it.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
     /** Without a connection the last known list stays, and the page marks it as offline. */
     suspend fun checkHealth(): Got<Healths> { val r = ask("/v1/health", Healths.serializer()); if (!(r is No && r.offline && health.value is Ok)) health.value = r; return r }
     /** The answer takes a while. A ticket that was changed or deleted meanwhile stays that way. */
@@ -264,7 +289,7 @@ object Repo {
     private val tried: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** Learns, a little at a time, every train on each watched route and its full timetable. Lists are asked for again after a week. */
     suspend fun fillBooks(limit: Int = 4) {
-        ready.await(); if (server() == null || !online.value) return; var left = limit; val now = Instant.now(); val today = now().ist().toLocalDate()
+        ready.await(); if (!reachable || !online.value) return; var left = limit; val now = Instant.now(); val today = now().ist().toLocalDate()
         for (w in watches.value.filter { !it.muted && it.type == WatchType.ROUTE && it.from != null && it.to != null }.sortedByDescending { it.pinned }) for (n in 0L..6L) {
             if (left <= 0) break; val d = today.plusDays(n); val slot = d.dayOfWeek.name; val had = books[key(w)] ?: Book(); if ((instant(had.asked[slot])?.let { now.epochSecond - it.epochSecond } ?: Long.MAX_VALUE) < 7 * 86_400) continue
             left--; val r = ask("/v1/between?from=${w.from}&to=${w.to}&date=$d", Legs.serializer()); if (r !is Ok) return; val old = now.minusSeconds(15 * 86_400L).toString(); val seen = had.seen.filterValues { it > old } + r.kept.data.trains.associate { it.no to now.toString() }
@@ -280,7 +305,7 @@ object Repo {
     private val notices by lazy { NoticeParser(stations) }
     /** Fetches what is new and tells the owner about what matters. Safe to call at any time and from anywhere. */
     suspend fun sync(why: String = "app"): Got<EventPage> {
-        ready.await(); if (server() == null) return unpaired; busy.value = true
+        ready.await(); if (!reachable) return outside; busy.value = true
         try { return syncLock.withLock {
             val round = fresh.get(); var c = memory.value.cursor; var last: Got<EventPage>; var rounds = 0; val all = ArrayList<RailEvent>()
             do { last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events.flatMap { notices.read(it) }; c = p.cursor; remember { it.copy(contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
@@ -322,7 +347,7 @@ object Repo {
     const val AUTO = 14
     /** Asks about the most important watched trains that are due now. Returns how many questions it used. */
     suspend fun checkWatched(limit: Int = 2): Int {
-        ready.await(); if (server() == null || !online.value) return 0; val today = now().ist().toLocalDate().toString(); if (memory.value.autoDay != today) remember { it.copy(autoDay = today, autoUsed = 0, autoFull = false) }
+        ready.await(); if (!reachable || !online.value) return 0; val today = now().ist().toLocalDate().toString(); if (memory.value.autoDay != today) remember { it.copy(autoDay = today, autoUsed = 0, autoFull = false) }
         var used = 0; val now = now(); fun old(at: String?) = (instant(at)?.let { now.epochSecond - it.epochSecond } ?: Long.MAX_VALUE) > 40 * 60
         val done = HashSet<String>()
         // A journey that is on comes first: its alarm depends on the lateness.
@@ -337,15 +362,15 @@ object Repo {
 
     // ---- The backup file
     @Serializable private data class Pack(val items: List<Triple<String, String, String>>, val files: Map<String, String>)
-    suspend fun backup(pw: CharArray): ByteArray = withContext(Dispatchers.Default) { val l = listOf("watch", "ticket", "paper", "trip", "recent", "mast", "train").flatMap { k -> items.all(k).filter { k != "mast" || "\"OpenCelliD\"" !in it.json }.map { Triple(it.kind, it.id, it.json) } } + Triple("set", "settings", J.encodeToString(Settings.serializer(), settings.value.copy(phone = "")))
+    suspend fun backup(pw: CharArray): ByteArray = withContext(Dispatchers.Default) { val l = listOf("watch", "ticket", "paper", "trip", "recent", "mast", "train").flatMap { k -> items.all(k).map { Triple(it.kind, it.id, it.json) } } + Triple("set", "settings", J.encodeToString(Settings.serializer(), settings.value.copy(phone = "", server = null, token = null)))
         val files = (tickets.value.mapNotNull { it.pdf } + papers.value.map { it.id }).distinct().mapNotNull { id -> Vault.load(app, id)?.let { id to android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) } }.toMap(); Vault.pack(J.encodeToString(Pack.serializer(), Pack(l, files)).toByteArray(), pw) }
     /** The owner knows that saved data was given up. */
-    suspend fun heard() { Db.lost = false; remember { it.copy(lost = false) } }
+    suspend fun heard() { Db.lost = false; remember { it.copy(lost = false) }; app.getSystemService(android.app.NotificationManager::class.java).cancel(io.github.vikramma27.railcomet.alerts.Notify.HEALTH) }
     /** Null means the password is wrong or the file is damaged; nothing is changed then. */
     suspend fun restore(file: ByteArray, pw: CharArray): Int? = withContext(Dispatchers.Default) {
         val p = Vault.unpack(file, pw)?.let { runCatching { J.decodeFromString(Pack.serializer(), it.toString(Charsets.UTF_8)) }.getOrNull() } ?: return@withContext null
         p.files.forEach { (id, b) -> if (id.matches(Regex("[A-Za-z0-9-]{1,80}"))) Vault.save(app, id, android.util.Base64.decode(b, android.util.Base64.NO_WRAP)) }
         val allowed = setOf("watch", "ticket", "paper", "trip", "recent", "mast", "train"); items.put(p.items.filter { it.first in allowed }.map { Item(it.first, it.second, it.third, System.currentTimeMillis()) })
-        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> val phone = settings.value.phone; set { n.copy(phone = phone, welcomed = true) } } }; tt.plus(list("train", Train.serializer())); table.value++; heard(); Push.start(app); p.items.size
+        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> set { o -> n.copy(phone = o.phone, server = o.server, token = o.token, welcomed = true) } } }; tt.plus(list("train", Train.serializer())); table.value++; heard(); Push.start(app); p.items.size
     }
 }

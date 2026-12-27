@@ -37,10 +37,12 @@ Every situation in the product document has a designed state and a test. Tests e
 | Nothing heard | Never shown as "on time" | `silenceIsNeverOnTime` (rules), `longSilenceFromTheServerShows` (phone) |
 | Notifications refused or a channel muted | A clear warning in the app | `refusalsAreExplained`, `channelsSayWhenTheyAreOff` (phone) |
 | Battery saver, or app closed by the phone | Steps for Samsung, Oppo and Poco, and a test alert | `pageStateSurvivesTheSystemClosingTheScreen`, `ringsInDeepSleepAndLightsTheScreen` (phone) |
+| News arrives while the app is open | It slides in inside the app with the same sound and vibration, and the notification waits quietly in the shade instead of covering the screen | `newsWhileTheAppIsOpenShowsInside` (phone) |
+| Bad news about your own train | It stands on top of your own train's card, before all other alerts, and is never folded into a group | `i_states` (phone) |
 | Restart or app update | Watches, tickets, checks and alarms are put back, and a journey that was being followed asks to go on | `everythingIsBack` after a real restart, with the question looked for on the screen (phone) |
 | Server off, or a new message address | Shows the last contact and registers the new address | `longSilenceFromTheServerShows` (phone), `phones: register, refresh…` (server) |
 | Wrong clock or another time zone | Uses the server's time and Indian time everywhere | `wrongClockUsesTheServersTime` (phone), `indianTimeAnywhere` (rules) |
-| Large letters, screen reader, dark mode | Nothing is cut, every button has a name and is big enough, status always has a word | `b_day`, `c_night`, `d_tamil`, `e_largeLetters`, `f_largeTamil` on every page (phone) |
+| Large letters, screen reader, dark mode | Nothing is cut, every button has a name and is big enough, status always has a word | `b_day`, `c_night`, `d_tamil`, `e_largeLetters`, `f_largeTamil`, `i_states` on every page (phone) |
 
 ## Journey and alarm
 
