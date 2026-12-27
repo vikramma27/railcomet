@@ -143,6 +143,19 @@ class EdgeTest : Phone() {
     }
     /** The page for booking messages and posts, before and after they are allowed. */
     @Test fun theAutomaticPageSaysWhatIsOn() { val me = "${ctx.packageName}/io.github.vikramma27.railcomet.trip.PostListener"; try { open(); go(P.AUTO); see("Tickets from booking SMS", "Allow notifications to be read"); find("Allow restricted settings"); go(P.MORE); find("Messages on, posts off"); sh("cmd notification allow_listener $me"); go(P.AUTO); main { ui.now = Repo.now() }; see("Change notification access", "The X app is not on this phone"); not("restricted settings"); shot("auto-on") } finally { sh("cmd notification disallow_listener $me") } }
+    /** Storage made by an earlier version opens with everything in it, and new storage does not make the first moments wait for its key again and again. */
+    @Test fun storageOfEarlierVersionsStillOpensAndNewStorageIsQuick() {
+        val key = (Vault.look(ctx, "db") as Vault.Look.Here).key; val p = ctx.getSharedPreferences("storage", 0); val names = listOf("old-test.db", "new-test.db")
+        fun busy(d: Db): Long { val from = System.currentTimeMillis(); wait { kotlinx.coroutines.coroutineScope { repeat(12) { launch(kotlinx.coroutines.Dispatchers.IO) { if (it % 3 == 0) d.items().put(Item("test", "$it", "x", it.toLong())) else d.items().count("ticket") } } } }; return System.currentTimeMillis() - from }
+        try {
+            System.loadLibrary("sqlcipher"); val made = Db.make(ctx, "old-test.db", key); wait { made.items().put(Item("ticket", "a", "kept", 1)) }; made.close()
+            val old = wait { Db.open(ctx, "old-test.db") }; assertEquals("kept", wait { old.items().get("ticket", "a") }!!.json); assertFalse("it stays as it was made", p.getBoolean("old-test.db", false)); val slow = busy(old); old.close()
+            val new = wait { Db.open(ctx, "new-test.db") }; assertTrue(p.getBoolean("new-test.db", false)); wait { new.items().put(Item("ticket", "b", "kept too", 1)) }; val quick = busy(new); new.close()
+            val again = wait { Db.open(ctx, "new-test.db") }; assertEquals("kept too", wait { again.items().get("ticket", "b") }!!.json); again.close(); assertFalse("not readable", ctx.getDatabasePath("new-test.db").readBytes().toString(Charsets.ISO_8859_1).let { "SQLite format" in it || "kept too" in it })
+            // The key itself used as a password must not open it.
+            val wrong = Db.make(ctx, "new-test.db", key); assertTrue(runCatching { wait { wrong.items().count("ticket") } }.isFailure); runCatching { wrong.close() }; assertFalse(Db.lost); android.util.Log.i("RailcometTest", "storage: password $slow ms, key $quick ms"); assertTrue("password $slow ms, key $quick ms", quick < slow)
+        } finally { Db.lost = false; names.forEach { ctx.deleteDatabase(it) }; p.edit().remove("old-test.db").remove("new-test.db").commit() }
+    }
     /** Some phones' key stores do not answer for a moment, often right after starting. That must never cost the owner their tickets. */
     @Test fun aBusyKeyStoreNeverCostsTheTickets() {
         wait { Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.tickets.value.size == 1 }; val real = Vault.kept; val before = ctx.getSharedPreferences("wrapped", 0).all.toString(); var asked = 0

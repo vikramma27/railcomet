@@ -49,12 +49,16 @@ abstract class Db : RoomDatabase() {
                 }
                 if (key == null) { if (++tries == 4) slow(); delay(minOf(300L * tries, 5_000L)) }
             }
-            val k = requireNotNull(key); val db = make(ctx, file, k)
+            val k = requireNotNull(key); val db = make(ctx, file, if (direct(ctx, file)) raw(k) else k)
             // A damaged file would stop the app at every start. It is put aside, not deleted, and the app begins again.
             val bad = runCatching { db.items().count("set") }.exceptionOrNull() ?: return db
             if (generateSequence<Throwable>(bad) { it.cause }.take(6).none { x -> (x.javaClass.simpleName + " " + x.message).let { "NotADatabase" in it || "Corrupt" in it || "not a database" in it || "malformed" in it } }) throw bad
-            lost = true; runCatching { db.close() }; val f = ctx.getDatabasePath(file); f.renameTo(java.io.File(f.path + ".damaged")); ctx.deleteDatabase(file); return make(ctx, file, k)
+            lost = true; runCatching { db.close() }; val f = ctx.getDatabasePath(file); f.renameTo(java.io.File(f.path + ".damaged")); ctx.deleteDatabase(file); return make(ctx, file, if (direct(ctx, file)) raw(k) else k)
         }
-        private fun make(ctx: Context, file: String, key: ByteArray) = Room.databaseBuilder(ctx, Db::class.java, file).openHelperFactory(SupportOpenHelperFactory(key)).build()
+        /** The key is 32 random bytes, so new storage takes it as it is. As a password it is stretched again for each of several connections while everything else waits, which a slow phone feels at every start.
+         *  Storage made by versions up to 1.0.3 goes on being opened with a password. Which way a file was made is noted before it is made, so it never has to be guessed. */
+        private fun direct(ctx: Context, file: String): Boolean { val p = ctx.getSharedPreferences("storage", Context.MODE_PRIVATE); if (!ctx.getDatabasePath(file).exists() && !p.getBoolean(file, false)) p.edit().putBoolean(file, true).commit(); return p.getBoolean(file, false) }
+        private fun raw(key: ByteArray) = ("x'" + key.joinToString("") { "%02x".format(it) } + "'").toByteArray(Charsets.US_ASCII)
+        internal fun make(ctx: Context, file: String, key: ByteArray) = Room.databaseBuilder(ctx, Db::class.java, file).openHelperFactory(SupportOpenHelperFactory(key)).build()
     }
 }
