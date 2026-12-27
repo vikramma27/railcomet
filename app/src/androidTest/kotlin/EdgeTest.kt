@@ -93,7 +93,13 @@ class EdgeTest : Phone() {
     @Test fun pnrCheckUpdatesAndFailsPolitely() { wait { Repo.saveTicket(Made.TICKET) }; open(); main { ui.open = true }; go(P.TICKET, "t1"); see("As imported"); Fake.pnr = null; tap("Check the PNR now"); see("Nothing found"); shot("ticket-pnr-failed"); find("Call 139"); Fake.pnr = Pnr("12635", "Vaigai Express", Made.DAY, "MS", "MDU", "2S", true, listOf(PnrRider("CNF", "CNF", "D5", "11"), PnrRider("CNF", "CNF", "D5", "12"))); find("Check the PNR now"); tap("Check the PNR now"); up(); see("D5", "Chart prepared"); shot("ticket-pnr") }
     @Test fun cancelledTicketIsShownAsCancelled() { wait { Repo.saveTicket(Made.TICKET.copy(cancelled = true)) }; open(); main { ui.open = true }; go(P.TICKET, "t1"); see("cancelled"); shot("ticket-cancelled") }
     /** Types into Android's own PIN window. A slow test phone throws typed digits away, so they go one by one, and once more if some were lost. */
-    private fun pin() { fun asks() = dev.hasObject(androidx.test.uiautomator.By.text("Open your tickets")); repeat(3) { if (it > 0 && !asks()) return; for (d in 1..4) { sh("input keyevent ${7 + d}"); Thread.sleep(700) }; sh("input keyevent 66"); if (gone(12) { asks() }) return } }
+    private fun pin() {
+        fun asks() = dev.hasObject(androidx.test.uiautomator.By.text("Open your tickets"))
+        for (turn in 1..3) {
+            for (d in 1..4) { sh("input keyevent ${7 + d}"); Thread.sleep(700) }
+            sh("input keyevent 66"); if (gone(12) { asks() }) return
+        }
+    }
     @Test fun phonePinOpensTicketsWhenThereIsNoFingerprint() { wait { Repo.saveTicket(Made.TICKET) }; sh("locksettings set-pin 1234"); try { open(); go(P.TICKETS); see("Your tickets are locked"); not("D4"); shot("tickets-locked"); tap("Unlock"); Thread.sleep(2500); shot("tickets-pin"); pin(); see("Vaigai", "D4 42"); assertTrue(ui.open) } finally { sh("locksettings clear --old 1234") } }
     @Test fun databaseAndSettingsAreNotReadable() { wait { Repo.saveTicket(Made.TICKET) }; for (n in listOf("railcomet.db", "railcomet.db-wal")) { val f = ctx.getDatabasePath(n); if (f.exists() && f.length() > 0) { val s = f.readBytes().toString(Charsets.ISO_8859_1); assertFalse(n, s.startsWith("SQLite format 3") || s.contains("4512345678") || s.contains("a-made-up-password")) } }; File(ctx.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty().forEach { assertFalse(it.name, it.readText().contains("4512345678") || it.readText().contains("a-made-up-password")) } }
     /** The free file covers the whole country. Only masts near a line are kept, and the phone's own findings stay. */
