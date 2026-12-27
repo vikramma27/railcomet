@@ -98,7 +98,8 @@ val LocalStill = staticCompositionLocalOf { false }
 val LocalTabs = staticCompositionLocalOf { 68.dp }
 /** Dawn and dusk take a moment inside the panel too. */
 @Composable fun shade(day: Boolean, still: Boolean): Pal { val k by animateFloatAsState(if (day) 1f else 0f, if (still) snap() else tween(600), label = "shade"); if (k == 1f) return Day; if (k == 0f) return Night
-    fun m(f: (Pal) -> Color) = lerp(f(Night), f(Day), k); return Pal(k > .5f, m { it.bg }, m { it.card }, m { it.line }, m { it.ink }, m { it.dim }, m { it.act }, m { it.on }, m { it.ok }, m { it.late }, m { it.bad }, m { it.new }, m { it.none }) }
+    fun m(f: (Pal) -> Color) = lerp(f(Night), f(Day), k)
+    return Pal(k > .5f, m { it.bg }, m { it.card }, m { it.line }, m { it.ink }, m { it.dim }, m { it.act }, m { it.on }, m { it.ok }, m { it.late }, m { it.bad }, m { it.new }, m { it.none }) }
 
 // ---- Touch
 /** What the hand feels. Android itself leaves these out when the owner has switched touch feedback off. */
@@ -236,10 +237,10 @@ fun Modifier.fadeEnds(st: ScrollState, by: Dp = 24.dp) = graphicsLayer(compositi
 /** Pieces of a page come in one after another, the first at once. Only when the page opens, never while scrolling. */
 @Composable fun rememberRise(): Animatable<Float, AnimationVector1D> { val still = LocalStill.current; val k = remember { Animatable(if (still) 1f else 0f) }; LaunchedEffect(Unit) { if (!still) k.animateTo(1f, tween(410, easing = LinearEasing)) }; return k }
 fun Modifier.enter(k: Animatable<Float, AnimationVector1D>, i: Int) = graphicsLayer { val ms = k.value * 410 - 30 * i.coerceAtMost(5); alpha = (ms / 120).coerceIn(0f, 1f); translationY = (1 - Ease.transform((ms / 260).coerceIn(0f, 1f))) * 16.dp.toPx() }
+@Composable private fun LazyItemScope.Enters(k: Animatable<Float, AnimationVector1D>, still: Boolean, i: Int, f: @Composable LazyItemScope.() -> Unit) { val s = this; Column((if (still) Modifier else Modifier.animateItem()).fillMaxWidth().then(if (i > 9) Modifier else Modifier.enter(k, i))) { s.f() } }
 /** Wraps every row of a list so that it enters in turn, and glides to its new place when the list changes. */
-class Entering(private val to: LazyListScope, private val k: Animatable<Float, AnimationVector1D>, private val still: Boolean) : LazyListScope by to {
+class Entering(private val to: LazyListScope, private val rise: Animatable<Float, AnimationVector1D>, private val still: Boolean) : LazyListScope by to {
     private var n = 0
-    @Composable private fun LazyItemScope.One(i: Int, f: @Composable LazyItemScope.() -> Unit) { val s = this; Column((if (still) Modifier else Modifier.animateItem()).fillMaxWidth().then(if (i > 9) Modifier else Modifier.enter(k, i))) { s.f() } }
-    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) { val i = n++; to.item(key, contentType) { One(i, content) } }
-    override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable LazyItemScope.(index: Int) -> Unit) { val a = n; n += count; to.items(count, key, contentType) { i -> One(a + i) { itemContent(i) } } }
+    override fun item(key: Any?, contentType: Any?, content: @Composable LazyItemScope.() -> Unit) { val i = n++; val k = rise; val st = still; to.item(key, contentType) { Enters(k, st, i, content) } }
+    override fun items(count: Int, key: ((index: Int) -> Any)?, contentType: (index: Int) -> Any?, itemContent: @Composable LazyItemScope.(index: Int) -> Unit) { val a = n; n += count; val k = rise; val st = still; to.items(count, key, contentType) { i -> Enters(k, st, a + i) { itemContent(i) } } }
 }

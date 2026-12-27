@@ -167,7 +167,7 @@ internal class MapScene(private val ctx: Context, net: Network) {
         clock += if (still) 0f else dt; val goal = fallTo?.let { fallT += dt; if (fallT > 3.4f) { fallTo = null; null } else it } ?: this.goal; val k = if (still) 1f else ease(dt, goal.speed); val kl = if (still) 1f else ease(dt, 1.6f); val gx = mapX(goal.lon); val gz = mapZ(goal.lat)
         x = mix(x, gx, k); z = mix(z, gz, k); dist = mix(dist, goal.dist, k); pitch = mix(pitch, goal.pitch, k); cy = mix(cy, goal.cy, k); head += (((goal.head - head + 540) % 360 + 360) % 360 - 180) * k
         day = mix(day, dayTo, kl); dusk = mix(dusk, duskTo, kl); for (i in 0..2) sun[i] = mix(sun[i], sunTo[i], kl); alarm = mix(alarm, alarmTo, ease(dt, if (alarmTo < alarm) 5.5f else 3.2f)); openK = mix(openK, openTo, if (still) 1f else ease(dt, 14f)); zoom = mix(zoom, zoomTo, if (still) 1f else ease(dt, 12f)); shake *= exp(-dt * 4); orbit *= exp(-dt * .5f)
-        val moving = fxs.toList(); fxs.removeAll(moving.filter { it.step(dt) }.toSet())
+        val live = fxs.toList(); fxs.removeAll(live.filter { it.step(dt) }.toSet())
         tracks.removeAll { t -> val o = t.o; t.a = mix(t.a, if (t.gone) 0f else 1f, ease(dt, 4f)); if (t.gone && t.a < .02f) { t.mesh.free(); return@removeAll true }
             val g = o.path.at(o.km); t.s = if (t.run >= 0) t.run else if (abs(t.s - g) > .5f) g else mix(t.s, g, ease(dt, 2f)); t.c = mix(t.c, t.to, ease(dt, 4f)); t.brk = mix(t.brk, if (o.broken) 1f else 0f, ease(dt, 5f)); t.gh = mix(t.gh, if (o.ghost) 1f else 0f, ease(dt, 5f)); false }
         posts.removeAll { it.k = mix(it.k, if (it.gone) 0f else 1f, ease(dt, 5f)); it.gone && it.k < .02f }
