@@ -53,7 +53,7 @@ class TripService : Service(), LocationListener {
         catch (e: Exception) { // Android refuses this from the background or without permission. The timetable alarm is still set.
             val c = applicationContext; Repo.scope.launch { Repo.ready.await(); Repo.trips.value.firstOrNull { it.tracking && it.on && !it.rang }?.let { Journeys.goOn(c, it, false) } }; stopSelf(); return START_NOT_STICKY }
         scope.launch {
-            Repo.ready.await(); val id = i?.getStringExtra("trip") ?: Repo.trips.value.firstOrNull { it.tracking }?.id; val t = Repo.trips.value.firstOrNull { it.id == id }; val k = t?.let { Journeys.tracker(it) }; if (t == null || k == null) { stopSelf(); return@launch }
+            Repo.ready.await(); val id = i?.getStringExtra("trip") ?: Repo.trips.value.firstOrNull { it.tracking }?.id; val t = id?.let { Repo.trip(it) }; val k = t?.let { Journeys.tracker(it) }; if (t == null || k == null) { stopSelf(); return@launch }
             // Started again for the same journey: what GPS has found so far is kept.
             if (trip?.id == t.id) return@launch
             trip?.let { o -> Repo.scope.launch { Repo.changeTrip(o.id) { it.copy(tracking = false) } } }; loop?.cancel(); saved = 0; slow = false; warned = false

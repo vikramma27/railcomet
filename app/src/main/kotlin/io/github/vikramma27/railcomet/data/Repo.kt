@@ -116,6 +116,8 @@ object Repo {
     suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
     suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }
     suspend fun saveTrip(t: Trip) = put("trip", t.id, Trip.serializer(), t)
+    /** Straight from storage, because the list on the screen follows a moment later. */
+    suspend fun trip(id: String) = read("trip", id, Trip.serializer())
     private val tripLock = Mutex()
     /** Changes a journey as it is saved at this moment. The screen, the journey service and the alarm all do this, and none may undo what another has just written. A journey that was ended stays gone. */
     suspend fun changeTrip(id: String, new: Trip? = null, f: (Trip) -> Trip): Trip? = tripLock.withLock { (read("trip", id, Trip.serializer()) ?: new)?.let(f)?.also { saveTrip(it) } }
