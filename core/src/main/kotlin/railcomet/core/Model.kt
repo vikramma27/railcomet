@@ -49,7 +49,7 @@ fun t(en: String, ta: String) = if (Lang.tamil) ta else en
     val id: String, val kind: Kind, val trainNo: String? = null, val trainName: String? = null, val dates: List<String> = emptyList(),
     val from: String? = null, val to: String? = null, val skips: List<String> = emptyList(), val delayMin: Int? = null, val newTime: String? = null,
     val text: String = "", val original: String = "", val source: Source, val publishedAt: String? = null, val fetchedAt: String,
-    val replaces: String? = null, val parsed: Boolean = true,
+    val replaces: String? = null, val parsed: Boolean = true, val otherSources: List<Source> = emptyList(),
 ) {
     val at: Instant get() = instant(publishedAt) ?: instant(fetchedAt) ?: Instant.EPOCH
     val days: List<LocalDate> get() = dates.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }

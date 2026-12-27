@@ -24,6 +24,14 @@ class AlertsTest {
         assertEquals(Label.OFFICIAL, off.alert.source.label); assertNotNull(off.alert.conflict)
         val back = d(ev(Kind.DIVERTED, "12635", src = RR, pub = "2027-01-04T11:55:00+05:30"), known = listOf(off.alert))!!; assertFalse(back.notify); assertEquals(Kind.PARTLY, back.alert.kind); assertNotNull(back.alert.conflict)
     }
+    @Test fun aSecondSourceIsNamedWithoutASecondAlert() {
+        val a = d(ev(Kind.CANCELLED, "12635", src = RR))!!.alert; assertTrue(a.also.isEmpty())
+        val b = d(ev(Kind.CANCELLED, "12635"), known = listOf(a))!!; assertFalse(b.notify); assertEquals(SR, b.alert.source); assertEquals(listOf(RR), b.alert.also)
+        val c = d(ev(Kind.CANCELLED, "12635", src = RR, pub = "2027-01-04T11:50:00+05:30"), known = listOf(b.alert))!!; assertFalse(c.notify); assertEquals(SR, c.alert.source); assertEquals(listOf(RR), c.alert.also)
+        val e = ev(Kind.CANCELLED, "12637", src = RR).copy(otherSources = listOf(RR, SR)); assertEquals(listOf(SR), d(e, listOf(train.copy(train = "12637")))!!.alert.also)
+        // Someone who said something else does not confirm the new word.
+        assertTrue(d(ev(Kind.PARTLY, "12635", from = "TPJ", to = "MDU", pub = "2027-01-04T11:55:00+05:30"), known = listOf(b.alert))!!.alert.also.isEmpty())
+    }
     @Test fun delayAlertsOnlyOnARealChange() {
         val day = listOf("2027-01-04"); assertNull(d(ev(Kind.DELAYED, "12635", day, RR, 8))); val a = d(ev(Kind.DELAYED, "12635", day, RR, 20))!!.alert
         assertFalse(d(ev(Kind.DELAYED, "12635", day, RR, 26, pub = "2027-01-04T11:40:00+05:30"), known = listOf(a))!!.notify)

@@ -67,7 +67,8 @@ class EdgeTest : Phone() {
     @Test fun databaseAndSettingsAreNotReadable() { wait { Repo.saveTicket(Made.TICKET) }; for (n in listOf("railcomet.db", "railcomet.db-wal")) { val f = ctx.getDatabasePath(n); if (f.exists() && f.length() > 0) { val s = f.readBytes().toString(Charsets.ISO_8859_1); assertFalse(n, s.startsWith("SQLite format 3") || s.contains("4512345678") || s.contains("a-made-up-password")) } }; File(ctx.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty().forEach { assertFalse(it.name, it.readText().contains("4512345678") || it.readText().contains("a-made-up-password")) } }
     /** The free file covers the whole country. Only masts near a line are kept, and the phone's own findings stay. */
     @Test fun aMastFileKeepsOnlyMastsNearTheRailway() {
-        val s = Repo.stations["VM"]!!; fun line(cell: Int, lat: Double, lon: Double) = "LTE,404,40,1234,$cell,0,$lon,$lat,2500,14,1,1500000000,1700000000,0"; wait { Repo.learn("LTE-404-40-1234-7", s.lat, s.lon) }
+        val s = Repo.stations["VM"]!!; fun line(cell: Int, lat: Double, lon: Double) = "LTE,404,40,1234,$cell,0,$lon,$lat,2500,14,1,1500000000,1700000000,0"
+        wait { Repo.learn("LTE-404-40-1234-7", s.lat, s.lon) }
         val file = sequenceOf("radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,averageSignal", line(1, s.lat + .02, s.lon), line(2, 28.6, 77.2), line(3, s.lat, s.lon + .9), line(7, s.lat + .05, s.lon), "nonsense", "")
         assertEquals(1, wait { Repo.importMasts(file) }); assertEquals(2, wait { Repo.mastCount() }); assertEquals("own", wait { Repo.masts(listOf("LTE-404-40-1234-7")) }.single().src); assertFalse("backups leave the big file out", wait { Repo.backup("correct horse".toCharArray()) }.isEmpty())
     }
