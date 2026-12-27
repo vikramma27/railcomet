@@ -79,6 +79,14 @@ for (const [id, key, what, path, fix, spoil] of CASES) {
   });
 }
 
+test('a train number no source knows is asked for once in six hours', async () => {
+  const nothing = json({ success: false, error: { code: 'NOT_FOUND' }, code: 'NOT_FOUND' }, 404), w = one('RAILRADAR_KEY', nothing), path = '/v1/schedule/16752';
+  const ask = async () => { const r = await call(w, path); assert.equal(r.status, 404, r.json.message); assert.equal(r.json.error, 'not_found'); assert.match(r.json.message, /No source has anything/); };
+  await ask(); const n = w.calls.length; assert.ok(n > 0);
+  w.time += 5 * 3600_000; await ask(); assert.equal(w.calls.length, n);
+  w.time += 2 * 3600_000; await ask(); assert.ok(w.calls.length > n);
+});
+
 test('the answer must be about the train that was asked for', async () => {
   for (const [, key, what, path, fix] of CASES) {
     if (['board', 'between', 'pnr'].includes(what)) continue;

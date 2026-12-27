@@ -99,6 +99,21 @@ test('no more than 300 new guests a day; those who are in stay in', async () => 
   assert.equal((await guest(w)).status, 200);
 });
 
+test('the free server never takes in more phones than it can carry', async () => {
+  const w = world();
+  w.db.sql.exec('BEGIN');
+  for (let n = 0; n < 100; n++) w.db.all("INSERT INTO installs(id, kind, made_at, made_day, seen_at) VALUES (?1, 'guest', 1, '2026-12-01', ?2)", 'g' + String(n).padStart(24, '0'), w.time - n * MINUTE);
+  w.db.sql.exec('COMMIT');
+  const full = await guest(w);
+  assert.equal(full.status, 429);
+  assert.match(full.json.message, /full at the moment/);
+  // One that has not been seen for two weeks makes room, and whoever is in stays in.
+  w.db.all("UPDATE installs SET seen_at = ?1 WHERE id = ?2", w.time - 15 * 24 * HOUR, 'g' + '0'.repeat(24));
+  assert.equal((await guest(w)).status, 200);
+  assert.equal((await guest(w)).status, 200);
+  assert.equal((await guest(w, 2)).status, 429);
+});
+
 test('someone who keeps knocking is slowed down', async () => {
   const w = world(), headers = { 'cf-connecting-ip': '203.0.113.9' };
   let last;

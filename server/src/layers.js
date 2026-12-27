@@ -6,6 +6,7 @@ import { leftForUser } from './quota.js';
 import { ORDER } from './sources/index.js';
 
 const EMPTY = 3600; // seconds to remember "no trains between these stations"
+const NOBODY = 6 * 3600; // and that no source knows a train number, which a new timetable can take away for good
 
 const keyFor = (what, p) => `${what}|${Object.values(p).map((v) => v ?? '').join('|')}`;
 
@@ -24,7 +25,8 @@ function verdict(errors) {
   const error = has('not_found') ? 'not_found' : has('bad_request') ? 'bad_request' : has('quota') ? 'quota'
     : has('down') ? 'down' : has('bad_data') ? 'bad_data' : 'not_configured';
   const sure = errors.every((e) => ['not_found', 'off', 'not_configured'].includes(e.kind));
-  return new Fail(error, error === 'not_found' && sure ? 'No source has anything for this. Check the number, the station or the date.' : say + '.');
+  const none = error === 'not_found' && sure;
+  return Object.assign(new Fail(error, none ? 'No source has anything for this. Check the number, the station or the date.' : say + '.'), { sure: none });
 }
 
 /**
@@ -36,6 +38,7 @@ export async function ask(ctx, what, params) {
   const key = secret ? null : keyFor(what, params);
   if (key) {
     const hit = await kept(ctx, key);
+    if (hit?.from === '') throw verdict([new SourceError('not_found', '')]);
     if (hit) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
   }
   await spend(ctx);
@@ -69,5 +72,9 @@ export async function ask(ctx, what, params) {
       if (e.final) break;
     }
   }
-  throw verdict(errors);
+  const said = verdict(errors);
+  if (what === 'schedule' && said.sure) {
+    await ctx.db.prepare("INSERT OR REPLACE INTO cache(key, source, body, fetched_at, expires_at) VALUES (?1, '', 'null', ?2, ?3)").bind(key, ctx.now(), ctx.now() + NOBODY * 1000).run();
+  }
+  throw said;
 }

@@ -13,6 +13,11 @@ import { Fail } from './answer.js';
 import { DAY, istDate, MINUTE } from './time.js';
 
 const CHANCE = 10 * MINUTE, PLACES = 5, GUESTS = 300, NEW = 1000; // new guests and new phones a day
+/**
+ * How many phones the free plan can carry. A phone asks about 300 times a day and every request is counted in the
+ * database, which takes 100,000 changes a day. A phone counts for as long as it was seen in the last 14 days.
+ */
+const ROOM = { h: 300, g: 100 };
 /** a: requests a minute. day: requests a day. asks: questions a day that go on to a railway service. */
 export const LIMITS = { owner: { a: 120, day: 8000, asks: 400 }, phone: { a: 60, day: 2000, asks: 80 }, guest: { a: 40, day: 1200, asks: 40 } };
 
@@ -66,9 +71,10 @@ export async function join(ctx, b) {
   const row = await ctx.db.prepare(`INSERT INTO installs(id, kind, made_at, made_day, seen_at)
     SELECT ?1, CASE WHEN ?2 = 1 AND (SELECT COUNT(*) FROM installs WHERE kind = 'owner') < ?3 THEN 'owner' ELSE ?4 END, ?5, ?6, ?5
     WHERE EXISTS (SELECT 1 FROM installs WHERE id = ?1) OR (SELECT COUNT(*) FROM installs WHERE made_day = ?6 AND substr(id, 1, 1) = ?7) < ?8
+      AND ((SELECT COUNT(*) FROM installs WHERE seen_at > ?9 AND substr(id, 1, 1) = ?7) < ?10 OR ?2 = 1)
     ON CONFLICT(id) DO UPDATE SET seen_at = excluded.seen_at, kind = CASE WHEN kind = 'phone' AND excluded.kind = 'owner' THEN 'owner' ELSE kind END
-    RETURNING kind`).bind(id, open ? 1 : 0, PLACES, proved ? 'phone' : 'guest', now, today, id[0], proved ? NEW : GUESTS).first();
-  if (!row) throw new Fail('quota', 'Many phones joined today. This one can join tomorrow; until then the app works from what it has.');
+    RETURNING kind`).bind(id, open ? 1 : 0, PLACES, proved ? 'phone' : 'guest', now, today, id[0], proved ? NEW : GUESTS, now - 14 * DAY, ROOM[id[0]]).first();
+  if (!row) throw new Fail('quota', 'The free server is full at the moment. This phone is let in as soon as there is room; until then the app works from what it has.');
   if (row.kind === 'off') throw new Fail('off', 'This phone was switched off by the owner of the server.', 403);
   return { pass: passOf(ctx.env, id), kind: row.kind, why: proof.why };
 }

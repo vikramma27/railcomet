@@ -20,6 +20,13 @@ test('config hands over exactly the Firebase client settings', async () => {
   }
 });
 
+test('the address everybody shares takes none of the five places', async () => {
+  const w = world(), tok = (n) => `token-number-${n}-abcdefghijkl:XYZ`;
+  w.db.all("INSERT INTO devices(id, token, created_at, updated_at) VALUES ('*', 'topic/alerts', 1, 1)");
+  for (let i = 1; i <= 5; i++) assert.equal((await w.ask('/v1/devices', { method: 'POST', body: { id: `phone-000${i}`, token: tok(i) } })).status, 200);
+  assert.equal((await w.ask('/v1/devices', { method: 'POST', body: { id: 'phone-0006', token: tok(6) } })).status, 400);
+});
+
 test('phones: register, refresh, at most five, forget', async () => {
   const w = world(), tok = (n) => `token-number-${n}-abcdefghijkl:XYZ`;
   for (let i = 1; i <= 5; i++) assert.equal((await w.ask('/v1/devices', { method: 'POST', body: { id: `phone-000${i}`, token: tok(i) } })).status, 200);

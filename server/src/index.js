@@ -94,9 +94,9 @@ async function register(ctx, request) {
     // The same phone after a reinstall: a new id with the token it already had.
     ctx.db.prepare('DELETE FROM devices WHERE token = ?1 AND id <> ?2').bind(b.token, id),
     ctx.db.prepare(`INSERT INTO devices(id, token, created_at, updated_at) SELECT ?1, ?2, ?3, ?3
-      WHERE (SELECT COUNT(*) FROM devices WHERE id <> ?1) < ?4
+      WHERE (SELECT COUNT(*) FROM devices WHERE id <> ?1 AND id <> ?5) < ?4
       ON CONFLICT(id) DO UPDATE SET token = excluded.token, updated_at = excluded.updated_at, fails = 0, retry_at = 0
-      RETURNING id`).bind(id, b.token, now, PHONES),
+      RETURNING id`).bind(id, b.token, now, PHONES, EVERYONE), // the shared address of everybody else is not a phone
   ]);
   if (!put.results.length) throw wrong('Five phones are registered already. Forget one of them first.');
   return success(now, { registered: true, topic: null });
