@@ -68,6 +68,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The saved data file is damaged | It is put aside, the app starts again, and a notification and a card say so until you have read it | `aDamagedFileIsPutAsideAndTheAppStarts`, `lostDataIsSaidUntilItIsRead` (phone) |
 | Private details | Encrypted, never logged, sent only when you ask for the status | `databaseAndSettingsAreNotReadable` (phone), `a PNR is never logged…` (server) |
 | Official page not working | Offers 139 and copies the details | `pnrCheckUpdatesAndFailsPolitely` (phone) |
+| You change or delete a ticket while its PNR is being checked | Your change stays, and a deleted ticket does not come back | `aLateAnswerNeverUndoesWhatYouDidToTheTicket` (phone) |
 
 ## Timetables
 

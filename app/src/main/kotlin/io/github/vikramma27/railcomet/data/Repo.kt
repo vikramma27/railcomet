@@ -182,7 +182,8 @@ object Repo {
     suspend fun pnr(p: String): Got<Pnr> { val s = server() ?: return unpaired; return s.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
     /** Without a connection the last known list stays, and the page marks it as offline. */
     suspend fun checkHealth(): Got<Healths> { val r = ask("/v1/health", Healths.serializer()); if (!(r is No && r.offline && health.value is Ok)) health.value = r; return r }
-    suspend fun checkTicket(t: Ticket): Got<Pnr> { val r = pnr(t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை."))); if (r is Ok) saveTicket(applied(t, r.kept)); return r }
+    /** The answer takes a while. A ticket that was changed or deleted meanwhile stays that way. */
+    suspend fun checkTicket(t: Ticket): Got<Pnr> { val r = pnr(t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை."))); if (r is Ok) read("ticket", t.id, Ticket.serializer())?.takeIf { it.pnr == t.pnr }?.let { saveTicket(applied(it, r.kept)) }; return r }
     fun applied(x: Ticket, k: Kept<Pnr>): Ticket { val p = k.data; return x.copy(train = p.trainNo ?: x.train, trainName = p.trainName ?: x.trainName, date = p.date ?: x.date, from = p.from ?: x.from, to = p.to ?: x.to, cls = p.cls ?: x.cls, chart = p.chart, checkedAt = k.at, checkedBy = k.source.name,
         riders = p.passengers.mapIndexed { i, r -> val o = x.riders.getOrNull(i); Rider(o?.name, o?.age, r.booking ?: o?.booking, r.current, r.coach ?: o?.coach, r.berth ?: o?.berth) }.ifEmpty { x.riders }) }
 
