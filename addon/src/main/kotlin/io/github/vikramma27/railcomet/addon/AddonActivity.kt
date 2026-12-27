@@ -28,6 +28,8 @@ class AddonActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val s = ScrollView(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xff0a1730.toInt(), 0xff14305a.toInt(), 0xff5a3f4c.toInt())); isFillViewport = true; clipToPadding = false; addView(box) }
+        // Up to Android 14 the system keeps its bars clear itself and never calls the listener below.
+        s.setPadding(dp(20), dp(20), dp(20), dp(20))
         s.setOnApplyWindowInsetsListener { v, i -> val (t, m) = if (Build.VERSION.SDK_INT >= 30) i.getInsets(WindowInsets.Type.systemBars()).let { it.top to it.bottom } else @Suppress("DEPRECATION") (i.systemWindowInsetTop to i.systemWindowInsetBottom); v.setPadding(dp(20), t + dp(20), dp(20), m + dp(20)); i }; setContentView(s)
     }
     override fun onResume() { super.onResume(); draw() }
