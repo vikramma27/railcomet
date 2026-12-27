@@ -76,7 +76,13 @@ class TicketReader(private val stations: StationIndex) {
     /** Where days stand in a text that can be the day of a journey. The day something was booked or printed is none. */
     private fun whens(s: String): List<Pair<Int, String>> { val t = OTHER.replace(s) { " ".repeat(it.value.length) }; return (DATED.findAll(t) + FIGURES.findAll(t)).map { it.range.first to it.value.lowercase() }.sortedBy { it.first }.toList() }
     /** Where stations stand by their code. */
-    private fun codes(s: String): List<Pair<Int, String>> = CODED.findAll(s).flatMap { m -> m.groupValues.drop(1).filter { it.isNotEmpty() && it !in SHORT && stations[it] != null }.map { m.range.first to it } }.toList()
+    private fun codes(s: String): List<Pair<Int, String>> = (CODED.findAll(s).flatMap { m -> m.groupValues.drop(1).filter { it.isNotEmpty() && it !in SHORT && stations[it] != null }.map { m.range.first to it } }.toList() + signed(s)).sortedBy { it.first }.distinctBy { s.lastIndexOf('\n', it.first) to it.second }
+    /** Stations written with name and code: "CHENNAI EGMORE - MS to MADURAI JN - MDU", or the code first. Both have to mean the same station. */
+    private fun signed(s: String): List<Pair<Int, String>> {
+        fun fits(name: String, code: String) = code !in SHORT && stations[code]?.name.orEmpty().split(' ', '.').any { w -> w.length > 3 && w.lowercase() in name.lowercase() }
+        val l = SIGNED.findAll(s).filter { fits(it.groupValues[1], it.groupValues[2]) }.map { it.range.first to it.groupValues[2] }.toList()
+        return l.ifEmpty { CODEFIRST.findAll(s).filter { fits(it.groupValues[2], it.groupValues[1]) }.map { it.range.first to it.groupValues[1] }.toList() }
+    }
     /** Where two names stand that are both stations. */
     private fun names(s: String): List<Pair<Int, String>> = PAIR.findAll(s).take(60).mapNotNull { m -> val a = place(m.groupValues[1]); val b = place(m.groupValues[2]); if (a != null && b != null && a != b) m.range.first to "$a $b" else null }.toList()
     /** The pages of a PDF. One file can hold the tickets of several bookings, and one ticket can run over several pages. */
@@ -102,7 +108,7 @@ class TicketReader(private val stations: StationIndex) {
         val book = Regex("(?i)\\b($CLASSES)\\s*,\\s*([A-Z]{1,5})\\s*(?:-|\\sto\\s)\\s*([A-Z]{1,5})\\s*,(.*)").find(one); val frm = Regex("(?i)\\bFrm\\s+([A-Z]{1,5})\\s+to\\s+([A-Z]{1,5})\\b").find(one)
         // The railway's own layouts name the stations by code, so a code is taken even when this phone has no name for it.
         val card = Regex("(\\d{1,2}:\\d{2})\\s*[|1]?\\s*\\(([A-Z]{1,5})\\)").findAll(one).toList().takeIf { it.size == 2 }
-        val pair = book?.let { it.groupValues[2].uppercase() to it.groupValues[3].uppercase() } ?: frm?.let { it.groupValues[1].uppercase() to it.groupValues[2].uppercase() } ?: if (!fair) null else card?.let { (a, b) -> a.groupValues[2] to b.groupValues[2] } ?: Regex("\\b([A-Z]{2,5})\\s*(?:-|to|TO|>)\\s*([A-Z]{2,5})\\b").findAll(one).map { it.groupValues[1] to it.groupValues[2] }.firstOrNull { (a, b) -> a != b && a !in SHORT && stations[a] != null && stations[b] != null }
+        val pair = book?.let { it.groupValues[2].uppercase() to it.groupValues[3].uppercase() } ?: frm?.let { it.groupValues[1].uppercase() to it.groupValues[2].uppercase() } ?: if (!fair) null else card?.let { (a, b) -> a.groupValues[2] to b.groupValues[2] } ?: signed(one).map { it.second }.distinct().takeIf { it.size == 2 }?.let { it[0] to it[1] } ?: Regex("\\b([A-Z]{2,5})\\s*(?:-|to|TO|>)\\s*([A-Z]{2,5})\\b").findAll(one).map { it.groupValues[1] to it.groupValues[2] }.firstOrNull { (a, b) -> a != b && a !in SHORT && stations[a] != null && stations[b] != null }
             ?: Regex("-\\s?([A-Z]{1,5})\\s+[Tt]o\\s+[A-Z][A-Za-z .]{1,40}?\\s?-\\s?([A-Z]{1,5})\\b").find(one)?.let { it.groupValues[1] to it.groupValues[2] }?.takeIf { (a, b) -> a != b && stations[a] != null && stations[b] != null }
         val moved = Regex("(?i)new Boarding Station\\s+[^.]{0,60}?-\\s*([A-Z]{1,5})\\b").find(one)?.groupValues?.get(1)?.uppercase()
         val board = moved ?: if (sureEnds == 0) null else Regex("(?i)Boarding\\s+(?:allowed\\s+)?(?:at|from)\\s+([A-Z]{1,5})\\s+only").find(one)?.groupValues?.get(1)?.uppercase() ?: Regex("(?i)Boarding Station\\s*:?\\s*(?:([A-Z]{2,5})\\s*(?:,|$)|[^,(]{2,40}?\\(([A-Z]{1,5})\\)|[^,]{2,40}?-\\s*([A-Z]{1,5})\\s*,)").find(one)?.let { m -> m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }?.uppercase() }
@@ -211,6 +217,7 @@ class TicketReader(private val stations: StationIndex) {
         /** A message of the railway has its own train right behind the PNR. */
         private val TIED = Regex("(?i)^[^0-9]{0,20}(?:\\d{10}|\\d{3}-\\d{7})(?:\\W{0,4}TRN|, ?Train)\\b"); /** Ends of station names that look like a code: "MADURAI JN - MDU". */ private val SHORT = setOf("JN", "RD", "EXP", "TOWN", "CITY", "CANT", "PNR")
         private val DATED = Regex("(?i)(?<!\\d)\\d{1,2}-$MON-20\\d{2}|\\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? \\d{1,2} [A-Z][a-z]{2}\\b"); private val CODED = Regex("\\(([A-Z]{2,5})\\)|\\b([A-Z]{2,5})\\s*(?:-|to)\\s*([A-Z]{2,5})\\b")
+        private val SIGNED = Regex("([A-Za-z][A-Za-z .]{2,40}?)\\s*-\\s*([A-Z]{2,5})(?![A-Za-z])"); private val CODEFIRST = Regex("\\b([A-Z]{2,5})\\s*-\\s*([A-Za-z][A-Za-z .]{2,40})")
         /** On the ticket itself the number stands below its heading, apart from it. */
         private val SLIP = Regex("(?i)\\bPNR\\b[^0-9]{0,60}([1-9]\\d{9})(?!\\d)")
         private val SURE = Regex("(?i)\\b(?:CNF|Confirmed)\\b\\s*[-:,(|]{0,2}\\s*(?:Coach\\s*:?\\s*)?$PLACE")

@@ -125,6 +125,10 @@ object Ahead {
     fun counts(late: Int, sure: Boolean) = if (sure) max(0, late) else if (late >= 30) late - 15 else 0
     /** When to be at the station. */
     fun goal(o: Outing, early: Int): Instant = o.due.plusSeconds((counts(o.late, o.sure) - early) * 60L)
+    /** From further away than this nobody comes by road alone. No leaving time is worked out then, only how far it is. */
+    const val FAR = 200
+    /** The least time somebody needs to get there. From far away they may fly, so it is called too late only when even that would not do. */
+    fun need(w: Way): Int = if (w.km > FAR) min(w.min, 300 + (w.km / 12).roundToInt()) else w.min
     /** The minutes until the train can really be gone. */
     fun remaining(o: Outing, now: Instant): Int = ((o.due.epochSecond - now.epochSecond) / 60).toInt() + counts(o.late, o.sure)
     /** Whether they are at the station, as far as anybody knows. Whoever only passed by hours before, or has gone home once more, still has to hear when to leave. */
@@ -132,7 +136,7 @@ object Ahead {
         val go = go(o, f) ?: goal(o, f.early).minusSeconds(3600); return instant(mark)?.isBefore(minOf(go.minusSeconds(2400), goal(o, 120))) != true }
     private fun five(t: Instant) = Instant.ofEpochSecond(Math.floorDiv(t.epochSecond, 300L) * 300)
     /** When to set off, on a full five minutes. Null when nobody knows how far it is. */
-    fun go(o: Outing, f: Facts): Instant? = f.way?.takeIf { o.timed }?.let { five(goal(o, f.early).minusSeconds((it.min + spare(it, f.rain)) * 60L)) }
+    fun go(o: Outing, f: Facts): Instant? = f.way?.takeIf { o.timed && it.km <= FAR }?.let { five(goal(o, f.early).minusSeconds((it.min + spare(it, f.rain)) * 60L)) }
     /** The hours in which the phone's place and the traffic matter. */
     fun hot(o: Outing, f: Facts): Boolean = o.timed && !o.off && !f.riding && f.now.isAfter((go(o, f) ?: goal(o, f.early).minusSeconds(3600)).minusSeconds(3 * 3600)) && f.now.isBefore(o.leaves)
     /** Stops further on where the train can still be reached, when it is too late for the station on the ticket. */
@@ -215,11 +219,11 @@ object Ahead {
                 listOfNotNull(t("$name leaves ${o.from.label} at ${hm(o.plan)}, ${dist(at.km)} from here, about ${span(road(at.km, now))} by road.", "$name ${hm(o.plan)}-க்கு ${o.from.label}-இலிருந்து புறப்படும்; இங்கிருந்து ${dist(at.km)}, சாலை வழி சுமார் ${span(road(at.km, now))}."), lag, stop?.let { t("It also stops here at ${hm(it)}, but your ticket is from ${o.from.label}.", "இது இங்கும் ${hm(it)}-க்கு நிற்கும்; ஆனால் உங்கள் டிக்கெட் ${o.from.label}-இலிருந்து.") }).joinToString(" "), s.code) }
         }
         val w = f.way
-        if (o.timed && !o.stuck && !there && !f.riding && go != null && w != null && left > 0) {
-            val need = w.min + 3; val last = remaining(o, now); val said = f.told.filterKeys { k -> listOf(Tell.READY, Tell.GO, Tell.HOLD).any { k.startsWith(key(o, it)) } }.values.mapNotNull(::instant).maxOrNull()
-            if (fresh != null && at?.here != Here.WRONG && last < need && now.isAfter(go)) { val l = later(o, fresh, now, all); add(Tell.RISK, t("You may not reach ${o.from.label} in time", "${o.from.label} சரியான நேரத்தில் அடைய முடியாமல் போகலாம்"),
-                (if (lag == null) t("The way takes about ${span(w.min)} and the train leaves in ${span(last)}.", "வழி சுமார் ${span(w.min)}; ரயில் புறப்பட ${span(last)}.") else t("The way takes about ${span(w.min)}. The train is late, but it can leave in ${span(last)}.", "வழி சுமார் ${span(w.min)}. ரயில் தாமதம்; ஆனால் ${span(last)}-இல் புறப்படலாம்.")) + (if (l.isEmpty()) "" else " " + l.joinToString(" ") { t("You could still catch it at ${it.at.label}: it is due there at ${hm(it.train)}, and you could be there around ${hm(it.you)}.", "${it.at.label}-இல் ஏறலாம்: அங்கு ரயில் ${hm(it.train)}, நீங்கள் சுமார் ${hm(it.you)}.") } + " " + moveRule())) }
-            else if (said != null && !gone && counts(o.late, o.sure) > 0 && go.epochSecond - said.epochSecond >= 1200 && now.isBefore(go.minusSeconds(600))) add(Tell.HOLD, t("You can leave later, by ${hm(go)}", "பின்னர் புறப்படலாம், ${hm(go)}-க்குள்"), t("$name is ${span(o.late)} late. ", "$name ${span(o.late)} தாமதம். ") + if (o.sure) t("The railway gave the new time.", "புதிய நேரத்தை ரயில்வே தந்தது.") else t("A late train can make up time, so 15 min are kept in reserve.", "தாமதமான ரயில் நேரத்தை ஈடுகட்டலாம்; அதனால் 15 நிமிடம் கையிருப்பு."), hm(go))
+        if (o.timed && !o.stuck && !there && !f.riding && w != null && left > 0) {
+            val need = need(w) + 3; val away = w.km > FAR; val last = remaining(o, now); val said = f.told.filterKeys { k -> listOf(Tell.READY, Tell.GO, Tell.HOLD).any { k.startsWith(key(o, it)) } }.values.mapNotNull(::instant).maxOrNull()
+            if (fresh != null && at?.here != Here.WRONG && last < need && (go == null || now.isAfter(go))) { val l = later(o, fresh, now, all); add(Tell.RISK, t("You may not reach ${o.from.label} in time", "${o.from.label} சரியான நேரத்தில் அடைய முடியாமல் போகலாம்"),
+                (if (away) t("You are about ${dist(w.km)} away, and the train can leave in ${span(last)}.", "சுமார் ${dist(w.km)} தொலைவில் உள்ளீர்கள்; ரயில் புறப்பட ${span(last)}.") else if (lag == null) t("The way takes about ${span(w.min)} and the train leaves in ${span(last)}.", "வழி சுமார் ${span(w.min)}; ரயில் புறப்பட ${span(last)}.") else t("The way takes about ${span(w.min)}. The train is late, but it can leave in ${span(last)}.", "வழி சுமார் ${span(w.min)}. ரயில் தாமதம்; ஆனால் ${span(last)}-இல் புறப்படலாம்.")) + (if (l.isEmpty()) "" else " " + l.joinToString(" ") { t("You could still catch it at ${it.at.label}: it is due there at ${hm(it.train)}, and you could be there around ${hm(it.you)}.", "${it.at.label}-இல் ஏறலாம்: அங்கு ரயில் ${hm(it.train)}, நீங்கள் சுமார் ${hm(it.you)}.") } + " " + moveRule())) }
+            else if (go != null && said != null && !gone && counts(o.late, o.sure) > 0 && go.epochSecond - said.epochSecond >= 1200 && now.isBefore(go.minusSeconds(600))) add(Tell.HOLD, t("You can leave later, by ${hm(go)}", "பின்னர் புறப்படலாம், ${hm(go)}-க்குள்"), t("$name is ${span(o.late)} late. ", "$name ${span(o.late)} தாமதம். ") + if (o.sure) t("The railway gave the new time.", "புதிய நேரத்தை ரயில்வே தந்தது.") else t("A late train can make up time, so 15 min are kept in reserve.", "தாமதமான ரயில் நேரத்தை ஈடுகட்டலாம்; அதனால் 15 நிமிடம் கையிருப்பு."), hm(go))
         }
         // What the clock says
         for (m in moments(o, f)) { if (now.isBefore(m.at) || !now.isBefore(m.until)) continue
@@ -257,7 +261,7 @@ object Ahead {
         if (o.off) return Step.OFF; if (!f.now.isBefore(if (o.timed) o.leaves else o.day.plusDays(1).atStartOfDay(IST).toInstant())) return Step.GONE; if (o.stuck) return Step.STUCK; if (!o.timed || o.hush) return Step.BLIND; if (f.riding) return Step.RIDING
         val left = (o.leaves.epochSecond - f.now.epochSecond) / 60; val fresh = f.fresh; val at = fresh?.takeIf { left <= 180 }?.let { here(it, o, all) }
         if (at?.here == Here.WRONG) return Step.WRONG; if (at?.here == Here.RIGHT || (left <= 180 && been(o, f))) return Step.THERE
-        val w = f.way; val go = go(o, f); if (w == null || go == null) return Step.BLIND; if (fresh != null && remaining(o, f.now) < w.min + 3 && f.now.isAfter(go)) return Step.RISK; if (w.km > 200 && f.now.isBefore(go)) return Step.BLIND
+        val w = f.way ?: return Step.BLIND; val go = go(o, f); if (fresh != null && remaining(o, f.now) < need(w) + 3 && (go == null || f.now.isAfter(go))) return Step.RISK; if (go == null) return Step.BLIND
         return if ("${o.id}|$LEFT" in f.told) Step.LEFT else if (!f.now.isBefore(go)) Step.NOW else if (go.epochSecond - f.now.epochSecond <= 12 * 3600) Step.SOON else Step.LATER
     }
     /** The reminders that are still to come, with the time each will be heard. */
@@ -286,7 +290,7 @@ object Ahead {
     fun name(b: By) = when (b) { By.ROAD -> t("by road", "சாலை வழி"); By.METRO -> t("by metro", "மெட்ரோவில்"); By.LOCAL -> t("by local train", "உள்ளூர் ரயிலில்"); By.WALK -> t("on foot", "நடந்து") }
     private fun way(f: Facts): String? = f.way?.let { w -> t("About ${span(w.min)} ${name(w.by)}", "${name(w.by)} சுமார் ${span(w.min)}") + f.from.orEmpty().let { if (it.isEmpty()) "" else " $it" } + (if (w.live && (w.more ?: 0) >= 5) t(", ${span(w.more!!)} more than usual", ", வழக்கத்தை விட ${span(w.more)} அதிகம்") else "") + (if (w.live) t(" (live traffic, TomTom).", " (நேரலைப் போக்குவரத்து, TomTom).") else t(" (estimate).", " (மதிப்பீடு).")) }
     private fun rain(f: Facts): String? = f.rain?.takeIf { it >= 60 }?.let { t("Rain is likely ($it %, Open-Meteo).", "மழை வரலாம் ($it %, Open-Meteo).") }
-    private fun wayLine(o: Outing, f: Facts, go: Instant?): String? = if (go == null || f.way == null) null else if (f.way.km > 200) t("You are about ${dist(f.way.km)} away from it now.", "இப்போது அங்கிருந்து சுமார் ${dist(f.way.km)} தொலைவில் உள்ளீர்கள்.") else listOfNotNull(t("Leave by about ${hm(go)}.", "சுமார் ${hm(go)}-க்குள் புறப்படவும்."), way(f), rain(f)).joinToString(" ")
+    private fun wayLine(o: Outing, f: Facts, go: Instant?): String? = if (f.way == null) null else if (f.way.km > FAR) t("You are about ${dist(f.way.km)} away from it now.", "இப்போது அங்கிருந்து சுமார் ${dist(f.way.km)} தொலைவில் உள்ளீர்கள்.") else if (go == null) null else listOfNotNull(t("Leave by about ${hm(go)}.", "சுமார் ${hm(go)}-க்குள் புறப்படவும்."), way(f), rain(f)).joinToString(" ")
     fun moveRule() = t("Change the boarding station on IRCTC first, or the berth can go to somebody else. That is allowed once, until 30 minutes before the train leaves.", "முதலில் IRCTC-யில் ஏறும் நிலையத்தை மாற்றவும்; இல்லையெனில் படுக்கை வேறொருவருக்குப் போகலாம். ஒருமுறை மட்டும், ரயில் புறப்பட 30 நிமிடம் முன்வரை மாற்றலாம்.")
     fun times(o: Outing, a: Int, b: Int) = if (far(a, b)) t("Your ticket says ${hm(a)}, the timetable ${hm(b)}. That is far apart, so something is wrong. Compare the train number and the date with your ticket, or ask 139. Until then everything here goes by ${hm(o.due)}.", "டிக்கெட்டில் ${hm(a)}, அட்டவணையில் ${hm(b)}. வித்தியாசம் மிக அதிகம்; ஏதோ தவறு. ரயில் எண்ணையும் தேதியையும் டிக்கெட்டுடன் ஒப்பிடவும் அல்லது 139-இல் கேட்கவும். அதுவரை இங்கு எல்லாம் ${hm(o.due)} நேரப்படி.") else t("Your ticket says ${hm(a)}, the timetable now says ${hm(b)}. Go by ${hm(o.due)}, the earlier one, until you have asked 139 or looked on IRCTC.", "டிக்கெட்டில் ${hm(a)}, அட்டவணையில் இப்போது ${hm(b)}. 139-இல் கேட்கும் வரை அல்லது IRCTC-யில் பார்க்கும் வரை முந்தைய நேரமான ${hm(o.due)} என்று கொள்ளவும்.")
     fun change(l: Link): String { val a = l.a.to!!; val b = l.b.from; val at = hm(l.a.reach!!); val next = hm(l.b.plan)
