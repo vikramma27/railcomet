@@ -34,6 +34,7 @@ class BringTest : Phone() {
     private fun booking(pnr: String, day: String = "05-01-27", seat: String = "D4 42") = "PNR:$pnr,TRN:12635,DOJ:$day,2S,MS-MDU,DP:13:20,A KUMAR+0,$seat,Fare:220,C Fee:11.8+PG\n-IRCTC"
     /** Puts a message among those the phone already has. */
     private fun old(from: String, text: String, days: Long) { assertNotNull("a message could be put on the phone", ctx.contentResolver.insert(Telephony.Sms.Inbox.CONTENT_URI, ContentValues().apply { put("address", from); put("body", text); put("date", Instant.now().minusSeconds(days * 86_400).toEpochMilli()); put("read", 1) })) }
+    private fun Ticket.seats() = riders.map { x -> x.booked.let { if (it == null) "?" else if (it.seated) "${it.coach} ${it.no}" else it.raw } }
     private fun pnrs() = Repo.tickets.value.mapNotNull { it.pnr }.toSet()
     private fun copy(s: String) = main { act.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("x", s)) }
     private fun menu(s: String) = act.startActivity(Intent(Intent.ACTION_PROCESS_TEXT).setClass(act, AddActivity::class.java).setType("text/plain").putExtra(Intent.EXTRA_PROCESS_TEXT, s))
