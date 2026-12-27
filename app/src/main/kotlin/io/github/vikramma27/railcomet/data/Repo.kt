@@ -101,7 +101,7 @@ object Repo {
     }
     private val turn = java.util.concurrent.atomic.AtomicInteger()
     /** The first seconds after a connection returns are shaky and often kill the first question, so this asks again until the server has answered and no notice is still waiting for its train. */
-    private fun catchUp() { val me = turn.incrementAndGet(); scope.launch { for (s in longArrayOf(0, 3, 10, 30, 60, 120)) { delay(s * 1000); if (me != turn.get() || !online.value || server() == null || (sync("back") is Ok && items.count("later") == 0)) return@launch } } }
+    private fun catchUp() { val me = turn.incrementAndGet(); scope.launch { for (s in longArrayOf(0, 3, 10, 30, 60, 120)) { delay(s * 1000); if (me != turn.get() || !online.value || server() == null) return@launch; if (sync("back") is Ok) { if (health.value != null) checkHealth(); if (items.count("later") == 0) return@launch } } } }
     private fun asset(p: String) = runCatching { app.assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
 
     // ---- Saving and reading
