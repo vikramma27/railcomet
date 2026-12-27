@@ -1,0 +1,23 @@
+name: Phone masts
+# Makes the list of phone masts near the railway lines. Runs by hand, or when its own recipe changes.
+on:
+  push: { paths: ['data/build_masts.py', '.github/workflows/masts.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  masts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Fetch both exports side by side and keep India
+        # Mozilla's last export is in the public domain. OpenCelliD's is CC BY-SA 4.0. Both are kept by the Internet Archive.
+        run: |
+          set -euo pipefail
+          get() { curl -fsSL --retry 5 --retry-all-errors -C - -o "$1.gz" "$2"; echo "$3  $1.gz" | md5sum -c -; zcat "$1.gz" | LC_ALL=C grep -aE '^[A-Z]+,40[45],' > "$1.csv"; wc -l "$1.csv"; rm "$1.gz"; }
+          get mls https://archive.org/download/MLS_Full_Cell_Export_Final/MLS-full-cell-export-final.csv.gz 7e70756d5f9337479f42611a93a8b0a2 & a=$!
+          get ocid https://archive.org/download/cell_towers.csv/cell_towers.csv.gz cbc3a74f71c7aad0a527c45009ea64bb & b=$!
+          wait $a; wait $b
+      - run: cat mls.csv ocid.csv | python3 data/build_masts.py masts.bin
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: masts, path: masts.bin, retention-days: 14 }
