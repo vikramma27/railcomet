@@ -127,7 +127,11 @@ class EdgeTest : Phone() {
         try { scene = androidx.test.core.app.ActivityScenario.launch<MainActivity>(Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, sms)); scene!!.recreate(); assertEquals("nothing is read before the app is ready", 0, Repo.tickets.value.size) } finally { hold.complete(Unit); MainActivity.holdForTests = null }
         scene!!.onActivity { act = it }; until("the ticket") { Repo.tickets.value.size == 1 }; until("its page") { Nav.page.p == P.TICKET }; assertEquals("4512345678", Repo.tickets.value[0].pnr)
         // Rebuilt once more, it is not taken a second time: a ticket deleted meanwhile stays deleted.
-        wait { Repo.tickets.value.forEach { Repo.drop("ticket", it.id) } }; until("no ticket") { Repo.tickets.value.isEmpty() }; scene!!.recreate(); scene!!.onActivity { act = it }; Thread.sleep(2500); assertEquals(0, Repo.tickets.value.size)
+        wait { Repo.tickets.value.forEach { Repo.drop("ticket", it.id) } }; until("no ticket") { Repo.tickets.value.isEmpty() }
+        // The scenario knows its screen by the intent, and the app has emptied that one, so the screen is rebuilt directly.
+        val before = act; var after: MainActivity? = null; main { before.recreate() }
+        until("the rebuilt screen") { main { after = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).filterIsInstance<MainActivity>().firstOrNull { it !== before } }; after != null }
+        act = after!!; Thread.sleep(2500); assertEquals(0, Repo.tickets.value.size); main { act.finish() }
     }
     @Test fun unreadableMessageOpensTheForm() { open(); share("Your booking is done, see the attachment. Thank you."); see("Still needed"); shot("ticket-form"); assertEquals(0, Repo.tickets.value.size) }
     @Test fun ticketPdfIsReadAndKeptEncrypted() {
