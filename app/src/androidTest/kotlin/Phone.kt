@@ -105,6 +105,8 @@ abstract class Phone {
     fun calm() { Thread.sleep(700); val drawn = java.util.concurrent.CountDownLatch(1); act.stage?.takeIf { it.failed == null }?.let { it.settle { drawn.countDown() }; drawn.await(12, java.util.concurrent.TimeUnit.SECONDS) }; Thread.sleep(300); ins.waitForIdleSync() }
     fun sees(s: String, sec: Int = 8): Boolean = dev.wait(Until.hasObject(By.textContains(s)), sec * 1000L) || dev.hasObject(By.descContains(s))
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
+    /** Short messages go away by themselves after a few seconds, and Android's own window system can hang longer than that on a slow test phone. So the app is asked what it is showing. It takes a message away only after it was on the screen. */
+    fun told(s: String) { until("the message \"$s\"") { ui.say?.contains(s) == true }; until("the message to go away") { ui.say?.contains(s) != true } }
     /** A slow test phone needs a moment to draw what has changed. What stays for five seconds is really there. */
     fun not(s: String) { if (!gone(5) { dev.hasObject(By.textContains(s)) }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
     fun tap(s: String) { val o = dev.wait(Until.findObject(By.text(s)), 6000) ?: dev.wait(Until.findObject(By.desc(s)), 1500) ?: dev.wait(Until.findObject(By.textContains(s)), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
