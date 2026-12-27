@@ -4,8 +4,9 @@ import { railcore } from './railcore.js';
 import { railkit } from './railkit.js';
 import { railradar } from './railradar.js';
 import { srpress } from './srpress.js';
+import { xembed, xposts } from './xposts.js';
 
-export const SOURCES = [srpress, railcore, railradar, irctcdev, indianrailapi, railkit];
+export const SOURCES = [srpress, xposts, xembed, railcore, railradar, irctcdev, indianrailapi, railkit];
 
 /** Who is asked, in order. Reasons are in README.md. */
 export const ORDER = {
@@ -19,4 +20,4 @@ export const ORDER = {
   schedule: [railcore, railradar, irctcdev],
   between: [railcore, railradar, irctcdev],
 };
-export { indianrailapi, irctcdev, railcore, railkit, railradar, srpress };
+export { indianrailapi, irctcdev, railcore, railkit, railradar, srpress, xembed, xposts };

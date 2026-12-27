@@ -101,7 +101,19 @@ object News {
     private fun words(s: String) = Fuzzy.norm(s).split(' ').filter { it.length > 3 }.map { Fuzzy.sound(it) }.toSet()
     /** Several papers carry the same story. */
     fun same(a: String, b: String): Boolean { val x = words(a); val y = words(b); if (x.isEmpty() || y.isEmpty()) return a == b; return x.intersect(y).size.toDouble() / minOf(x.size, y.size) >= .6 }
-    private val train = Regex("""(?<!\d)\d{5}(?!\d)"""); private val word = Regex("""\b(cancel|divert|diversion|partial|short.?terminat|reschedul|revis|block|special|delay|suspend|regulat|augment|restor|platform)|ரத்து|சிறப்பு ரயில்|மாற்ற|தாமத|रद्द|विशेष""", RegexOption.IGNORE_CASE)
+    private val train = Regex("""(?<!\d)\d{5}(?!\d)"""); private val word = Regex("""\b(cancel|divert|diversion|partial|short.?terminat|reschedul|revis|block|special|delay|suspend|regulat|augment|restor|platform|stoppage|additional (?:coach|train|stop|halt|service)|exten[ds]|chang(?:e|es|ed)\b|temporar|withdraw|resum)|ரத்து|சிறப்பு ரயில்|மாற்ற|தாமத|நிறுத்த|रद्द|विशेष""", RegexOption.IGNORE_CASE)
+    private val tags = Regex("""[#@][\p{L}\p{M}\p{N}_]+|https?://\S+""")
+    private val ours = Regex("(?i)\\bspecials?\\W+(?:\\w+\\W+){0,3}(?:trains?|memu|express|services?)\\b|\\b(?:trains?|express|memu)\\W+(?:\\w+\\W+)?specials?\\b"); private val other = Regex("(?i)\\bspecial\\W+(?:\\w+\\W+){0,3}(?:drives?|campaign|check\\w*|squad|awareness|counters?|arrangements?|training|menu|offer|discount)\\b")
+    /** A railway post that announces special trains. The accounts are the railway's own, so the place need not be named. */
+    fun announces(post: String): Boolean { val s = NoticeParser.tidy(post.replace(tags, " ")); return ours.containsMatchIn(s) && !other.containsMatchIn(s) && !NoticeParser.CHANGE.containsMatchIn(s) }
+    /** The first words of a post, without tags and pictures. */
+    fun headline(post: String): String { val s = NoticeParser.tidy(post.replace(tags, " ")); return if (s.length <= 120) s else s.take(120).substringBeforeLast(' ') + "…" }
+    private val common = "special specials train trains service services christmas year festival festive season ensuing between operated operate clear extra rush passenger passengers during following notified railway railways southern central northern western eastern coast express superfast unreserved fare with will from this that view both directions trip each booking open opens advance reservation january february march april june july august september october november december demand".split(' ').map { Fuzzy.sound(it) }.toSet()
+    private fun places(s: String) = words(NoticeParser.tidy(s.replace(tags, " ")).replace(Regex("\\d+"), " ")) - common
+    /** Two offices announcing the same special train, each in its own words: nearly all the places in the shorter one are in the other one too. */
+    fun samePlaces(a: String, b: String): Boolean { val x = places(a); val y = places(b); val n = minOf(x.size, y.size); return n >= 2 && x.intersect(y).size >= n * .8 }
+    /** The same words from the same office again: shown once. */
+    fun twin(a: NewsItem, b: NewsItem): Boolean = a.official && b.official && a.paper == b.paper && Fuzzy.norm(a.title).take(120) == Fuzzy.norm(b.title).take(120) && kotlin.math.abs((instant(a.at)?.epochSecond ?: 0) - (instant(b.at)?.epochSecond ?: 0)) < 7200
     /** Keeps the original words of an official notice that the parser would not vouch for. Posts about other things are left out. */
     fun original(e: RailEvent): NewsItem? = if (e.parsed || e.source.label != Label.OFFICIAL || !(train.containsMatchIn(e.original) || word.containsMatchIn(e.original))) null else NewsItem("o:" + e.id, e.original.trim().take(1500), e.source.name, e.source.url ?: "", e.publishedAt ?: e.fetchedAt, true)
     fun event(n: NewsItem): RailEvent = NoticeParser.event(if (isSpecial(n.title)) Kind.SPECIAL else Kind.NOTICE, null, n.title, emptyList(), n.title, Source("news", n.paper, Label.UNCONFIRMED, n.url), instant(n.at), instant(n.at) ?: Instant.EPOCH).copy(id = n.id)

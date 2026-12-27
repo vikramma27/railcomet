@@ -53,7 +53,9 @@ export async function noteSuccess(ctx, source, seen = {}) {
 
 export async function noteFailure(ctx, source, row, err, user = false) {
   const now = ctx.now(), fails = (row.fails ?? 0) + 1;
-  const wait = err.until ? err.until - now : (WAIT[err.wait ?? err.kind] ?? WAIT.down)(fails, ctx.random);
+  let wait = err.until ? err.until - now : (WAIT[err.wait ?? err.kind] ?? WAIT.down)(fails, ctx.random);
+  if (err.again) wait = Math.max(wait, Math.min(60, 2 ** (fails - 1)) * MINUTE); // still too often: wait twice as long each time
+  if (source.longestRest) wait = Math.min(wait, source.longestRest * MINUTE);
   const until = wait > 0 ? Math.round(now + Math.max(wait, err.retryAfter ?? 0)) : now + (err.retryAfter ?? 0);
   await ctx.db.batch([
     ctx.db.prepare(`UPDATE sources SET last_err_at = ?2, err_kind = ?3, err_text = ?4, fails = ?5, open_until = ?6 WHERE id = ?1`)
@@ -79,15 +81,17 @@ function refusal(source, status, headers, text, json, a) {
   }
   if (source.notFound?.includes(code)) return new SourceError('not_found', `${name} has nothing for this`, { code, final: source.final?.includes(code) });
   if (source.notInPlan?.includes(code)) return new SourceError('plan', `${name}'s free plan does not include this`);
+  if ((status === 401 || status === 403) && source.keyName === null) return new SourceError('down', `${name} refused this server`, { wait: 'blocked' });
   if (status === 401 || status === 403) return new SourceError('key', `${name}: your key needs attention`);
   if (status === 402) return new SourceError('quota', `${name}'s free requests are used up`, { until: a.resetAt ?? a.minKey * MINUTE + DAY });
   if (status === 429) {
     const spent = source.spent?.(headers) ?? null;
     if (spent === 'month' && a.resetAt) return new SourceError('quota', `${name}'s free requests for this month are used up`, { until: a.resetAt });
     if (spent === 'day') return new SourceError('quota', `${name}'s free requests for today are used up`, { until: allowanceDayEnd(a) });
-    return new SourceError('quota', `${name} has been asked too often; it will be asked again shortly`, { until: a.minKey * MINUTE + 2 * MINUTE + retryAfter(headers) });
+    return new SourceError('quota', `${name} has been asked too often; it will be asked again shortly`, { until: a.minKey * MINUTE + 2 * MINUTE + retryAfter(headers), again: true });
   }
-  if (status === 404) return new SourceError('not_found', `${name} has nothing for this`);
+  // Some services say "not found" about things that are certainly there while they have trouble.
+  if (status === 404 && !source.alwaysThere) return new SourceError('not_found', `${name} has nothing for this`);
   if (status === 400 || status === 422) return new SourceError('bad_request', `${name} did not accept these details`);
   return new SourceError('down', `${name} is not answering properly (status ${status})`, { retryAfter: retryAfter(headers) });
 }
@@ -106,7 +110,7 @@ export async function request(ctx, url, options = {}, timeout = 9000) {
 /**
  * Calls one source. `read(text, json)` turns the answer into our shape and throws BadData.
  * With `raw`, the text is handed over unparsed, so an unchanged list costs no parsing.
- * With `page`, a web page is what we expect, and "not modified" is a fine answer: null.
+ * With `page`, a web page is what we expect. "Not modified" and "nothing newer" are fine answers: null.
  */
 export async function callSource(ctx, source, req, read, { user = true, raw = false, page = false, timeout } = {}) {
   const stop = unusable(ctx.env, source);
@@ -132,7 +136,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
   try {
     const { url, ...options } = source.address(req, key);
     res = await request(ctx, url, options, timeout);
-    if (page && res.status === 304) {
+    if ((page && res.status === 304) || res.status === 204) {
       await noteSuccess(ctx, source);
       return null;
     }

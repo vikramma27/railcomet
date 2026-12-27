@@ -14,7 +14,7 @@ function silent(id, row, now) {
   if (id === 'irctcdev') return m >= 5 * 60 && m <= 22 * 60 && now - row.last_ok > 1.5 * HOUR;
   if (id === 'railradar') return now - row.last_ok > 8 * HOUR;
   if (id === 'indianrailapi') return now - row.last_ok > 26 * HOUR;
-  if (id === 'sr-press') return now - row.last_ok > HOUR;
+  if (id === 'sr-press' || id === 'x-posts') return now - row.last_ok > HOUR;
   return false; // asked only when a phone asks
 }
 
@@ -24,20 +24,20 @@ function stateOf(env, source, row, now) {
   if (source.id === 'sr-press' && !granted(env)) return ['not_configured', 'Waiting for Southern Railway to allow this; nothing is requested until then'];
   const resting = row.open_until > now;
   if (row.err_kind === 'key') return ['needs_attention', row.err_text];
-  if (row.err_kind === 'quota' && resting) return ['quota', row.err_text];
+  if (row.err_kind === 'quota' && (resting || !row.last_ok)) return ['quota', row.err_text];
   if (source.quota.month || source.quota.total) {
     const a = allowance(env, source, row, now);
     if (a.monthUsed >= a.monthLimit) return ['quota', a.period === 'total' ? 'The free credits are used up' : 'The free requests for this month are used up'];
   }
   if (source.quota.day && row.day_used >= source.quota.day && allowance(env, source, row, now).dayUsed >= source.quota.day) return ['quota', 'The free requests for today are used up'];
   if (row.err_kind === 'bad_data' || (row.err_kind === 'down' && (resting || row.fails >= 3 || !row.last_ok))) return ['down', row.err_text];
-  if (!row.last_ok) return ['stale', 'The key is saved but has not been used yet'];
+  if (!row.last_ok) return ['stale', source.id === 'x-embed' ? 'Not needed so far' : source.keyName === null ? 'Not asked yet' : 'The key is saved but has not been used yet'];
   if (silent(source.id, row, now)) return ['stale', `Nothing new since ${ist(row.last_ok).slice(11, 16)} on ${ist(row.last_ok).slice(0, 10)}`];
   return ['ok', source.note ?? 'Working'];
 }
 
 function usage(env, source, row, now) {
-  if (source.blockedBecause || source.id === 'sr-press') return null;
+  if (source.blockedBecause || source.unmetered || source.id === 'sr-press') return null;
   const a = allowance(env, source, row, now), day = a.period === 'day';
   return {
     period: a.period, used: day ? a.dayUsed : a.monthUsed, limit: day ? a.dayLimit : a.monthLimit,

@@ -52,7 +52,7 @@ export const dead = () => () => { throw new TypeError('fetch failed for https://
 /** replies: [[text in the address, maker]]; the first match answers. A maker may be a list, used in turn. */
 export function world({ env = {}, replies = [], at = T0 } = {}) {
   const w = { db: new FakeD1(), calls: [], replies: [...replies], time: at, random: 0.5 };
-  w.env = { DB: w.db, APP_TOKEN: TOKEN, SR_PERMISSION: 'no', ...env };
+  w.env = { DB: w.db, APP_TOKEN: TOKEN, SR_PERMISSION: 'no', SOURCE_XPOSTS: 'off', SOURCE_XEMBED: 'off', ...env };
   w.fetch = async (url, options = {}) => {
     const call = { url: String(url), method: options.method ?? 'GET', headers: options.headers ?? {}, body: options.body ?? null, options };
     w.calls.push(call);

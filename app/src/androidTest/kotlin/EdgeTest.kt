@@ -65,6 +65,14 @@ class EdgeTest : Phone() {
         val job = Repo.scope.launch { Repo.sync("push") }; until("the question about the train") { Fake.asked.any { it.startsWith("/v1/schedule/${x.no}") } }; job.cancel(); Fake.hold = null; wait { job.join() }
         assertEquals("not told yet", 0, notes().size); assertNull("so not marked as read", Repo.memory.value.cursor); wait { Repo.sync() }; until("the alert") { notes().size == 1 }; assertEquals("now it is", "${Fake.rev}", Repo.memory.value.cursor)
     }
+    /** The server passes a post by the railway on as it was written. The phone reads it, tells about my train, and keeps what it cannot read. */
+    @Test fun aPostReadByTheServerBecomesAnAlert() {
+        keep(); fun post(n: Int, words: String) = Made.event(Kind.NOTICE, null, "p$n", Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway/status/$n"), ago = 300, dates = emptyList(), original = words, parsed = false)
+        news(post(1, "RESCHEDULING OF TRAIN SERVICE\n\n\uD83D\uDE86 TRAIN NO. 12637 Chennai Egmore – Madurai Pandian Superfast Express\n\u2028\uD83D\uDCC5 Scheduled to leave Chennai Egmore at 21.40 hrs on 4th January 2027 (Today)\n\u2028⏱️ Rescheduled to leave at 00.30 hrs on 5th January 2027 (Tomorrow) (Late by 2 hours 50 mins) due to late running of pairing train.\n\n#SouthernRailway"),
+            post(2, "Additional stoppage at Lalgudi for Train Nos. 16127/16128 Chennai Egmore–Guruvayur Express with effect from 06.01.2027 on an experimental basis."), post(3, "Train No. 12951 Mumbai Rajdhani scheduled to leave at 17.00 hrs on 04.01.2027 is fully cancelled."))
+        until("the alert") { notes().isNotEmpty() }; Thread.sleep(800); assertEquals("only my train", 1, notes().size); val a = Repo.alerts.value.single(); assertEquals(Kind.RESCHEDULED, a.kind); assertEquals("12637", a.train); assertTrue(a.title, a.title.contains("00:30 on 5 Jan")); assertEquals("https://x.com/GMSRailway/status/1", a.source.url)
+        assertEquals("the other post is kept in its own words", listOf("o:p2"), Repo.news.value.filter { it.official }.map { it.id }); open(); go(P.ALERT, a.key); see("00:30 on 5 Jan", "GM Southern Railway on X"); shot("edge-post")
+    }
     /** A post reaches the app only once, so it must survive the app being stopped while it looks up the train. */
     @Test fun aPostSurvivesTheAppBeingStopped() {
         val x = unknown("16005"); Fake.trains = Made.ALL + x; Fake.hold = "/v1/schedule/${x.no}"; val from = Repo.stations["MS"]!!.name

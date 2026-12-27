@@ -259,7 +259,7 @@ test('bad questions are refused before any source is asked', async () => {
 });
 
 test('with no keys at all, every question says so and the rest keeps working', async () => {
-  const w = world();
+  const w = world({ env: { SOURCE_XPOSTS: 'on', SOURCE_XEMBED: 'on' } });
   for (const path of ['/v1/live/12657', '/v1/board/MS', '/v1/coach/12657', '/v1/schedule/12657', '/v1/between?from=MS&to=MDU&date=2027-01-02', '/v1/seats?train=12657&from=MAS&to=SBC&date=2027-01-02&class=SL', '/v1/fare?train=12657&from=MAS&to=SBC&class=SL']) {
     const r = await w.ask(path);
     assert.equal(r.status, 501, path);
@@ -270,7 +270,7 @@ test('with no keys at all, every question says so and the rest keeps working', a
   assert.equal((await w.ask('/v1/events')).status, 200);
   const h = await w.ask('/v1/health');
   assert.equal(h.status, 200);
-  assert.ok(h.json.data.sources.every((s) => s.state === 'not_configured'));
+  assert.ok(h.json.data.sources.every((s) => (s.id.startsWith('x-') ? s.state === 'stale' : s.state === 'not_configured')), 'posts on X need no key');
 });
 
 test('the private timetable: kept, handed out once per version, replaced and taken away', async () => {

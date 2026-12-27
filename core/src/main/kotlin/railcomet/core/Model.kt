@@ -64,6 +64,8 @@ fun hm(at: Instant) = at.ist().let { "%02d:%02d".format(it.hour, it.minute) }
 
 private val MON_EN = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 private val MON_TA = listOf("ஜன", "பிப்", "மார்", "ஏப்", "மே", "ஜூன்", "ஜூலை", "ஆக", "செப்", "அக்", "நவ", "டிச")
+/** A new leaving time as people say it. After midnight it belongs to another day than the train's own date, and that must be said. Platform numbers and plain clock times stay as they are. */
+fun newTime(v: String?, dates: List<String>): String? { val at = instant(v) ?: return v; val d = at.ist().toLocalDate(); return if (d.toString() == dates.firstOrNull()) hm(at) else t("${hm(at)} on ${day(d)}", "${day(d)} ${hm(at)}") }
 fun day(d: LocalDate, year: Boolean = false) = "${d.dayOfMonth} ${(if (Lang.tamil) MON_TA else MON_EN)[d.monthValue - 1]}" + if (year) " ${d.year}" else ""
 
 /** "31 Jan to 18 Mar 2027", "5, 6 and 9 Jan 2027": short, and never hides a gap in the dates. */

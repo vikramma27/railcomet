@@ -26,6 +26,18 @@ class AlertsTest {
     }
     @Test fun restoredWithoutACancellationSaysNothing() = assertNull(d(ev(Kind.RESTORED, "12635")))
     @Test fun changedTimeUpdatesTheSameNotification() { val a = d(ev(Kind.RESCHEDULED, "12635", time = "15:00"))!!.alert; val b = d(ev(Kind.RESCHEDULED, "12635", time = "16:30", pub = "2027-01-04T11:50:00+05:30"), known = listOf(a))!!; assertEquals(a.notif, b.alert.notif); assertTrue(b.alert.title.contains("16:30")) }
+    @Test fun aNewTimeIsWrittenAsPeopleSayIt() {
+        val a = d(ev(Kind.RESCHEDULED, "12635", src = RR, time = "2027-01-05T15:00:00+05:30"))!!.alert; assertTrue(a.title, a.title.endsWith("now leaves at 15:00")); assertFalse(a.body, "T15" in a.body)
+        val same = d(ev(Kind.RESCHEDULED, "12635", time = "15:00"), known = listOf(a))!!; assertFalse("the same time in another spelling", same.notify); assertNull(same.alert.conflict); assertEquals(Label.OFFICIAL, same.alert.source.label)
+        assertTrue(d(ev(Kind.RESCHEDULED, "12635", time = "2027-01-06T00:30+05:30"))!!.alert.title.endsWith("now leaves at 00:30 on 6 Jan"))
+    }
+    @Test fun aSpecialTrainToldByThreeOfficesIsOneAlert() {
+        val w = listOf(Watch("s", WatchType.SPECIALS)); fun sp(s: String, src: Source, pub: String = "2027-01-04T11:30:00+05:30") = NoticeParser.event(Kind.SPECIAL, null, s, emptyList(), s, src, at(pub), at(pub))
+        val x = Source("tvc-x", "Trivandrum Division on X", Label.OFFICIAL); val a = d(sp("Pongal special trains between Tambaram and Tirunelveli announced", NEWS), w)!!.alert; assertEquals(Label.UNCONFIRMED, a.source.label)
+        val b = d(sp("Pongal Special Trains between Tambaram and Tirunelveli!\n#Train", x), w, listOf(a))!!; assertFalse(b.notify); assertEquals(a.key, b.alert.key); assertEquals("the railway's own word is on top", x, b.alert.source); assertEquals(1, b.alert.also.size)
+        assertFalse(d(sp("Southern Railway has notified special trains\nTirunelveli - Tambaram via Madurai, Dindigul", SR), w, listOf(b.alert))!!.notify); assertTrue("another pair of places", d(sp("Pongal Special Trains between Kollam and Tirunelveli!", x), w, listOf(a))!!.notify)
+        assertNull("a week old and without a day", d(sp("Special Trains between Kollam and Erode!", x, "2026-12-29T11:30:00+05:30"), w)); assertTrue("a month later it is new again", d(sp("Special Trains between Tambaram and Tirunelveli!", x), w, listOf(a.copy(eventAt = "2026-12-01T10:00:00+05:30")))!!.notify)
+    }
     @Test fun officialWinsAndTheConflictShows() {
         val third = d(ev(Kind.CANCELLED, "12635", src = RR))!!.alert; val off = d(ev(Kind.PARTLY, "12635", from = "TPJ", to = "MDU", pub = "2027-01-04T11:00:00+05:30"), known = listOf(third))!!
         assertEquals(Label.OFFICIAL, off.alert.source.label); assertNotNull(off.alert.conflict)

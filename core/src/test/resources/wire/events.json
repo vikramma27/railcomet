@@ -58,8 +58,33 @@
     "fetchedAt": "2026-12-27T10:00:00+05:30",
     "replaces": null,
     "parsed": true
+   },
+   {
+    "id": "b170ec60e8c14ea0abf5e13dab0bd143b8fe5d7f98b3d94661f2f88cdd5ca5a6",
+    "kind": "notice",
+    "trainNo": null,
+    "trainName": null,
+    "dates": [],
+    "from": null,
+    "to": null,
+    "skips": [],
+    "delayMin": null,
+    "newTime": null,
+    "text": "RESCHEDULING OF TRAIN SERVICE\n\n🚆 TRAIN NO. 12637 Chennai Egmore – Madurai Pandian Superfast Express\n 📅 Scheduled to leave Chennai Egmor...",
+    "original": "RESCHEDULING OF TRAIN SERVICE\n\n🚆 TRAIN NO. 12637 Chennai Egmore – Madurai Pandian Superfast Express\n 📅 Scheduled to leave Chennai Egmore at 21.40 hrs on 27th December 2026 (Today)\n ⏱️ Rescheduled to leave at 00.30 hrs on 28th December 2026 (Tomorrow) (Late by 2 hours 50 mins) due to late running of pairing train.\n\nPlan your journey accordingly.\n\n#SouthernRailway",
+    "source": {
+     "id": "gmsr-x",
+     "name": "GM Southern Railway on X",
+     "label": "official",
+     "url": "https://x.com/GMSRailway/status/2136849707402142014"
+    },
+    "otherSources": [],
+    "publishedAt": "2026-12-27T09:50:00+05:30",
+    "fetchedAt": "2026-12-27T10:00:00+05:30",
+    "replaces": null,
+    "parsed": false
    }
   ],
-  "cursor": "2"
+  "cursor": "3"
  }
 }

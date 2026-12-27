@@ -30,13 +30,28 @@ class NoticeParser(private val stations: StationIndex) {
         }.distinctBy { it.id }
     }
 
+    /**
+     * An official notice as the server passes it on, in its own words, becomes what it says about each train.
+     * Whatever could not be read, and work on a line, is also kept as it was written.
+     */
+    fun read(e: RailEvent): List<RailEvent> {
+        if (e.parsed || e.kind != Kind.NOTICE || e.source.label != Label.OFFICIAL || e.original.isBlank()) return listOf(e)
+        val pub = instant(e.publishedAt); val got = instant(e.fetchedAt) ?: return listOf(e); val all = parse(e.original, e.source, pub, got); val sure = all.filter { it.parsed }
+        if (sure.isNotEmpty()) return if (sure.size == all.size && sure.none { it.kind == Kind.BLOCK }) sure else sure + e
+        // "New Year special trains between A and B!" with the numbers only in a picture is still news worth an alert.
+        if (!News.announces(e.original)) return listOf(e); val head = News.headline(e.original); val s = tidy(e.original)
+        return listOf(event(Kind.SPECIAL, null, head, dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub).orEmpty(), e.original, e.source, pub, got, text = head).copy(id = id(e.id, "special")), e)
+    }
+
     private fun one(no: String, own: String, words: String, heading: Kind?, raw: String, src: Source, pub: Instant?, got: Instant): RailEvent {
         val name = NAME.find(own)?.groupValues?.get(1)?.trim()?.trim(',', '-', ' ')?.takeIf { it.length in 3..90 }
         val k = kind(words) ?: heading
         fun unread(why: String) = event(Kind.NOTICE, no, name, emptyList(), own, src, pub, got, text = why, parsed = false)
         val unclear = t("The app could not read this notice with confidence. The original is below.", "இந்த அறிவிப்பை உறுதியாகப் படிக்க முடியவில்லை. மூலம் கீழே உள்ளது.")
         if (k == null) return unread(unclear)
-        val d = dates(words, pub)
+        // The day booking opens is not a day the train runs, and a train that leaves after midnight still belongs to the day it was due.
+        val plain = OPENS.find(words)?.let { words.substring(0, it.range.first) } ?: words; val whole = dates(plain, pub); val due = if (k == Kind.RESCHEDULED) MOVED.find(plain)?.let { dates(plain.substring(0, it.range.first), pub) } else null
+        val d = if (due.isNullOrEmpty()) whole else due
         if (d == null || (d.isEmpty() && k != Kind.RESTORED && k != Kind.SPECIAL)) return unread(t("The dates in this notice are not clear. The original is below.", "இந்த அறிவிப்பில் தேதிகள் தெளிவாக இல்லை. மூலம் கீழே உள்ளது."))
         val ev = { kd: Kind, from: String?, to: String?, skips: List<String>, delay: Int?, time: String?, s: String -> event(kd, no, name, d, own, src, pub, got, from, to, skips, delay, time, s) }
         return when (k) {
@@ -51,9 +66,18 @@ class NoticeParser(private val stations: StationIndex) {
                 ev(k, null, null, sk, null, null, if (sk.isEmpty()) t("Diverted. The notice does not list the stops it skips.", "வேறு பாதையில் செல்லும். தவிர்க்கும் நிறுத்தங்கள் குறிப்பிடப்படவில்லை.") else t("Diverted. Does not stop at ${sk.joinToString(", ") { stations.name(it) }}", "வேறு பாதை. நிற்காத இடங்கள்: ${sk.joinToString(", ") { stations.name(it) }}"))
             }
             Kind.RESCHEDULED -> {
-                val nt = RETIME.find(words)?.let { clock(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }; val by = minutes(BY.find(words))
+                val m = RETIME.find(words); val nt = m?.let { clock(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }; val by = minutes(BY.find(words))
                 if (nt == null && by == null) return unread(unclear)
-                ev(k, null, null, emptyList(), by, nt?.let { hm(it) }, if (nt != null) t("Now leaves at ${hm(nt)}", "புதிய புறப்பாடு ${hm(nt)}") else t("Leaves $by min later", "$by நிமிடம் தாமதமாகப் புறப்படும்"))
+                val after = m?.let { words.substring(it.range.last + 1) }.orEmpty()
+                // A post that was cut short may have lost the day of the new time.
+                if (nt != null && words.trimEnd().endsWith("…") && !Regex("(?i)late\\s+by|due\\s+to").containsMatchIn(after)) return unread(unclear)
+                val was = d.singleOrNull()?.let { LocalDate.parse(it) }; var on = dates(after.take(26), pub)?.singleOrNull()?.let { LocalDate.parse(it) }
+                val first = MOVED.find(plain)?.let { LEAVE.findAll(plain.substring(0, it.range.first)).lastOrNull() }?.let { clock(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }
+                // Earlier on the clock than the old time, and no day given: the next day only if the notice's own "late by" says so.
+                if (on == null && nt != null && first != null && nt < first) { if (by == null || (first + by) % 1440 != nt) return unread(unclear); on = was?.plusDays(((first + by) / 1440).toLong()) }
+                if (on != null && was != null && (on.isBefore(was) || on.isAfter(was.plusDays(3)))) return unread(unclear)
+                val time = if (nt == null) null else if (on == null || was == null || on == was) hm(nt) else on.atStartOfDay(IST).plusMinutes(nt.toLong()).toOffsetDateTime().toString(); val say = newTime(time, d)
+                ev(k, null, null, emptyList(), by, time, if (say != null) t("Now leaves at $say", "புதிய புறப்பாடு $say") else t("Leaves $by min later", "$by நிமிடம் தாமதமாகப் புறப்படும்"))
             }
             Kind.DELAYED, Kind.REGULATED -> { val by = minutes(BY.find(words)) ?: return unread(unclear); ev(k, null, null, emptyList(), by, null, if (k == Kind.DELAYED) t("$by min late", "$by நிமிடம் தாமதம்") else t("Held on the way for $by min", "வழியில் $by நிமிடம் நிறுத்தப்படும்")) }
             Kind.PLATFORM -> { val p = Regex("(?i)platform\\s*(?:no\\.?|number)?\\s*(\\d{1,2}[A-Z]?)").find(words)?.groupValues?.get(1) ?: return unread(unclear); ev(k, null, null, emptyList(), null, p, t("Platform $p", "நடைமேடை $p")) }
@@ -78,7 +102,7 @@ class NoticeParser(private val stations: StationIndex) {
     companion object {
         private val TRAIN = Regex("(?i)\\bTrain\\s*(?:No|Number)s?\\s*[.:]*\\s*\\d{5}(?:\\s*(?:/|,|&|and)\\s*\\d{5})*")
         private val NUM = Regex("\\d{5}")
-        private val NAME = Regex("(?i)^Train\\s*(?:No|Number)s?\\s*[.:]*\\s*\\d{5}(?:\\s*/\\s*\\d{5})?\\s*[,:-]?\\s*(.+?)(?=\\s+(?:scheduled|sch\\.|leaving|will|is|are|has|have|shall|stands?|of|on|from|which|that)\\b|\\(|$)")
+        private val NAME = Regex("(?i)^Train\\s*(?:No|Number)s?\\s*[.:]*\\s*\\d{5}(?:\\s*/\\s*\\d{5})?\\s*[,:-]?\\s*(.+?)(?=\\s+(?:scheduled|sch\\.|leaving|will|is|are|has|have|shall|stands?|of|on|from|which|that)\\b|\\(|\\s+\\d|$)")
         private val WORDS = Regex("(?i)\\b(weekly|bi-?weekly|tri-?weekly|daily|superfast|super fast|express|exp|mail|special|unreserved|fare|festival|passenger|memu|vande bharat|intercity|humsafar|sf|garib rath|duronto|rajdhani|shatabdi|jan)\\b")
         private val BLOCK = Regex("(?i)\\b(?:line|power|traffic|mega|corridor)\\s+block")
         private val BETWEEN = Regex("(?i)(?:partially|partly)\\s+cancelled\\s+between\\s+(.+?)\\s+(?:and|&|-|to)\\s+(.+?)(?=[.,;(]|\\s+(?:and|will|due|the|from|for|on|stations?)\\b|$)")
@@ -87,12 +111,15 @@ class NoticeParser(private val stations: StationIndex) {
         private val SKIP = Regex("(?i)(?:skipping|avoiding|omitting|will\\s+not\\s+(?:touch|stop\\s+at|halt\\s+at))\\s+(?:the\\s+)?(?:stoppages?\\s+(?:at\\s+)?|halts?\\s+(?:at\\s+)?)?(.+?)(?=[.;(]|\\s+(?:due|will|on|stations?|with|additional|for)\\b|$)")
         private val RETIME = Regex("(?i)(?:rescheduled|re-scheduled|retimed)\\s+to\\s+(?:leave|depart|start)?.*?(?:at\\s+)?(\\d{1,2})[.:](\\d{2})\\s*(hrs|hours|am|pm|a\\.m\\.|p\\.m\\.)?")
         private val LEAVE = Regex("(?i)(?:leave|depart|leaving).{0,60}?\\s(?:at\\s+)?(\\d{1,2})[.:](\\d{2})\\s*(hrs|hours|am|pm|a\\.m\\.|p\\.m\\.)?")
+        /** About trains that already run. */
+        val CHANGE = Regex("(?i)\\b(?:exten[ds]|cancel|withdr|augment|re-?schedul|late\\s+running|(?:additional|extra)\\s+(?:\\w+\\s+)?(?:coach|stop|halt)|(?:temporary|experimental|provision\\s+of)\\s+(?:\\w+\\s+){0,2}(?:stoppage|halt)|(?:stoppages?|halts?)\\s+(?:at|for|provided))")
+        private val MOVED = Regex("(?i)\\b(?:re-?scheduled|retimed)\\s+to\\b"); private val OPENS = Regex("(?i)\\b(?:advance\\s+)?(?:reservations?|bookings?)\\b.{0,40}?\\b(?:opens?|open|starts?|commences?)\\b")
         private val BY = Regex("(?i)(?:by|for|late(?:\\s+by)?|delay(?:ed)?(?:\\s+(?:by|of))?)\\s+(?:about\\s+|around\\s+)?(?:(\\d{1,2})(?:[.:](\\d{2}))?\\s*(?:hours?|hrs?)\\.?(?:\\s*(?:and\\s*)?(\\d{1,3})\\s*min\\w*)?|(\\d{1,3})\\s*min\\w*)")
         private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
         private val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
         private val DATE = Regex("(?i)\\b(\\d{1,2})[./-](\\d{1,2})[./-](20\\d{2}|\\d{2})\\b|\\b(20\\d{2})\\b|\\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b|\\b(\\d{1,2})\\b|\\b(to|till|until|upto|up to)\\b")
 
-        fun tidy(s: String) = s.replace(Regex("[\\u00a0\\u2000-\\u200b\\u202f]"), " ").replace(Regex("[\\u2010-\\u2015\\u2212]"), "-").replace(Regex("(?i)(\\d{1,2})\\s*(?:st|nd|rd|th)\\b"), "$1").replace(Regex("\\s+"), " ").trim()
+        fun tidy(s: String) = s.replace(Regex("[\\u00a0\\u2000-\\u200b\\u2028\\u2029\\u202f]"), " ").replace(Regex("[\\u2010-\\u2015\\u2212]"), "-").replace(Regex("[\\p{So}\\p{Sk}\\uFE0F\\u200D\\u20E3]"), " ").replace(Regex("(?i)(\\d{1,2})\\s*(?:st|nd|rd|th)\\b"), "$1").replace(Regex("\\s+"), " ").trim()
 
         fun kind(s: String): Kind? = when {
             Regex("(?i)restored|will\\s+not\\s+be\\s+cancelled|cancellation\\b.{0,80}\\b(?:withdrawn|revoked|cancelled)|(?:run|operate)\\s+as\\s+per\\s+(?:its\\s+|the\\s+)?(?:normal|usual|regular|original)?\\s*(?:schedule|timings?)").containsMatchIn(s) -> Kind.RESTORED
@@ -102,7 +129,8 @@ class NoticeParser(private val stations: StationIndex) {
             Regex("(?i)re-?scheduled\\s+(?:to|by)|\\bretimed\\b").containsMatchIn(s) -> Kind.RESCHEDULED
             Regex("(?i)\\bregulated\\b").containsMatchIn(s) -> Kind.REGULATED
             Regex("(?i)(?:running|is|will\\s+be)\\s+(?:late|delayed)|late\\s+by|delayed\\s+by").containsMatchIn(s) -> Kind.DELAYED
-            Regex("(?i)\\bspecial\\b").containsMatchIn(s) && Regex("(?i)\\b(?:leave|depart|operate|run|introduc)").containsMatchIn(s) -> Kind.SPECIAL
+            // Longer running, more stops or a delay of a special train is not a new special train.
+            Regex("(?i)\\bspecials?\\b").containsMatchIn(s) && Regex("(?i)\\b(?:leav|depart|operat|introduc|notified)|\\bruns?\\b").containsMatchIn(s) && !CHANGE.containsMatchIn(s) -> Kind.SPECIAL
             Regex("(?i)\\bplatform\\s*(?:no\\.?|number)?\\s*\\d").containsMatchIn(s) -> Kind.PLATFORM
             else -> null
         }

@@ -17,6 +17,28 @@
     "quota": null
    },
    {
+    "id": "x-posts",
+    "name": "Railway posts on X (FxTwitter)",
+    "label": "official",
+    "state": "ok",
+    "message": "Working",
+    "lastSuccess": "2026-12-27T10:00:00+05:30",
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": null
+   },
+   {
+    "id": "x-embed",
+    "name": "Railway posts on X (X's own page, backup)",
+    "label": "official",
+    "state": "stale",
+    "message": "Not needed so far",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": null
+   },
+   {
     "id": "railcore",
     "name": "RailCore",
     "label": "third_party",

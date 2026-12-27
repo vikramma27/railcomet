@@ -3,8 +3,10 @@
 // A slot is what an event is about: one train, one subject (S service, T timing, R route) and
 // one starting date. The detail is what is said about it. For every source we remember the
 // slots it listed last time; only a difference is looked at further.
+import { callSource, SourceError, unusable } from './call.js';
 import { sha256 } from './hash.js';
-import { DAY, HOUR, istDate, addDays, ist, spoken, toIst } from './time.js';
+import { byNumber, useful, xone, xposts } from './sources/xposts.js';
+import { DAY, HOUR, istDate, addDays, ist, MINUTE, spoken, toIst } from './time.js';
 
 export const KEEP_DAYS = 60;
 export const PAGE = 200;
@@ -242,6 +244,59 @@ export async function takeNotices(ctx, source, page, headers) {
     ON CONFLICT(source) DO UPDATE SET items = excluded.items, etag = excluded.etag, modified = excluded.modified, updated_at = excluded.updated_at`)
     .bind(source.id, dump(next), headers.get('etag'), headers.get('last-modified'), now));
   await ctx.db.batch(work);
+  return { news: insert.length };
+}
+
+/** The whole of a post that X's own page cut short, or null when it cannot be had just now. */
+async function wholePost(ctx, id) {
+  if (unusable(ctx.env, xposts)) return null;
+  try {
+    return await callSource(ctx, xone, xone.one.ask(id), (_, json) => xone.one.read(json, id), { user: false });
+  } catch (e) { if (!(e instanceof SourceError)) throw e; return null; }
+}
+
+/**
+ * Posts by the railway's own accounts become notices for the phone to read itself.
+ * read: [{ account, was, posts, newest, via }]. Every post's number is kept for good, so none comes twice.
+ */
+export async function takePosts(ctx, read) {
+  const { db } = ctx, now = ctx.now(), found = new Map();
+  for (const { posts, was } of read) {
+    // Normally a day and a half back. After a long silence, back to when the account was last read.
+    const from = Math.max(now - 7 * DAY, Math.min(now - 36 * HOUR, (was.last_ok ?? now) - HOUR));
+    for (const p of posts) if (p.at > from && p.at < now + 10 * MINUTE && p.text && !(found.has(p.id) && p.cut)) found.set(p.id, p);
+  }
+  const seen = found.size ? new Set((await db.prepare('SELECT id FROM posts WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...found.keys()])).all()).results.map((r) => r.id)) : new Set();
+  const fresh = [...found.values()].filter((p) => !seen.has(p.id)).sort((a, b) => a.at - b.at);
+  const done = [], insert = [];
+  let asks = 3;
+  for (let p of fresh) {
+    if (useful(p.text)) {
+      if (p.cut) {
+        if (asks-- <= 0) continue; // the next run goes on from here
+        const all = await wholePost(ctx, p.id);
+        if (!all && now - p.at < 12 * MINUTE) continue; // the whole text may be there in five minutes
+        // Better part of a warning than none. The dots tell the phone and its owner that there is more.
+        p = all ?? { ...p, text: p.text.replace(/\s+\S*$/, '') + ' …' };
+      }
+      const a = byNumber.get(p.author);
+      const ev = {
+        id: sha256(`x|${p.id}`), kind: 'notice', trainNo: null, trainName: null, dates: [], from: null, to: null, skips: [], delayMin: null, newTime: null,
+        text: p.text.length > 140 ? p.text.slice(0, 137) + '...' : p.text, original: p.text.slice(0, 4000),
+        source: { id: a.id, name: a.name, label: 'official', url: `https://x.com/${p.handle}/status/${p.id}` }, otherSources: [],
+        publishedAt: ist(p.at), fetchedAt: ist(now), replaces: null, parsed: false,
+      };
+      // A phone paired later still gets it for two weeks.
+      insert.push([ev.id, `post|${p.id}`, sha256(p.text).slice(0, 16), a.id, RANK.official, addDays(istDate(p.at), 14), JSON.stringify(ev)]);
+    }
+    done.push([p.id, p.author, p.at]);
+  }
+  const work = read.map(({ account, was, posts, newest, via }) => db.prepare(`INSERT INTO x_accounts(id, handle, newest, last_ok, via) VALUES (?1, ?2, ?3, ?4, ?5)
+    ON CONFLICT(id) DO UPDATE SET handle = excluded.handle, newest = excluded.newest, last_ok = excluded.last_ok, via = excluded.via`)
+    .bind(account.x, posts.find((p) => p.author === account.x)?.handle ?? was.handle ?? account.handle, newest, now, via));
+  if (done.length) work.push(db.prepare("INSERT OR IGNORE INTO posts(id, author, at) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?1)").bind(JSON.stringify(done)));
+  if (insert.length) work.push(store(db, insert, now));
+  await db.batch(work);
   return { news: insert.length };
 }
 

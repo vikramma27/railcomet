@@ -65,3 +65,15 @@ const busy = async () => { const w = irctc(list(trains)); await w.cron(LIST); re
 await measure('GET /v1/events, 200 events', busy, (w) => w.ask('/v1/events?since=0'));
 await measure('GET /v1/live', () => world({ env: { RAILCORE_KEY: 'k' }, replies: [['railcore', json(fixture('railcore-live'))]] }), (w) => w.ask('/v1/live/12723'));
 await measure('GET /v1/health', () => world({ env: KEYS }), (w) => w.ask('/v1/health'));
+
+const { ACCOUNTS } = await import('../src/sources/xposts.js');
+const words = 'RESCHEDULING OF TRAIN SERVICE TRAIN NO. 12635 Chennai Egmore - Madurai Vaigai Express is rescheduled to leave at 15.00 hrs. '.repeat(3), pad = 'x'.repeat(3800);
+const post = (i, a) => ({ type: 'status', id: String(2136000000000000000n + BigInt(i)), text: words, created_timestamp: Date.parse('2026-12-27T09:50:00+05:30') / 1000 - i, author: { id: a.x, screen_name: a.handle, about: pad }, media: {} });
+const X = { SOURCE_XPOSTS: 'on', SOURCE_XEMBED: 'on' };
+const body = (a, n) => JSON.stringify({ code: 200, results: Array.from({ length: 20 }, (_, i) => post(n * 100 + i, a)), cursor: {} });
+const all = ACCOUNTS.map((a, n) => [`id:${a.x}/`, body(a, n)]);
+console.log(`Railway posts: 20 of each account, ${Math.round(all[0][1].length / 1000)} kB each`);
+await measure('Three accounts, 60 new posts', () => world({ env: X, replies: all.map(([k, t]) => [k, () => new Response(t)]) }), (w) => w.cron(TICK));
+const shown = (a, n) => '<html><script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({ props: { pageProps: { timeline: { entries: Array.from({ length: 20 }, (_, i) => ({ content: { tweet: { id_str: String(2136000000000000000n + BigInt(n * 100 + i)), created_at: 'Sun Dec 27 04:20:00 +0000 2026', full_text: words.slice(0, 250), user: { id_str: a.x, screen_name: a.handle, about: pad } } } })) } } } }) + '</script></html>';
+const pages = ACCOUNTS.map((a, n) => [`/${a.handle}`, shown(a, n)]);
+await measure("The same from X's own page, FxTwitter failing", () => world({ env: X, replies: [['fxtwitter', () => new Response('{"code":500}', { status: 500 })], ...pages.map(([k, t]) => [k, () => new Response(t)])] }), (w) => w.cron(TICK));

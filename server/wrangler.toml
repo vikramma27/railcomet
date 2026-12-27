@@ -37,6 +37,9 @@ SOURCE_IRCTCDEV = "on"
 SOURCE_INDIANRAILAPI = "on"
 SOURCE_RAILKIT = "on"
 SOURCE_SRPRESS = "on"
+# Posts by Southern Railway and its divisions on X: through FxTwitter, and X's own page as a backup.
+SOURCE_XPOSTS = "on"
+SOURCE_XEMBED = "on"
 
 # The day of the month each monthly allowance starts again (1 to 31): the sign-up day,
 # if the service counts from there.

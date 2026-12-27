@@ -1,11 +1,12 @@
 // The clock. Three triggers, each doing one small job, so no run comes near 10 ms of CPU.
 import { callSource, SourceError, unusable } from './call.js';
 import { BadData } from './check.js';
-import { cursorNow, essence, remembered, takeIn, takeNotices, tidy } from './events.js';
+import { cursorNow, essence, remembered, takeIn, takeNotices, takePosts, tidy } from './events.js';
 import { owe, pay } from './push.js';
-import { indianrailapi, irctcdev, railradar, srpress } from './sources/index.js';
+import { indianrailapi, irctcdev, railradar, srpress, xembed, xposts } from './sources/index.js';
 import { granted } from './sources/srpress.js';
-import { istMinute } from './time.js';
+import { ACCOUNTS } from './sources/xposts.js';
+import { DAY, istMinute, MINUTE } from './time.js';
 
 export const CRONS = {
   list: '*/15 * * * *',
@@ -56,6 +57,48 @@ export async function pressReleases(ctx) {
   return out;
 }
 
+/** The newest posts of one account from FxTwitter, going back page by page to the last one known. */
+async function newestPosts(ctx, account, was) {
+  const posts = [];
+  let cursor = null, top = was.newest ?? 0;
+  for (let page = 0; page < 3; page++) {
+    const got = await callSource(ctx, xposts, xposts.posts.ask(account, was.newest, cursor), (_, json) => xposts.posts.read(json), { user: false });
+    if (!got) break; // nothing newer
+    posts.push(...got.posts);
+    top = Math.max(top, got.top);
+    if (!was.newest || !got.next || got.oldest === null || got.oldest <= was.newest) break;
+    cursor = got.next;
+  }
+  return { posts, newest: Math.min(top, ctx.now()) || null, via: xposts.id };
+}
+
+/** Southern Railway's posts every five minutes, and each division's every fifteen. */
+export async function railwayPosts(ctx) {
+  const fx = !unusable(ctx.env, xposts), page = !unusable(ctx.env, xembed);
+  if (!fx && !page) return null;
+  const { results } = await ctx.db.prepare('SELECT * FROM x_accounts').all();
+  const known = new Map(results.map((r) => [r.id, r]));
+  const [main, ...divisions] = ACCOUNTS, turn = Math.floor(ctx.now() / (5 * MINUTE)) * 2;
+  const read = [];
+  for (const account of [main, divisions[turn % divisions.length], divisions[(turn + 1) % divisions.length]]) {
+    const was = known.get(account.x) ?? {};
+    let got = null;
+    if (fx) await calmly(newestPosts(ctx, account, was).then((r) => { got = r; }));
+    if (!got && page && account.embed) {
+      await calmly(callSource(ctx, xembed, xembed.posts.ask(was.handle ?? account.handle), (html) => xembed.posts.read(html), { user: false, page: true }).then((r) => {
+        // The backup may leave posts out, so it never moves the mark up to which everything is known.
+        // A page with nothing from the last ten days is one of X's old copies, not a quiet account.
+        if (r?.posts.some((p) => p.at > ctx.now() - 10 * DAY)) got = { posts: r.posts, newest: was.newest ?? null, via: xembed.id };
+      }));
+    }
+    if (got) read.push({ account, was, ...got });
+  }
+  if (!read.length) return { news: 0 };
+  const out = await takePosts(ctx, read);
+  if (out.news) await owe(ctx.db, out.news);
+  return out;
+}
+
 /** One question a day, to learn that a key has expired before anyone needs it. */
 async function keyCheck(ctx) {
   if (unusable(ctx.env, indianrailapi)) return;
@@ -84,6 +127,7 @@ export async function onClock(ctx, cron) {
     else if (hour === 3) await calmly(keyCheck(ctx));
   } else if (cron === CRONS.tick) {
     await calmly(pressReleases(ctx));
+    await railwayPosts(ctx);
     await pay(ctx, () => cursorNow(ctx.db));
   }
 }

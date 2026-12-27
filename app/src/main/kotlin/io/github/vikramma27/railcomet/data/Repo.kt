@@ -275,12 +275,14 @@ object Repo {
     private suspend fun seenAt(c: String, b: Board) { if (watches.value.none { it.type == WatchType.STATION && it.station == c }) return; val now = Instant.now().toString(); val had = books[c] ?: Book(); val n = had.copy(seen = had.seen + b.rows.associate { it.trainNo to now }); books[c] = n; put("book", c, Book.serializer(), n) }
     /** The trips that are on use the newest known lateness for their timetable alarm. */
     private suspend fun heard(no: String, l: Live) { for (t in trips.value) if (t.train == no && t.on && !t.rang && !t.tracking && (l.startDate == null || l.startDate == t.start) && l.delayMin != null && l.delayMin != t.delay) changeTrip(t.id) { if (it.tracking) it else it.copy(delay = l.delayMin!!.coerceAtLeast(0)) }?.let { io.github.vikramma27.railcomet.trip.Journeys.arm(app, it) } }
+    /** Reads the railway's own words: the server passes them on untouched. */
+    private val notices by lazy { NoticeParser(stations) }
     /** Fetches what is new and tells the owner about what matters. Safe to call at any time and from anywhere. */
     suspend fun sync(why: String = "app"): Got<EventPage> {
         ready.await(); if (server() == null) return unpaired; busy.value = true
         try { return syncLock.withLock {
             val round = fresh.get(); var c = memory.value.cursor; var last: Got<EventPage>; var rounds = 0; val all = ArrayList<RailEvent>()
-            do { last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events; c = p.cursor; remember { it.copy(contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
+            do { last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events.flatMap { notices.read(it) }; c = p.cursor; remember { it.copy(contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
             // Marked as read only after the alerts are out. If Android stops the app before that, the same notices come again.
             weigh(all) { remember { if (fresh.get() == round) it.copy(cursor = c) else it } }; last
         } } finally { busy.value = false }
@@ -298,14 +300,14 @@ object Repo {
         val nos = e.filter { it.trainNo != null && thin(it.trainNo!!) && it.days.let { d -> d.isEmpty() || d.any { x -> !x.isBefore(now().ist().toLocalDate().minusDays(1)) } } && (it.trainNo in want || (it.trainName + " " + it.original).lowercase().let { s -> names.any { n -> n in s } }) }.map { it.trainNo!! }.distinct().sortedBy { if (it in want) 0 else 1 }.take(10); return nos.filter { (full(it) as? No)?.offline == true }.toSet()
     }
     private suspend fun tell(events: List<RailEvent>) {
-        if (events.isEmpty()) return; events.mapNotNull { News.original(it) }.forEach { put("news", it.id, NewsItem.serializer(), it) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
+        if (events.isEmpty()) return; val shown = list("news", NewsItem.serializer()).filter { it.official }.toMutableList(); for (n in events.mapNotNull { News.original(it) }) if (shown.none { it.id != n.id && News.twin(it, n) }) { shown += n; put("news", n.id, NewsItem.serializer(), n) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
         for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); out.removeAll { it.alert.key == d.alert.key && !it.notify }; out += d }
         renew("alert", Alert.serializer(), alerts); val news = out.filter { it.notify }.distinctBy { it.alert.key }; val sum = eng.summary(news)
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
     }
     /** A public post of Southern Railway's General Manager, as the X app showed it. Read with the same strict rules as a press notice. It comes only once, so it is written down before anything else. */
-    suspend fun post(text: String, at: Instant) { ready.await(); val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()); e.forEach { put("later", it.id, RailEvent.serializer(), it) }; syncLock.withLock { weigh(emptyList()) } }
+    suspend fun post(text: String, at: Instant) { ready.await(); val e = notices.read(NoticeParser.event(Kind.NOTICE, null, null, emptyList(), text.trim(), Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now(), parsed = false)); e.forEach { put("later", it.id, RailEvent.serializer(), it) }; syncLock.withLock { weigh(emptyList()) } }
     suspend fun readAll() { for (a in alerts.value.filter { !it.read }) items.get("alert", a.key)?.let { i -> items.put(i.copy(json = J.encodeToString(Alert.serializer(), a.copy(read = true)))) } }
     /** News comes straight to the phone and is always marked unconfirmed. */
     suspend fun fetchNews(force: Boolean = false) {

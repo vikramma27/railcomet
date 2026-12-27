@@ -80,6 +80,12 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
             if (rank(e.source.label) > rank(o.source.label)) return Decision(o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt, dated = e.publishedAt != null, also = also(o, e, e.source)), false, false, "better source")
             val more = also(o, e, o.source); return if (more.size > o.also.size) Decision(o.copy(also = more), false, false, "also") else null
         }
+        if (e.kind == Kind.SPECIAL && e.dates.isEmpty() && now.epochSecond - e.at.epochSecond > 3 * 86_400) return null
+        // The same special train without its number, announced by another office or first seen in the news.
+        if (e.kind == Kind.SPECIAL && e.trainNo == null) known.firstOrNull { it.kind == Kind.SPECIAL && kotlin.math.abs(e.at.epochSecond - (instant(it.eventAt)?.epochSecond ?: 0)) < 5 * 86_400 && News.samePlaces(it.original, e.original) }?.let { o ->
+            val up = rank(e.source.label) > rank(o.source.label); val top = if (up) e.source else o.source
+            return Decision((if (up) o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt, original = e.original, dated = e.publishedAt != null) else o).copy(events = o.events + e.id, also = also(o, e, top)), false, false, "same special")
+        }
         val old = known.firstOrNull { related(it, e) }
         if (old == null && e.kind == Kind.RESTORED) return null
         if (old == null && e.kind == Kind.DELAYED && (e.delayMin ?: 0) < hit.watch.delayMin) return null
@@ -123,15 +129,17 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
     /** Whether it runs, when it runs, and extras are three separate matters. */
     private fun group(k: Kind) = when (k) { Kind.CANCELLED, Kind.PARTLY, Kind.DIVERTED, Kind.RESTORED -> "run"; Kind.DELAYED, Kind.RESCHEDULED, Kind.REGULATED -> "time"; else -> k.name }
     private fun rank(l: Label) = when (l) { Label.OFFICIAL -> 2; Label.THIRD_PARTY -> 1; Label.UNCONFIRMED -> 0 }
-    private fun says(e: RailEvent) = listOf(e.kind, e.from, e.to, e.skips, e.newTime, e.delayMin)
-    private fun says(a: Alert) = listOf(a.kind, a.from, a.to, a.skips, a.newTime, a.delayMin)
+    /** One source writes "18:55", another the full date and time. On the train's own day they mean the same. */
+    private fun time(v: String?, dates: List<String>) = instant(v)?.let { if (it.ist().toLocalDate().toString() == dates.firstOrNull()) hm(it) else it.toString() } ?: v
+    private fun says(e: RailEvent) = listOf(e.kind, e.from, e.to, e.skips, time(e.newTime, e.dates), e.delayMin)
+    private fun says(a: Alert) = listOf(a.kind, a.from, a.to, a.skips, time(a.newTime, a.dates), a.delayMin)
     private fun name(e: RailEvent) = trainName(e.trainNo) ?: e.trainName
     private fun title(e: RailEvent, m: Match): String {
         val n = name(e) ?: e.trainNo ?: t("Railway notice", "ரயில்வே அறிவிப்பு"); val st = stations.name(m.station)
         if (m.lost) { val g = stations.name(m.gone); return t("$n no longer stops at $g", "$n இனி $g இல் நிற்காது") }
         return when (e.kind) {
             Kind.CANCELLED -> t("$n cancelled", "$n ரத்து"); Kind.PARTLY -> t("$n runs only part of the way", "$n பகுதி தூரம் மட்டுமே ஓடும்")
-            Kind.DELAYED -> t("$n is ${e.delayMin} min late", "$n ${e.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> if (e.newTime != null) t("$n now leaves at ${e.newTime}", "$n புறப்பாடு ${e.newTime}") else t("$n leaves ${e.delayMin} min later", "$n ${e.delayMin} நிமிடம் தாமதமாகப் புறப்படும்")
+            Kind.DELAYED -> t("$n is ${e.delayMin} min late", "$n ${e.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> if (e.newTime != null) newTime(e.newTime, e.dates).let { t("$n now leaves at $it", "$n புறப்பாடு $it") } else t("$n leaves ${e.delayMin} min later", "$n ${e.delayMin} நிமிடம் தாமதமாகப் புறப்படும்")
             Kind.DIVERTED -> t("$n is diverted", "$n வேறு பாதையில்"); Kind.SPECIAL -> if (e.trainNo == null) e.trainName ?: e.text else t("New special: $n", "புதிய சிறப்பு ரயில்: $n"); Kind.REGULATED -> t("$n will be held on the way", "$n வழியில் நிறுத்தப்படும்")
             Kind.PLATFORM -> t("$n: platform ${e.newTime}", "$n: நடைமேடை ${e.newTime}"); Kind.RESTORED -> t("$n runs again", "$n மீண்டும் ஓடும்"); Kind.BLOCK -> t("Work on the line near $st", "$st அருகே பாதைப் பணி"); Kind.NOTICE -> n
         }
@@ -139,7 +147,7 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
     private fun body(e: RailEvent, m: Match): String {
         val d = if (m.days.isEmpty()) t("Dates are not in the notice", "அறிவிப்பில் தேதி இல்லை") else span(m.days); val at = m.station?.let { stations.name(it) }
         val head = listOfNotNull(e.trainNo, d).joinToString(", ") + if (at != null && m.days.isNotEmpty() && m.watch.station != null && m.days != e.days) t(" at $at", ", $at") else ""
-        return when (e.kind) { Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED -> if (e.text.isBlank()) head else "$head. ${e.text}"; Kind.RESCHEDULED, Kind.SPECIAL -> head + (e.newTime?.let { t(". Leaves at $it", ". புறப்பாடு $it") } ?: ""); else -> head }
+        return when (e.kind) { Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED -> if (e.text.isBlank()) head else "$head. ${e.text}"; Kind.RESCHEDULED, Kind.SPECIAL -> head + (newTime(e.newTime, e.dates)?.let { t(". Leaves at $it", ". புறப்பாடு $it") } ?: ""); else -> head }
     }
 }
 

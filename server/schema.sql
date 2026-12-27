@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS sources (
   month_key TEXT, month_used INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO sources(id) VALUES
-  ('railradar'),('railcore'),('irctcdev'),('indianrailapi'),('railkit'),('sr-press'),('fcm');
+  ('railradar'),('railcore'),('irctcdev'),('indianrailapi'),('railkit'),('sr-press'),('x-posts'),('x-embed'),('fcm');
 
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,  -- the cursor phones ask with
@@ -59,6 +59,17 @@ CREATE TABLE IF NOT EXISTS cache (
 -- Small working values: Google's hourly access token, the request counter.
 CREATE TABLE IF NOT EXISTS kv (
   key TEXT PRIMARY KEY, value TEXT NOT NULL, expires_at INTEGER NOT NULL
+);
+
+-- The railway's own accounts on X. `id` is X's number, which stays the same when the name changes.
+CREATE TABLE IF NOT EXISTS x_accounts (
+  id TEXT PRIMARY KEY, handle TEXT NOT NULL,
+  newest INTEGER,                         -- everything up to this moment is known
+  last_ok INTEGER, via TEXT
+);
+-- Every post ever looked at, kept for good, so that none is announced twice.
+CREATE TABLE IF NOT EXISTS posts (
+  id TEXT PRIMARY KEY, author TEXT NOT NULL, at INTEGER NOT NULL
 );
 
 -- The owner's private copy of a printed timetable. Only their own phones can ask for it.

@@ -20,6 +20,7 @@ const host = { railcore: 'railcore', railradar: 'railradar', irctcdev: 'irctc.de
 const key = { railcore: 'RAILCORE_KEY', railradar: 'RAILRADAR_KEY', irctcdev: 'IRCTCDEV_KEY' };
 const alone = (id, what) => world({ env: { [key[id]]: KEYS[key[id]] }, replies: [[host[id], json(fixture(`${id}-${what}`))]] });
 
+const POST = 'RESCHEDULING OF TRAIN SERVICE\n\n🚆 TRAIN NO. 12637 Chennai Egmore – Madurai Pandian Superfast Express\n 📅 Scheduled to leave Chennai Egmore at 21.40 hrs on 27th December 2026 (Today)\n ⏱️ Rescheduled to leave at 00.30 hrs on 28th December 2026 (Tomorrow) (Late by 2 hours 50 mins) due to late running of pairing train.\n\nPlan your journey accordingly.\n\n#SouthernRailway';
 const QUESTIONS = [
   ['live', 'railcore', '/v1/live/12723?date=2026-12-26'], ['live', 'railradar', '/v1/live/12002'],
   ['board', 'railcore', '/v1/board/NDLS'], ['board', 'railradar', '/v1/board/INDB'], ['board', 'irctcdev', '/v1/board/GKP'],
@@ -42,8 +43,12 @@ test('every kind of answer, as the app will receive it', async () => {
   keep('config', (await w.ask('/v1/config')).json);
   keep('devices', (await phone(w)).json);
   await w.cron('*/15 * * * *');
+  // A railway post: made up, in the shape of real ones.
+  w.env.SOURCE_XPOSTS = w.env.SOURCE_XEMBED = 'on';
+  w.replies.push(['id:3300204362/', json({ code: 200, results: [{ type: 'status', id: '2136849707402142014', text: POST, created_timestamp: w.time / 1000 - 600, author: { id: '3300204362', screen_name: 'GMSRailway' }, replying_to: null }], cursor: {} })], ['fxtwitter', () => new Response(null, { status: 204 })]);
+  await w.cron('3,8,13,18,23,28,33,38,43,48,53,58 * * * *');
   const page = (await w.ask('/v1/events')).json;
-  assert.equal(page.data.events.length, 2);
+  assert.equal(page.data.events.length, 3);
   keep('events', page);
   keep('test-push', (await w.ask('/v1/test-push', { method: 'POST', body: { id: 'phone-0001' } })).json);
   keep('health', (await w.ask('/v1/health')).json);
