@@ -26,6 +26,7 @@ export const railcore = {
   notFound: ['NOT_FOUND', 'TRAIN_NOT_FOUND', 'STATION_NOT_FOUND', 'COACH_POSITION_NOT_FOUND', 'NO_TRAINS_FOUND', 'TRAIN_NOT_RUNNING', 'CLASS_NOT_AVAILABLE', 'QUOTA_NOT_AVAILABLE'],
   final: ['TRAIN_NOT_RUNNING'],
   notInPlan: ['PLAN_ENDPOINT_DISABLED', 'SCOPE_MISSING'],
+  keyDead: ['PLAN_INACTIVE', 'IP_NOT_ALLOWED'],
   spent: (h) => (h.get('x-railcore-ratelimit-day-remaining') === '0' ? 'day' : 'minute'),
   left(h) {
     const n = (k) => { const v = h.get(k); return v !== null && /^\d+$/.test(v) ? Number(v) : undefined; };

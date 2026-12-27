@@ -25,9 +25,9 @@ const QUESTIONS = [
   ['live', 'railcore', '/v1/live/12723?date=2026-12-26'], ['live', 'railradar', '/v1/live/12002'],
   ['board', 'railcore', '/v1/board/NDLS'], ['board', 'railradar', '/v1/board/INDB'], ['board', 'irctcdev', '/v1/board/GKP'],
   ['coach', 'railcore', '/v1/coach/12656'], ['coach', 'railradar', '/v1/coach/12952'],
-  ['pnr', 'railradar', '/v1/pnr', { pnr: '1234567890' }], ['pnr', 'irctcdev', '/v1/pnr', { pnr: '1234567890' }],
-  ['seats', 'irctcdev', '/v1/seats?train=12557&from=NKE&to=ANVT&date=2027-01-17&class=3A'], ['seats', 'railradar', '/v1/seats?train=12952&from=NDLS&to=MMCT&date=2027-01-17&class=3A&quota=GN'],
-  ['fare', 'railcore', '/v1/fare?train=12656&from=BSL&to=ADI&class=3A'], ['fare', 'railradar', '/v1/fare?train=12952&from=NDLS&to=MMCT&class=3A&date=2027-01-17'], ['fare', 'irctcdev', '/v1/fare?train=12558&from=ANVT&to=NKE&class=SL&quota=GN'],
+  ['pnr', 'irctcdev', '/v1/pnr', { pnr: '1234567890' }],
+  ['seats', 'irctcdev', '/v1/seats?train=12557&from=NKE&to=ANVT&date=2027-01-17&class=3A'],
+  ['fare', 'railcore', '/v1/fare?train=12656&from=BSL&to=ADI&class=3A'], ['fare', 'irctcdev', '/v1/fare?train=12558&from=ANVT&to=NKE&class=SL&quota=GN'],
   ['schedule', 'railcore', '/v1/schedule/12656'], ['schedule', 'railradar', '/v1/schedule/19304'], ['schedule', 'irctcdev', '/v1/schedule/26502'],
   ['between', 'railcore', '/v1/between?from=BSL&to=ADI&date=2027-01-02'], ['between', 'railradar', '/v1/between?from=UJN&to=INDB&date=2027-01-02'], ['between', 'irctcdev', '/v1/between?from=NDLS&to=GD&date=2027-01-02'],
 ];

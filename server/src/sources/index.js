@@ -13,9 +13,10 @@ export const ORDER = {
   live: [railcore, railradar],
   board: [railcore, railradar, irctcdev],
   coach: [railcore, railradar],
-  pnr: [railradar, irctcdev],
-  seats: [irctcdev, railradar],
-  fare: [irctcdev, railcore, railradar],
+  // RailCore and RailRadar give PNR and seats to paying customers only.
+  pnr: [irctcdev],
+  seats: [irctcdev],
+  fare: [irctcdev, railcore],
   // For these two, whoever has most left today is asked first; one-off credits come last.
   schedule: [railcore, railradar, irctcdev],
   between: [railcore, railradar, irctcdev],

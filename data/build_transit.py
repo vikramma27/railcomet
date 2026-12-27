@@ -16,8 +16,8 @@ from common import ASSETS, OSM, km, load, save  # noqa: E402
 # Suburban lines: the end stations and the points the track must pass
 SUBURBAN = [
     ("south", "Chennai Beach to Chengalpattu", ["MSB", "MS", "TBM", "CGL"]),
-    ("west", "Chennai Moore Market Complex to Arakkonam", ["MASS", "PER", "AJJ"]),
-    ("north", "Chennai Moore Market Complex to Gummidipundi", ["MASS", "BBQ", "GPD"]),
+    ("west", "Chennai Central Suburban to Arakkonam", ["MASS", "PER", "AJJ"]),
+    ("north", "Chennai Central Suburban to Gummidipundi", ["MASS", "BBQ", "GPD"]),
     ("mrts", "Chennai Beach to St. Thomas Mount (MRTS)", ["MSB", "VLCY", "STM"]),
 ]
 # On the track but not a stop of that line: OSM's route relations 1289050 and 7849319 leave them out

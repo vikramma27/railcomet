@@ -72,7 +72,7 @@ export async function ask(ctx, what, params) {
   for (const [i, source] of line.entries()) {
     const call = source[what];
     try {
-      let data = await callSource(ctx, source, call.ask(params), (_, json) => call.read(json, params, ctx.now()));
+      let data = await callSource(ctx, source, call.ask(params), (_, json) => call.read(json, params, ctx.now()), { timeout: call.timeout });
       if (what === 'coach') data = await second(ctx, what, data, line.slice(i + 1), params);
       const fetchedAt = ctx.now();
       const nothing = what === 'between' && data.trains.length === 0;

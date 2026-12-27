@@ -73,7 +73,7 @@ const retryAfter = (headers) => {
 };
 
 /** What a refused answer means, in our words. */
-function refusal(source, status, headers, text, json, a) {
+function refusal(source, status, headers, text, json, a, worked = false) {
   const { name } = source;
   const code = source.codeOf?.(json) ?? null;
   if (looksLikePage(text) && status !== 401) {
@@ -84,6 +84,9 @@ function refusal(source, status, headers, text, json, a) {
   if (source.notFound?.includes(code)) return new SourceError('not_found', `${name} has nothing for this`, { code, final: source.final?.includes(code) });
   if (source.notInPlan?.includes(code)) return new SourceError('plan', `${name}'s free plan does not include this`);
   if ((status === 401 || status === 403) && source.keyName === null) return new SourceError('down', `${name} refused this server`, { wait: 'blocked' });
+  if (source.wrong?.[code]) return new SourceError('bad_request', `${name} ${source.wrong[code]}`);
+  // One kind of question is refused while the same key was good for others today. That must not switch the whole service off.
+  if (status === 403 && worked && !source.keyDead?.includes(code)) return new SourceError('plan', `${name} refuses this kind of question`, { odd: true });
   if (status === 401 || status === 403) return new SourceError('key', `${name}: your key needs attention`);
   if (status === 402) return new SourceError('quota', `${name}'s free requests are used up`, { until: a.resetAt ?? a.minKey * MINUTE + DAY });
   if (status === 429) {
@@ -145,7 +148,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     if (res.status !== 200) {
       let json = null;
       try { json = JSON.parse(res.text); } catch { /* not JSON: judged by its status */ }
-      throw refusal(source, res.status, res.headers, res.text, json, a);
+      throw refusal(source, res.status, res.headers, res.text, json, a, row.last_ok > now - DAY);
     }
     if (!page && looksLikePage(res.text)) throw new BadData('page');
     let json = null;
@@ -171,7 +174,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     if (['not_found', 'plan', 'bad_request'].includes(err.kind)) {
       // The service is fine; it just had nothing for us.
       if (source.freeFailures) await refund(ctx.db, source, now, user).run();
-      await noteSuccess(ctx, source);
+      if (!err.odd) await noteSuccess(ctx, source);
     } else {
       await noteFailure(ctx, source, row, err, user);
     }

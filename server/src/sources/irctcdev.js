@@ -40,6 +40,8 @@ export const irctcdev = {
   address: (req, key) => ({ ...req, headers: { 'x-api-key': key } }),
   codeOf: (j) => (typeof j?.code === 'string' ? j.code : null),
   notFound: ['NOT_FOUND'],
+  keyDead: ['FORBIDDEN', 'UNAUTHORIZED'],
+  wrong: { INVALID_PNR: 'does not know this PNR. Check the ten digits. The railway also deletes a PNR some days after the journey' },
 
   board: {
     keep: 0,
@@ -80,6 +82,8 @@ export const irctcdev = {
   },
 
   pnr: {
+    // The railway's own answer can take several seconds; an impossible number took six.
+    timeout: 20_000,
     ask: (p) => get(`/pnr/${p.pnr}`),
     read(j, p) {
       const d = c.obj(ok(j).data, 'data');
@@ -98,7 +102,7 @@ export const irctcdev = {
   },
 
   seats: {
-    keep: 0,
+    keep: 0, timeout: 15_000,
     ask: (p) => get(`/trains/${enc(p.train)}/availability`, { from: p.from, to: p.to, date: toDmy(p.date), class: p.class, quota: p.quota }),
     read(j, p) {
       const d = ok(j);

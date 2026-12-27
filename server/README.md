@@ -140,9 +140,9 @@ The part that reads their page was written without seeing it, so look at the sou
 | Live | RailCore, RailRadar |
 | Station board | RailCore, RailRadar, irctc.dev |
 | Coach order | RailCore, RailRadar |
-| PNR | RailRadar, irctc.dev |
-| Seats | irctc.dev, RailRadar |
-| Fare | irctc.dev, RailCore, RailRadar (only when a date is sent) |
+| PNR | irctc.dev |
+| Seats | irctc.dev |
+| Fare | irctc.dev, RailCore |
 | Timetable, trains between stations | whichever has most requests left today; irctc.dev last |
 
 A train is called "restored" only when it is missing from two complete lists, one after the other, and no other source

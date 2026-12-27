@@ -42,7 +42,7 @@ def is_metro(t):
 # Short names in everyday and official use, for objects whose OSM name is ceremonial
 SHORT_NAME = {"SBC": "KSR Bengaluru", "MAS": "MGR Chennai Central", "MS": "Chennai Egmore",
               "TPJ": "Tiruchchirappalli Junction", "CGL": "Chengalpattu Junction",
-              "MASS": "Chennai Moore Market Complex",
+              "MASS": "Chennai Central Suburban",
               # places whose OSM name is an old or ceremonial one, given as railways and timetables now write them
               "VM": "Villupuram Junction", "VPT": "Virudunagar Junction", "UAM": "Udagamandalam",
               "SMVB": "SMVT Bengaluru", "BNC": "Bengaluru Cantt.", "MYS": "Mysuru Junction", "UBL": "Hubballi Junction",
@@ -84,7 +84,7 @@ def clean_ta(name):
 # Stations that OSM does not show as a station object, taken whole from Wikidata because
 # trains or Chennai suburban lines use them.
 FROM_WIKIDATA = {
-    "KPD": ("Katpadi Junction", "TN"), "MASS": ("Chennai Moore Market Complex", "TN"),
+    "KPD": ("Katpadi Junction", "TN"), "MASS": ("Chennai Central Suburban", "TN"),
     "AIPP": ("Athipattu Pudhunagar", "TN"), "PRES": ("Pattabiram East Depot", "TN"),
     "BZU": ("Betul", "MP"), "HBD": ("Narmadapuram", "MP"), "SV": ("Siwan Junction", "BR"),
 }
@@ -160,6 +160,8 @@ def all_stations():
         if code == "VMM":
             continue            # Wikidata puts the name of another place here, so its Tamil name is not used
         r["name"] = SHORT_NAME.get(code, r["name"])
+        if code == "MASS":          # both live services and the tickets call the local trains' building this
+            r["ta"] = "சென்னை சென்ட்ரல் புறநகர்"
         if not r["ta"] and code in wiki and km(wiki[code][0], (r["lat"], r["lon"])) < 15:
             r["ta"] = wiki[code][2]
     return out

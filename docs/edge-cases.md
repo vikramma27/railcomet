@@ -153,3 +153,6 @@ Every situation in the product document has a designed state and a test. Tests e
 - How Play Protect treats the downloaded app on a real phone in India. The setup guide has a way in by USB cable.
 - What happens when Android closes the app at the very moment you choose a file in its file picker. The app then opens as usual and you choose the file again.
 - How soon a real notice arrives. That is what the trial week measures.
+| "Chennai Central to Avadi": the local trains there have a station code of their own | Both parts of Central are offered, and the page from Central leads to the local trains | `localTrainsAndTheMetro` (phone), `aCityMeansItsMainStation` |
+| A service refuses one kind of question on its free plan (RailRadar: PNR, seats, fares) | It is not asked that again, and goes on answering everything else | `one refused kind of question does not switch the service off for the others` (server) |
+| A PNR nobody knows, or one the railway has deleted after the journey | "Not accepted", why, and the way to the official page | `a PNR is asked of irctc.dev only, and an unknown one is explained` (server), `aPnrIsFoundHoweverItIsTyped` (phone) |

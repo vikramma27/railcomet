@@ -57,7 +57,7 @@ class StationIndex(val all: List<Station>) {
     val byCode = all.associateBy { it.code }
     private val bySound: Map<String, Station> = HashMap<String, Station>().apply { for (s in all.asReversed()) { put(Fuzzy.sound(s.name), s); s.ta?.let { put(Fuzzy.norm(it), s) } } }
     private val alias = mapOf(
-        "chennai central" to "MAS", "dr mgr chennai central" to "MAS", "mgr chennai central" to "MAS", "puratchi thalaivar dr mgr central" to "MAS", "puratchi thalaivar dr m g r central" to "MAS", "madras central" to "MAS", "central" to "MAS",
+        "chennai central" to "MAS", "dr mgr chennai central" to "MAS", "mgr chennai central" to "MAS", "puratchi thalaivar dr mgr central" to "MAS", "puratchi thalaivar dr m g r central" to "MAS", "madras central" to "MAS", "central" to "MAS", "moore market" to "MASS", "moore market complex" to "MASS", "chennai moore market complex" to "MASS", "central suburban" to "MASS",
         "chennai egmore" to "MS", "egmore" to "MS", "chennai beach" to "MSB", "beach" to "MSB", "ksr bengaluru" to "SBC", "bengaluru" to "SBC", "bangalore" to "SBC", "smvt bengaluru" to "SMVB", "sir m visvesvaraya terminal" to "SMVB",
         "trichy" to "TPJ", "tiruchi" to "TPJ", "tiruchirappalli" to "TPJ", "tiruchchirappalli" to "TPJ", "madurai" to "MDU", "coimbatore" to "CBE", "nellai" to "TEN", "tirunelveli" to "TEN", "kovai" to "CBE", "villupuram" to "VM", "viluppuram" to "VM", "thiruvananthapuram central" to "TVC", "nagercoil" to "NCJ", "tuticorin" to "TN", "thoothukudi" to "TN",
         "கோவை" to "CBE", "நெல்லை" to "TEN", "எழும்பூர்" to "MS", "எக்மோர்" to "MS", "சென்ட்ரல்" to "MAS",

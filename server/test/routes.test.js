@@ -168,19 +168,14 @@ test('a platform nobody knows is never shown as a number', async () => {
   assert.deepEqual((await w.ask('/v1/board/NDLS')).json.data.rows.map((r) => [r.platform, r.platformConfirmed, r.platformUsual]), [[null, false, false], [null, false, false], ['16', true, false]]);
 });
 
-test('PNR, from each source, by POST only', async () => {
-  const rr = world({ env: only('RAILRADAR_KEY'), replies: [['railradar', json(fixture('railradar-pnr'))]] });
-  assert.deepEqual((await rr.ask('/v1/pnr', { method: 'POST', body: { pnr: '1234567890' } })).json.data, {
-    trainNo: '12952', trainName: 'MUMBAI RAJDHANI', date: '2026-08-20', from: 'KOTA', to: 'MMCT', class: '3A', chart: false,
-    passengers: [{ booking: 'WL/14/GN', current: 'CNF', coach: 'B4', berth: '58', spot: 'LB' }, { booking: 'WL/15/GN', current: 'WL/2', coach: null, berth: null, spot: null }],
-  });
+test('PNR, by POST only', async () => {
   const ir = world({ env: only('IRCTCDEV_KEY'), replies: [['irctc.dev', json(fixture('irctcdev-pnr'))]] });
   assert.deepEqual((await ir.ask('/v1/pnr', { method: 'POST', body: { pnr: '1234567890' } })).json.data, {
     trainNo: '15726', trainName: 'ANVT NJP EXP', date: '2026-11-23', from: 'MFP', to: 'NJP', class: 'SL', chart: false,
     passengers: [{ booking: null, current: 'CNF/S4/65/LB', coach: 'S4', berth: '65', spot: 'LOWER BERTH' }, { booking: null, current: 'CNF/S4/66/MB', coach: 'S4', berth: '66', spot: 'MIDDLE BERTH' }],
   });
-  assert.equal((await rr.ask('/v1/pnr?pnr=1234567890')).status, 405);
-  for (const pnr of ['123', '12345678901', 1234567890, null, '12345 7890']) assert.equal((await rr.ask('/v1/pnr', { method: 'POST', body: { pnr } })).status, 400);
+  assert.equal((await ir.ask('/v1/pnr?pnr=1234567890')).status, 405);
+  for (const pnr of ['123', '12345678901', 1234567890, null, '12345 7890']) assert.equal((await ir.ask('/v1/pnr', { method: 'POST', body: { pnr } })).status, 400);
 });
 
 test('PNR: nothing given yet is never a seat', async () => {
@@ -199,22 +194,14 @@ test('seats', async () => {
   assert.equal(ir.calls[0].url, 'https://api.irctc.dev/api/v1/trains/12557/availability?from=NKE&to=ANVT&date=17-01-2027&class=3A&quota=GN');
   assert.deepEqual(r.json.data.days.map((d) => d.count), [null, 140, 138, 110, 42]);
   assert.equal(r.json.data.days[4].status, 'AVAILABLE-0042');
-  const rr = world({ env: only('RAILRADAR_KEY'), replies: [['railradar', json(fixture('railradar-seats'))]] });
-  assert.deepEqual((await rr.ask('/v1/seats?train=12952&from=NDLS&to=MMCT&date=2027-01-17&class=3A&quota=GN')).json.data.days, [{ date: '2026-10-29', status: 'RAC 84/RAC 50', count: 50 }, { date: '2026-10-30', status: 'AVAILABLE-0002', count: 2 }]);
 });
 
-test('fare, and RailRadar is asked only when the phone gave a date', async () => {
+test('fare', async () => {
   const q = '/v1/fare?train=12558&from=ANVT&to=NKE&class=SL&quota=GN';
   const ir = world({ env: only('IRCTCDEV_KEY'), replies: [['irctc.dev', json(fixture('irctcdev-fare'))]] });
   assert.deepEqual((await ir.ask(q)).json.data, { total: 505, parts: [{ name: 'Base fare', amount: 454 }, { name: 'Reservation', amount: 20 }, { name: 'Superfast', amount: 30 }] });
   const rc = world({ env: only('RAILCORE_KEY'), replies: [['railcore', json(fixture('railcore-fare'))]] });
   assert.deepEqual((await rc.ask('/v1/fare?train=12656&from=BSL&to=ADI&class=3A')).json.data, { total: 965, parts: [] });
-  const rr = world({ env: only('RAILRADAR_KEY'), replies: [['railradar', json(fixture('railradar-fare'))]] });
-  assert.equal((await rr.ask('/v1/fare?train=12952&from=NDLS&to=MMCT&class=3A')).json.error, 'not_configured');
-  assert.equal(rr.calls.length, 0);
-  const d = (await rr.ask('/v1/fare?train=12952&from=NDLS&to=MMCT&class=3A&date=2027-01-17')).json.data;
-  assert.equal(d.total, 2033);
-  assert.deepEqual(d.parts[0], { name: 'Base fare', amount: 1851 });
 });
 
 test('schedule, from each source, in the trains.json shape', async () => {

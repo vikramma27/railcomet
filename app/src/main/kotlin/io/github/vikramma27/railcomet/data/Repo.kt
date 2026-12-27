@@ -83,6 +83,8 @@ object Repo {
     lateinit var net: Network; private set
     lateinit var tt: Timetable; private set
     var city: City = City(); private set; var metro: City = City(); private set
+    /** Local trains leave Chennai Central from their own building, which has a code of its own. Whoever asks from Central to Avadi wants them too. */
+    fun local(a: String, b: String): Pair<String, String>? { val x = if (a == "MAS") "MASS" else a; val y = if (b == "MAS") "MASS" else b; return if ((x != a || y != b) && city.lines.any { x in it.stations && y in it.stations }) x to y else null }
     private val routes = HashMap<String, Route?>()
 
     /** Android has not handed over the key to the saved data yet. */

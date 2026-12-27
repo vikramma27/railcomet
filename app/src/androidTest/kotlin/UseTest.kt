@@ -54,9 +54,9 @@ class UseTest : Phone() {
     }
     @Test fun aPnrIsFoundHoweverItIsTyped() {
         Fake.pnr = Pnr("12635", "Vaigai Express", Made.DAY, "MS", "MDU", "2S", true, listOf(PnrRider("CNF", "CNF", "D4", "42"), PnrRider("RAC 12", "CNF", "D7", "18"))); open()
-        for (q in listOf("4512345678", "PNR: 451 234 5678", "451-2345678")) { ask(q); see("PNR ending 5678", "RailRadar or irctc.dev") }; assertTrue("nothing leaves before the button is pressed", Fake.asked.none { it.startsWith("/v1/pnr") })
+        for (q in listOf("4512345678", "PNR: 451 234 5678", "451-2345678")) { ask(q); see("PNR ending 5678", "to irctc.dev, a third party") }; assertTrue("nothing leaves before the button is pressed", Fake.asked.none { it.startsWith("/v1/pnr") })
         tap("Check this PNR"); see("Vaigai Express", "D4"); find("Chart prepared"); shot("use-pnr"); assertTrue("the number is never part of an address", Fake.asked.none { "4512345678" in it }); find("Save as a ticket"); tap("Save as a ticket"); until("the ticket") { Repo.tickets.value.any { it.pnr == "4512345678" && it.train == "12635" && it.riders.size == 2 } }
-        Fake.pnr = null; ask("0000000000"); tap("Check this PNR"); find("Open the official PNR page"); shot("use-pnr-unknown"); tap("Open the official PNR page"); hands("the official page") { it.dataString!!.startsWith("https://www.indianrail.gov.in/") }
+        Fake.pnr = null; ask("0000000000"); tap("Check this PNR"); see("Not accepted", "Check the ten digits"); find("Open the official PNR page"); shot("use-pnr-unknown"); tap("Open the official PNR page"); hands("the official page") { it.dataString!!.startsWith("https://www.indianrail.gov.in/") }
     }
     @Test fun stationsAndPairsAreFound() {
         Fake.boards = mapOf("TPJ" to Board("TPJ", listOf(BoardRow("12635", "Vaigai Express", "MS", "MDU", schDep = Made.ist(1105).toString(), delayMin = 18, platform = "4", platformConfirmed = true), BoardRow("12638", "Pandian Express", "MDU", "MS", schDep = Made.ist(1435).toString(), platform = "0"), BoardRow("16105", "Coast Express", "MS", "TCN", schDep = Made.ist(1300).toString(), platform = "2", state = "cancelled")))); open()
@@ -116,6 +116,9 @@ class UseTest : Phone() {
     @Test fun localTrainsAndTheMetro() {
         val m = Repo.now().ist().let { it.hour * 60 + it.minute }; Fake.legs = mapOf("MSB|TBM" to Legs(listOf(Leg("40101", "Chennai Beach - Tambaram Local", "SUB", "MSB", "TBM", m + 12, m + 66), Leg("40099", "Chennai Beach - Tambaram Local", "SUB", "MSB", "TBM", m - 40, m + 14))), "TBM|MSB" to Legs(listOf(Leg("40102", "Tambaram - Chennai Beach Local", "SUB", "TBM", "MSB", m + 20, m + 75))))
         open(); go(P.LOCAL); see("South line", "West line", "North line", "MRTS"); tap("South line"); find(hm(m + 12)); see("Towards Tambaram", "40101"); not("40099"); shot("use-local"); tap("Swap"); find("40102"); up(); tap("See tomorrow"); find("40102"); up()
+        // Local trains from Chennai Central have a station code of their own. Whoever types "Chennai Central" gets both.
+        Fake.legs = mapOf("MASS|AVD" to Legs(listOf(Leg("43001", "Chennai Central Suburban - Avadi EMU", "SUB", "MASS", "AVD", m + 9, m + 59))), "MAS|AVD" to Legs(listOf(Leg("12685", "Mangaluru Central Express", "SF", "MAS", "AVD", m + 30, m + 56))))
+        ask("Chennai Central to Avadi"); see("(MAS)", "(MASS)"); tap("(MAS)"); opened(P.ROUTE, "MAS"); find("Mangaluru Central Express"); find("Local trains"); shot("use-central"); tap("Local trains"); opened(P.ROUTE, "MASS"); find("Chennai Central Suburban - Avadi EMU")
         go(P.LOCAL, "metro"); find("The metro publishes no open timetable"); find("Open the metro's site"); tap("Open the metro's site"); hands("the metro's site") { "chennaimetrorail.org" in it.dataString!! }; go(P.LOCAL, "metro", "blue"); find("Airport")
     }
     @Test fun stationsNearby() {
