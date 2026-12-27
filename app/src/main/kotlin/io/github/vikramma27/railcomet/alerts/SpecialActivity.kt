@@ -47,7 +47,7 @@ class SpecialActivity : Activity() {
         fun button(s: String, gold: Boolean, f: () -> Unit) = TextView(this).apply { text = s; textSize = 19f; maxLines = 2; setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER; minimumHeight = dp(60); setPadding(dp(10), dp(8), dp(10), dp(8)); setTextColor(if (gold) Color.rgb(28, 18, 2) else Color.WHITE); background = RippleDrawable(ColorStateList.valueOf(Color.argb(70, 255, 255, 255)), GradientDrawable().apply { cornerRadius = dp(22).toFloat(); if (gold) setColor(Color.rgb(255, 190, 61)) else { setColor(Color.argb(150, 10, 20, 44)); setStroke(dp(1), Color.argb(150, 255, 255, 255)) } }, null); isClickable = true; isFocusable = true; setOnClickListener { f() } }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; addView(button(t("Later", "பிறகு"), false) { finish() }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) }); addView(button(t("See it", "பார்"), true) { see() }, LinearLayout.LayoutParams(0, -2, 1.5f)) }
         val all = FrameLayout(this).apply { setBackgroundColor(Color.rgb(5, 11, 25)); addView(scene, FrameLayout.LayoutParams(-1, -1)); addView(row, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply { setMargins(dp(20), 0, dp(20), dp(26)) }) }
-        ViewCompat.setOnApplyWindowInsetsListener(all) { _, i -> val s = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()); scene.top = s.top; (row.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(26) + s.bottom; row.requestLayout(); scene.foot = dp(26) + s.bottom + dp(60); i }
+        ViewCompat.setOnApplyWindowInsetsListener(all) { _, i -> val s = i.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()); scene.roof = s.top; (row.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(26) + s.bottom; row.requestLayout(); scene.foot = dp(26) + s.bottom + dp(60); i }
         setContentView(all); take(intent)
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i) }
@@ -66,14 +66,14 @@ class SpecialActivity : Activity() {
 
     /** The picture. It moves for as long as it is there, and stands still for whoever wants less motion. */
     private class Scene(c: Context, private val d: Float) : View(c) {
-        private val p = Poster(c, d); private val grow = resources.configuration.fontScale.coerceIn(1f, 1.3f); private var w: Words? = null; private var still = false; private var from = SystemClock.uptimeMillis(); var top = 0; var foot = 0
+        private val p = Poster(c, d); private val grow = resources.configuration.fontScale.coerceIn(1f, 1.3f); private var w: Words? = null; private var still = false; private var from = SystemClock.uptimeMillis(); var roof = 0; var foot = 0
         fun tell(x: Words, still: Boolean) { w = x; this.still = still; from = SystemClock.uptimeMillis(); contentDescription = x.aloud(p.way(x.card)); announce(); invalidate() }
         private fun announce() { sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED) }
         override fun onDraw(k: Canvas) {
             val x = w; val s = if (still) 60f else (SystemClock.uptimeMillis() - from) / 1000f; val W = width.toFloat(); val H = height.toFloat(); val eye = H * .66f; val pad = 24 * d; val room = W - 2 * pad
             p.sky(k, W, H, 11, .5f, .66f, 150) { i -> if (still) 1f else .55f + .45f * Poster.wave(s * (.13f + i % 7 * .03f) + i * .37f) }; p.hills(k, W, eye + 2 * d, H * .075f, 5, 0xff0b1430.toInt(), eye + 4 * d)
             p.track(k, W, H, eye, if (x == null) .1f else Poster.ease(s / 7f) * .85f + (if (still) 0f else .06f * Poster.wave(s * .5f)), if (still) 0f else s * 1.7f); if (x == null) { if (!still) postInvalidateOnAnimation(); return }
-            val c = x.card; var y = top + H * .075f; val a = Poster.ease(Poster.part(s, .1f, .7f)); fun shade(col: Int, v: Float) = Color.argb((Color.alpha(col) * v).toInt().coerceIn(0, 255), Color.red(col), Color.green(col), Color.blue(col))
+            val c = x.card; var y = roof + H * .075f; val a = Poster.ease(Poster.part(s, .1f, .7f)); fun shade(col: Int, v: Float) = Color.argb((Color.alpha(col) * v).toInt().coerceIn(0, 255), Color.red(col), Color.green(col), Color.blue(col))
             val lab = p.fit(if (Lang.tamil) x.label else x.label.uppercase(), room, 17f * grow, 11f, 800, shade(0xffffbe3d.toInt(), a), .1f); p.put(k, lab, pad, y); y += 14 * d
             if (c.from != null && c.to != null) {
                 // The first name, the line the comet draws, the second name when it has arrived.
