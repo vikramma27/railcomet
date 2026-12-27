@@ -74,7 +74,7 @@ class UseTest : Phone() {
     }
     /** Whoever knows only one of the two stands in the wrong place, so both are said together wherever the journey is shown. */
     @Test fun thePlatformStandsBesideTheCoach() {
-        keep(); wait { Repo.saveTicket(night) }; until("the ticket") { Repo.tickets.value.size == 1 }; rakes("12637", Rake("12637", rake)); board("5"); open(); wait { Repo.board("MS"); Seen.coach("12637") }; main { ui.open = true; ui.now = Repo.now() }; see("Platform 5 expected. Your coach S5"); shot("use-pair-home")
+        keep(); wait { Repo.saveTicket(night) }; until("the ticket") { Repo.tickets.value.size == 1 }; open(); rakes("12637", Rake("12637", rake)); board("5"); wait { Repo.board("MS"); Seen.coach("12637") }; main { ui.open = true; ui.now = Repo.now() }; see("Platform 5 expected. Your coach S5"); shot("use-pair-home")
         go(P.TICKET, "n1"); find("Where to stand at Chennai Egmore"); see("Platform 5 expected. Your coach S5"); shot("use-pair-ticket"); go(P.TICKETS); see("Platform 5?, Coach S5, Berth 42"); shot("use-pair-tickets")
         board("5", said = true); main { ui.now = Repo.now() }; go(P.PLATFORM, "MS", "12637", Made.DAY); see("Platform 5 announced. Your coach S5, 7 of 11"); shot("use-pair-platform"); go(P.HOME); see("Platform 5 announced. Your coach S5"); tap("Platform 5 announced. Your coach S5"); opened(P.PLATFORM, "MS")
         // Two days ahead nobody can name a platform, so nobody is made to look for one.

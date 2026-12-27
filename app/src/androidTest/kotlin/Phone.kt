@@ -114,7 +114,9 @@ abstract class Phone {
     fun <T> wait(f: suspend () -> T): T = runBlocking { f() }
     fun until(what: String, sec: Int = 20, f: () -> Boolean) { val end = System.currentTimeMillis() + sec * 1000; while (!f()) { if (System.currentTimeMillis() > end) { runCatching { shot("failed-${called.methodName}") }; fail("Waited $sec s for: $what. It shows: " + words().joinToString(" | ").take(900)) }; Thread.sleep(120) } }
     fun main(f: () -> Unit) = ins.runOnMainSync(f)
-    fun open(trains: Boolean = true) { if (trains) wait { Made.ALL.forEach { Repo.keepTrain(it) } }; dev.wakeUp(); sh("wm dismiss-keyguard"); scene = ActivityScenario.launch(MainActivity::class.java); scene!!.onActivity { act = it }; until("the stage") { act.stage != null || act.dir != null }; calm() }
+    fun open(trains: Boolean = true) { if (trains) wait { Made.ALL.forEach { Repo.keepTrain(it) } }; dev.wakeUp(); sh("wm dismiss-keyguard"); scene = ActivityScenario.launch(MainActivity::class.java); scene!!.onActivity { act = it }; val on = java.util.concurrent.atomic.AtomicBoolean(true); early.clear(); val ear = kotlin.concurrent.thread { while (on.get()) { ui.say?.let { if (it !in early) early += it }; Thread.sleep(60) } }; until("the stage") { act.stage != null || act.dir != null }; calm(); on.set(false); ear.join() }
+    /** What the app said while it opened. On a slow phone such a message can be over before the test looks for it. */
+    private val early = java.util.concurrent.CopyOnWriteArrayList<String>()
     fun go(p: P, a: String? = null, b: String? = null, c: String? = null) { main { ui.say = null; ui.card = null; Nav.go(Page(p, a, b, c)) }; calm() }
     /** Waits until the picture has stopped changing. */
     fun calm() { Thread.sleep(700); val drawn = java.util.concurrent.CountDownLatch(1); act.stage?.takeIf { it.failed == null }?.let { it.settle { drawn.countDown() }; drawn.await(12, java.util.concurrent.TimeUnit.SECONDS) }; Thread.sleep(300); ins.waitForIdleSync() }
@@ -126,7 +128,7 @@ abstract class Phone {
     fun sees(s: String, sec: Int = 15): Boolean { val end = System.currentTimeMillis() + sec * 1000L; while (!shown(s)) { if (System.currentTimeMillis() > end) return false; Thread.sleep(250); fresh() }; return true }
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
     /** Short messages go away by themselves after a few seconds, and Android's own window system can hang longer than that on a slow test phone. So the app is asked what it is showing. It takes a message away only after it was on the screen. */
-    fun told(s: String) { until("the message \"$s\"", 60) { ui.say?.contains(s) == true }; until("the message to go away") { ui.say?.contains(s) != true } }
+    fun told(s: String) { val before = early.any { s in it }; early.clear(); if (!before) until("the message \"$s\"", 60) { ui.say?.contains(s) == true }; until("the message to go away") { ui.say?.contains(s) != true } }
     /** A slow test phone needs a moment to draw what has changed. What stays for five seconds is really there. The status bar names every notification, also old ones, and does not count. */
     fun not(s: String) { if (!gone(5) { (dev.findObjects(By.text(like(s))) + dev.findObjects(By.desc(like(s)))).any { runCatching { it.applicationPackage }.getOrNull() == ctx.packageName } }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
     fun tap(s: String) { fresh(); val o = dev.wait(Until.findObject(By.text(like(s, true))), 6000) ?: dev.wait(Until.findObject(By.desc(like(s, true))), 1500) ?: dev.wait(Until.findObject(By.text(like(s))), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
