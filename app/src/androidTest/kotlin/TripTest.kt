@@ -44,7 +44,7 @@ class TripTest : Phone() {
     }
     @Test fun farAwayFixesAreIgnoredAndTheWrongLineIsSaid() { val t = trip(200); open(false); main { act.track(t) }; fix("TPJ"); val km = Journeys.now.value!!.where.km; repeat(6) { near("CBE"); Thread.sleep(700) }; assertEquals("one jump across the state must not move the train", km, Journeys.now.value!!.where.km, 40.0); go(P.ALARM, "12635", Made.DAY, "MDU"); shot("trip-off-route"); assertNull(RingService.ringing.value) }
     @Test fun mastsTakeOverInATunnelAndTheTimetableAfterThat() {
-        val t = trip(200); open(false); main { act.track(t) }; fix("VM"); repeat(3) { near("VM"); Thread.sleep(1200) }; val known = wait { Repo.mastCount() }; Fake.skew = 200; wait { Repo.checkHealth() }
+        val t = trip(200); open(false); main { act.track(t) }; fix("VM"); repeat(3) { near("VM"); Thread.sleep(1200) }; val known = wait { Repo.mastCount() }.second; Fake.skew = 200; wait { Repo.checkHealth() }
         // Far from the stop the app looks only once a minute, to save the battery.
         if (known > 0) until("the masts", 100) { Journeys.now.value?.where?.guide == Guide.TOWER } else until("the timetable", 100) { Journeys.now.value?.where?.guide != Guide.GPS }; go(P.ALARM, "12635", Made.DAY, "MDU"); shot("trip-no-gps"); android.util.Log.i("RailcometTest", "masts learnt: $known"); wait { Repo.set { it.copy(towers = false) } }; Fake.skew = 1500; wait { Repo.checkHealth() }; until("the timetable", 100) { Journeys.now.value?.where?.guide == Guide.TIMETABLE }; calm(); see("rings early"); shot("trip-timetable")
     }
