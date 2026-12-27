@@ -125,7 +125,8 @@ class AlertsTest {
         val c = d(ev(Kind.CANCELLED, "12635", pub = "2027-01-04T11:50:00+05:30"), known = listOf(b))!!; assertTrue(c.notify); assertEquals(Kind.CANCELLED, c.alert.kind); assertEquals(a.notif, c.alert.notif); assertNull("a list without a time cannot say so", d(one.copy(publishedAt = null, fetchedAt = "2027-01-04T11:55:00+05:30"), known = listOf(b)))
     }
     @Test fun aTrainThatMakesUpTimeLosesTheOldNumber() {
-        val day = listOf("2027-01-04"); fun late(n: Int, at: String) = ev(Kind.DELAYED, "12635", day, RR, n, pub = "2027-01-04T$at:00+05:30"); val a = d(late(60, "11:00"))!!.alert
+        val day = listOf("2027-01-04"); fun late(n: Int, at: String) = ev(Kind.DELAYED, "12635", day, RR, n, pub = "2027-01-04T$at:00+05:30")
+        val a = d(late(60, "11:00"))!!.alert
         val b = d(late(4, "11:30"), known = listOf(a))!!; assertFalse("worth no sound", b.notify); assertTrue(b.fresh); assertEquals(4, b.alert.delayMin); assertTrue(b.alert.title, "4 min late" in b.alert.title); assertTrue(d(late(0, "11:40"), known = listOf(b.alert))!!.alert.title.endsWith("is on time now"))
         assertTrue("late again", d(late(60, "11:50"), known = listOf(b.alert))!!.notify); assertNull("on time from the start is no news", d(late(0, "11:30"))); assertTrue("still very late is news", d(late(25, "11:30"), known = listOf(a))!!.notify)
     }
@@ -137,7 +138,8 @@ class AlertsTest {
         assertNotNull("a post without a day, two days before", d(named("12637"), w)); assertNull("weeks before", d(named("12637"), w.map { it.copy(on = "2027-01-20") })); assertNull("only its own train", d(ev(Kind.CANCELLED, "12635", ten), w))
         assertNotNull("the boarding stop is not in the list on this phone", d(ev(Kind.CANCELLED, "12637", ten), w.map { it.copy(from = "KPD") })); assertNull("a muted train stays silent", d(ev(Kind.CANCELLED, "12637", ten), w + Watch("m", WatchType.TRAIN, "12637", muted = true)))
     }
-    @Test fun goodNewsIsNotCountedAsTrouble() { fun x(k: Kind) = Decision(d(ev(Kind.CANCELLED, "12635"))!!.alert.copy(kind = k), true, true, "x"); assertEquals("6 of your trains run again", eng.summary(List(6) { x(Kind.RESTORED) })); assertEquals("3 of your trains are affected, 3 cancelled, 2 run again", eng.summary(List(3) { x(Kind.CANCELLED) } + List(2) { x(Kind.RESTORED) })) }
+    @Test fun goodNewsIsNotCountedAsTrouble() { fun x(k: Kind) = Decision(d(ev(Kind.CANCELLED, "12635"))!!.alert.copy(kind = k), true, true, "x")
+        assertEquals("6 of your trains run again", eng.summary(List(6) { x(Kind.RESTORED) })); assertEquals("3 of your trains are affected, 3 cancelled, 2 run again", eng.summary(List(3) { x(Kind.CANCELLED) } + List(2) { x(Kind.RESTORED) })) }
     @Test fun correctionByReference() { val e = ev(Kind.CANCELLED, "12635"); val a = d(e)!!.alert; val fix = ev(Kind.CANCELLED, "12635", listOf("2027-01-08"), pub = "2027-01-04T11:50:00+05:30").copy(replaces = e.id); val b = d(fix, known = listOf(a))!!; assertEquals(a.notif, b.alert.notif); assertEquals(listOf("2027-01-08"), b.alert.dates) }
     @Test fun freshness() { assertEquals(Fresh.LIVE, Age.of(now.minusSeconds(299), now)); assertEquals(Fresh.STALE, Age.of(now.minusSeconds(600), now)); assertEquals(Fresh.OLD, Age.of(now.minusSeconds(901), now)); assertEquals(Fresh.OLD, Age.of(null, now)); assertNull(Age.skew(now, now.plusSeconds(60))); assertEquals(3600L, Age.skew(now.plusSeconds(3600), now)) }
     @Test fun indianTimeAnywhere() { val z = java.util.TimeZone.getDefault(); try { java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York")); assertEquals("17:42", hm(at("2026-12-27T12:12:00Z"))) } finally { java.util.TimeZone.setDefault(z) } }
