@@ -59,6 +59,35 @@ Every situation in the product document has a designed state and a test. Tests e
 | The free server has reached its daily limit or is full | Says that it is a limit and when it goes on. Saved tickets, alarms and timetables work as always | `theServersOwnLimitIsSaidAsOne` (phone), `installs` tests (server) |
 | The phone's storage is full | Says so when something of yours cannot be saved. What the app only keeps for later is left out, and the alarm rings all the same | `aFullPhoneStillRingsAndSaysWhy` (phone) |
 
+### New special trains while the app is closed
+
+| What can happen | What Railcomet does | Checked by |
+|---|---|---|
+| The app is closed, the phone asleep and locked | The message wakes the phone. For your own routes the whole locked screen shows the train, without anything private on it | `closed-test.sh` (phone) |
+| You are using another app | A moving card at the top, and nobody is taken out of the other app | `itLooksLikeNothingElse`, `closed-test.sh` (phone) |
+| It is night | It waits silently in the list and rings when the quiet hours end, even if the app was closed in between | `theNightIsQuietAndTheMorningIsNot`, `closed-test.sh` (phone) |
+| You did not notice it | Told again after half an hour and after three hours for your own routes, once more after three hours for others. A rumour about another route is told once | `itSpeaksUpAgainUntilSomebodyLooks` (rules) |
+| You opened it or put it away | It stops. Only the call before booking opens is left | `puttingItAwayIsAnAnswer` (phone) |
+| The notice says when booking opens | A call ten minutes before, with a running clock. By itself for your own routes, with one tap for others | `itComesAgainAndThenBookingOpens`, `anotherWayIsOneTapToBeReminded` (phone), `whenBookingOpens` (rules) |
+| It gives only the day, two days, or no clear day | A call at 7:30 that morning, or none. Nothing is guessed | `whenBookingOpens`, `bookingIsRemembered` (rules) |
+| It leaves from Tambaram and you watch Chennai Egmore | It counts as your route, because both are stations of Chennai | `aSpecialFromAnotherStationOfTheCityIsOnMyWay` (rules) |
+| Only an account that is not the railway's own says it | "Not confirmed yet", and no full screen. When the railway says the same, you are told again in full | `aRumourSaysThatItIsOne` (phone) |
+| A train and its return, or many trains in one post | One card | `oneCardForATrainAndItsReturn` (rules), `manyAtOnceAreOneCard` (phone) |
+| The notice does not name two places for certain | The notice's own words instead of a route | `theCardNeverInventsPlaces` (rules) |
+| Notifications are switched off, or turned down | The page "Will alerts reach me?" says so, and what was missed is told as soon as they are on | `refusedNotificationsAreMadeUpFor`, `aMutedKindOfAlertIsSaid` (phone) |
+| The phone wakes up before it has a connection | Asks again after a moment, and then as soon as there is one | `closed-test.sh` (phone) |
+| The phone's maker stops apps in the background | The page "Will alerts reach me?" says for how many hours it did, and opens the right setting | `aPhoneThatStoppedTheAppIsNamed` (phone) |
+
+### When the server fails
+
+| What can happen | What Railcomet does | Checked by |
+|---|---|---|
+| The server does not answer for half an hour | The phone says so once, says what to do meanwhile, and tells you when it is back | `aSilentServerIsSaidAndItsReturnToo` (phone) |
+| The phone itself has no internet | Nothing is blamed on the server | `aPhoneWithoutInternetBlamesNobody` (phone) |
+| The server answers but no longer looks for news, or cannot read the railway's posts | Noticed too, and named | `aServerThatStoppedLookingIsNoticed` (phone) |
+| Cloudflare's timer stops | The next phone or watch that asks sets off what is due | `up.test.js` (server), and tried on the real server |
+| GitHub's watch does not run | The server notices after three hours, and the list of sources shows it | `up.test.js` (server) |
+
 ## Journey and alarm
 
 | Situation | What Railcomet does | Test |

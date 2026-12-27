@@ -117,7 +117,7 @@ off, find it in the table `installs` and set its `kind` to `off`:
 npx wrangler d1 execute railcomet --remote --command "SELECT id, kind, made_day, day_used FROM installs ORDER BY seen_at DESC LIMIT 20"
 ```
 
-**Is it up?** `/v1/up` answers everybody. GitHub asks it about every ten minutes and opens an issue when something stays down.
+**Is it up?** `/v1/up` answers everybody. GitHub asks it about every ten minutes and opens an issue when something stays down. Phones judge the server too, by `looked` and `posts` in `/v1/events`. If Cloudflare's timer stands still, whoever asks next sets off the round that is due, one job at a time.
 
 **The free month starts on another day.** Set `RAILRADAR_MONTH_START` or `RAILCORE_MONTH_START` to that day of the month and deploy.
 

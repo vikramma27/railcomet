@@ -16,6 +16,8 @@ export const MOST = 250;
 const RANK = { official: 3, third_party: 2, unconfirmed: 1 };
 const GROUP = { cancelled: 'S', partly_cancelled: 'S', restored: 'S', rescheduled: 'T', delayed: 'T', diverted: 'R' };
 /** Trains numbered by the southern zones first, if there is more than one run can take. */
+/** News that somebody is waiting for: a special train, a word of Southern Railway itself, or trouble with one of its trains. It may wake a sleeping phone. */
+export const urgent = (ev) => ev.kind === 'special' || /special|சிறப்பு/i.test(ev.original ?? '') || (ev.kind === 'notice' ? ev.source.label === 'official' : ev.source.label !== 'unconfirmed' && southern(ev.trainNo ?? '') === 0);
 const southern = (no) => (/^(0[67]|1[67]|2[06]|4|5[67]|[12]2[67]|6[67])/.test(no) ? 0 : 1);
 
 const nameOf = (i) => (i.trainName ? `${i.trainNo} ${i.trainName}` : `Train ${i.trainNo}`);
@@ -146,7 +148,8 @@ export async function takeIn(ctx, source, list, hash) {
 
   const label = list.archived ? 'unconfirmed' : source.label, rank = RANK[label];
   const insert = [], retire = [], rewrite = [];
-  const add = (slot, detail, ev) => insert.push([ev.id, slot, detail, ev.source.id, RANK[ev.source.label], ev.dates[0], JSON.stringify(ev)]);
+  let loud = false;
+  const add = (slot, detail, ev) => (loud ||= urgent(ev)) !== null && insert.push([ev.id, slot, detail, ev.source.id, RANK[ev.source.label], ev.dates[0], JSON.stringify(ev)]);
 
   for (const [slot, { item, detail }] of changed) {
     next.set(slot, line(slot, detail, 0, list.archived));
@@ -204,7 +207,7 @@ export async function takeIn(ctx, source, list, hash) {
     ON CONFLICT(source) DO UPDATE SET hash = excluded.hash, items = excluded.items, pending = excluded.pending, updated_at = excluded.updated_at`)
     .bind(source.id, hash, dump(next), pending, now));
   await db.batch(work);
-  return { news: insert.length, more };
+  return { news: insert.length, more, loud };
 }
 
 const store = (db, list, now) => db.prepare(`
@@ -269,7 +272,7 @@ export async function takePosts(ctx, read) {
   const seen = found.size ? new Set((await db.prepare('SELECT id FROM posts WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...found.keys()])).all()).results.map((r) => r.id)) : new Set();
   const fresh = [...found.values()].filter((p) => !seen.has(p.id)).sort((a, b) => a.at - b.at);
   const done = [], insert = [];
-  let asks = 3;
+  let asks = 3, loud = false;
   for (let p of fresh) {
     const a = byNumber.get(p.author);
     if (a.wants(p.text)) {
@@ -286,6 +289,7 @@ export async function takePosts(ctx, read) {
         source: { id: a.id, name: a.name, label: a.label, url: `https://x.com/${p.handle}/status/${p.id}` }, otherSources: [],
         publishedAt: ist(p.at), fetchedAt: ist(now), replaces: null, parsed: false,
       };
+      loud ||= urgent(ev);
       // A phone paired later still gets it for two weeks.
       insert.push([ev.id, `post|${p.id}`, sha256(p.text).slice(0, 16), a.id, RANK[a.label], addDays(istDate(p.at), 14), JSON.stringify(ev)]);
     }
@@ -297,7 +301,7 @@ export async function takePosts(ctx, read) {
   if (done.length) work.push(db.prepare("INSERT OR IGNORE INTO posts(id, author, at) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?1)").bind(JSON.stringify(done)));
   if (insert.length) work.push(store(db, insert, now));
   await db.batch(work);
-  return { news: insert.length };
+  return { news: insert.length, loud };
 }
 
 /**

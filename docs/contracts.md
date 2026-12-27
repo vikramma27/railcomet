@@ -72,7 +72,7 @@ Nobody types anything. An app fetches its own pass the first time it starts.
 
 | Route | Purpose |
 |---|---|
-| `GET /v1/up` | Whether the server works: `{"ok","state":"ok\|partly\|down","parts":{}}`. No pass needed, nothing private in it. The uptime watch reads it |
+| `GET /v1/up` | Whether the server works: `{"ok","state":"ok\|partly\|down","parts":{}}`. No pass needed, nothing private in it. `parts.watch` says `late` when GitHub's watch has not asked for three hours; it asks with `?by=github`. When a round is overdue, asking sets it off |
 | `GET /v1/hello` | `{"challenge"}`, a question that is good for ten minutes |
 | `POST /v1/join` `{"challenge","phone","chain":[]}` | `{"pass","kind","why"}`. `phone` is a hash that only this app on this phone can form, `chain` the certificates in which the phone's key hardware signs the question together with that hash |
 
@@ -95,7 +95,7 @@ The app finds the server's address in the app itself and, should it ever move, i
 | `POST /v1/devices` `{"id","token"}` | Register or refresh a push token. The owner's phones (at most 5) are written to one by one. All others get `{"topic"}` and are woken together |
 | `DELETE /v1/devices/:id` | Forget a phone |
 | `POST /v1/test-push` `{"id"}` | Send one test message to that phone |
-| `GET /v1/events?since=<cursor>` | `{"events":[],"cursor":"..."}`, oldest first, at most 200 |
+| `GET /v1/events?since=<cursor>` | `{"events":[],"cursor":"...","looked":"...","posts":"..."}`, oldest first, at most 200. `looked` is when the server last looked for news, `posts` when it last read Southern Railway's posts. The phone judges the server by them |
 | `GET /v1/live/:train?date=` | Live status |
 | `GET /v1/board/:station` | Live arrivals and departures |
 | `GET /v1/coach/:train` | Coach order |
@@ -123,4 +123,4 @@ Failure: `{"ok":false,"serverTime":"...","error":"quota|down|not_found|not_confi
 - way: `{"seconds":2700,"usual":1980,"metres":11200}`; sky: `{"from","rain":[],"mm":[],"temp":[]}`, one entry an hour
 - seats: `{"days":[{"date","status","count"}]}`; fare: `{"total":0,"parts":[{"name","amount"}]}`
 
-Push messages are data-only and high priority: `{"type":"events","cursor":"...","count":"3"}` or `{"type":"test"}`. The phone then calls `/v1/events` and matches its own watchlist, which never leaves the phone.
+Push messages are data-only: `{"type":"events","cursor":"...","count":"3"}` or `{"type":"test"}`. The phone then calls `/v1/events` and matches its own watchlist, which never leaves the phone. Special trains, Southern Railway's own words and trouble with southern trains go with high priority and wake a sleeping phone; the rest does not, because Google holds back apps that wake phones for nothing.

@@ -57,6 +57,8 @@
 | Feature | Checked by | Live |
 |---|---|---|
 | Cancelled, late, rescheduled, diverted, special, blocked | `EdgeTest`, `OddTest` (phone), `NoticeParserTest`, `AlertsTest` (rules), `events.test.js` (server) | Yes. Cancellation lists every 15 minutes, nine X accounts read around the clock |
+| New special trains with a sound, a picture and the locked screen of their own | `AnnounceTest`, `closed-test.sh`: app closed, phone asleep and locked with a PIN (phone), `SpecialTest` (rules) | On the phone itself. **More**, **Settings**, **Show me how it looks** plays it on your own phone |
+| Told again until you look, quiet at night, a call before booking opens | `itComesAgainAndThenBookingOpens`, `theNightIsQuietAndTheMorningIsNot` (phone) | On the phone itself |
 | Watch a train, station or route, with days and hours | `aWatchHasItsOwnDaysTimesAndLimit` (phone) | On the phone itself |
 | Delay limit, quiet hours, mute | `quietHoursHoldBackLatenessOnly`, `muteActionStopsOneTrain`, `languageAndQuietHoursAreOneTap` (phone) | On the phone itself |
 | Source and age on every alert | `sameNoticeTwiceIsOneAlertWithSourceAndTime` (phone) | Yes |
@@ -72,5 +74,6 @@
 | English, Tamil, letters up to 200%, day and night, every page | `LookTest`: names for TalkBack, size of every button, words that do not fit (phone) |
 | Widget | `widgetShowsTheNextTrain` (phone) |
 | Backup | `backupBringsEverythingBack` (phone) |
+| The server is watched: by GitHub, by every phone and by itself | `aSilentServerIsSaidAndItsReturnToo` (phone), `up.test.js` (server), and a pretended outage on GitHub |
 
 What no test phone can prove is listed at the end of [Edge cases and tests](edge-cases.md).

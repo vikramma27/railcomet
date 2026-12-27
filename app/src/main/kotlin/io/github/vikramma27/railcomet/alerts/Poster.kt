@@ -82,9 +82,9 @@ class Poster(c: Context, private val d: Float) {
         val wf = w.toFloat(); val c = x.card; val way = way(c); val pad = 14 * d; val room = wf - 2 * pad; val big = cut == Cut.BIG; val lines = c.trains.take(3)
         val high = when (cut) { Cut.SMALL -> 48 * d; Cut.HEAD -> 86 * d; Cut.BIG -> (118 + (if (c.from != null) 0 else 14) + lines.size * 21 + (if (x.booking != null) 34 else 0)) * d }
         val b = Bitmap.createBitmap(w, high.toInt(), Bitmap.Config.ARGB_8888); val k = Canvas(b); val h = b.height.toFloat(); val round = 16 * d
-        k.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, wf, h), round, round, Path.Direction.CW) }); val seed = way.hashCode(); sky(k, wf, h, seed); hills(k, wf, h - (if (cut == Cut.SMALL) 0f else 13 * d), h * (if (big) .24f else .34f), seed, 0xc00a1430.toInt(), h)
+        val seed = way.hashCode(); sky(k, wf, h, seed); hills(k, wf, h - (if (cut == Cut.SMALL) 0f else 13 * d), h * (if (big) .24f else .34f), seed, 0xc00a1430.toInt(), h)
         val rail = h - 14 * d; val top = if (x.clock) wf - pad - 104 * d else wf - pad
-        if (cut == Cut.SMALL) { val u = fit(way, room, 21f, 13.5f, 800, Color.WHITE); val two = lines.firstOrNull() ?: x.booking ?: x.source; val m = pen.fontMetrics; put(k, u, pad, 6 * d - m.ascent, 0x66ffbe3d); put(k, fit(listOfNotNull(two, if (two == x.booking) null else x.booking).joinToString("  "), room, 12.5f, 10.5f, 650, 0xffffd27a.toInt()), pad, h - 7 * d); return b }
+        if (cut == Cut.SMALL) { val u = fit(way, room, 21f, 13.5f, 800, Color.WHITE); val two = lines.firstOrNull() ?: x.booking ?: x.source; val m = pen.fontMetrics; put(k, u, pad, 6 * d - m.ascent, 0x66ffbe3d); put(k, fit(listOfNotNull(two, if (two == x.booking) null else x.booking).joinToString("  "), room, 12.5f, 10.5f, 650, 0xffffd27a.toInt()), pad, h - 7 * d); return cut(b, round) }
         var y = pad + 8 * d; put(k, fit(if (Lang.tamil) x.label else x.label.uppercase(), top - pad, 12.5f, 9f, 800, 0xffffbe3d.toInt(), .09f), pad, y)
         if (big && c.from != null && c.to != null) { val s = room; val u = fit(way, s, 34f, 17f, 850, Color.WHITE, -.01f); y += pen.textSize * 1.02f + 3 * d; put(k, u, pad, y, 0x77ffbe3d) }
         else if (big) { val l = wrap(c.head, room, 21f, 2); for (s in l) { y += pen.textSize * 1.14f + 2 * d; put(k, s, pad, y, 0x55ffbe3d) } }
@@ -92,8 +92,10 @@ class Poster(c: Context, private val d: Float) {
         if (!big) { val s = listOfNotNull(lines.firstOrNull(), x.booking).joinToString("   ").ifEmpty { x.source }; val u = fit(s, room, 13.5f, 10.5f, 650, 0xffdbe6f5.toInt()); y += 17 * d; put(k, u, pad, y) }
         else { y += 5 * d; for (s in lines) { val u = fit(s, room, 16f, 12f, 650, 0xffe8effa.toInt()); y += 21 * d; put(k, u, pad, y) }
             x.booking?.let { y += 10 * d; plate(k, it, pad, y, room, 14.5f); y += 26 * d }; put(k, fit(x.source, room, 12f, 9.5f, 550, 0xffb4c3dd.toInt()), pad, rail - 13 * d) }
-        line(k, pad + 5 * d, wf - pad - 5 * d, rail, both = c.both); return b
+        line(k, pad + 5 * d, wf - pad - 5 * d, rail, both = c.both); return cut(b, round)
     }
+    /** Round corners without steps. */
+    private fun cut(b: Bitmap, r: Float): Bitmap { val out = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888); fill.color = Color.WHITE; fill.shader = android.graphics.BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP); Canvas(out).drawRoundRect(0f, 0f, b.width.toFloat(), b.height.toFloat(), r, r, fill); fill.shader = null; b.recycle(); return out }
     /** Up to [most] lines of whole words. */
     fun wrap(s: String, w: Float, size: Float, most: Int, weight: Int = 800, color: Int = Color.WHITE): List<String> {
         ink(size, weight, color); val out = ArrayList<String>(); var now = ""; for (p in s.split(' ')) { val n = if (now.isEmpty()) p else "$now $p"; if (wide(n) <= w || now.isEmpty()) now = n else { out += now; now = p } }; if (now.isNotEmpty()) out += now

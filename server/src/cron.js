@@ -38,7 +38,7 @@ export async function sweep(ctx, source) {
   }
   const out = await takeIn(ctx, source, found.list, found.hash);
   if (out.news) {
-    await owe(ctx.db, out.news);
+    await owe(ctx, out.news, out.loud);
     if (size < BIG) await pay(ctx, () => cursorNow(ctx.db));
   }
   return out;
@@ -55,7 +55,7 @@ export async function pressReleases(ctx) {
   }, { user: false, page: true });
   if (!page) return { news: 0 };
   const out = await takeNotices(ctx, srpress, page, headers);
-  if (out.news) await owe(ctx.db, out.news);
+  if (out.news) await owe(ctx, out.news, true);
   return out;
 }
 
@@ -97,7 +97,7 @@ export async function railwayPosts(ctx) {
   }
   if (!read.length) return { news: 0 };
   const out = await takePosts(ctx, read);
-  if (out.news) await owe(ctx.db, out.news);
+  if (out.news) await owe(ctx, out.news, out.loud);
   return out;
 }
 

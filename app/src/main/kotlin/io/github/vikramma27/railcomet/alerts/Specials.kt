@@ -73,10 +73,10 @@ object Specials {
 
     // ---- What it looks like
     private fun words(l: List<Alert>, s: Special.Say?): Words {
-        val card = Special.card(l, { Repo.tt.train(it) }, Repo.stations); val a = Special.first(l); val at = instant(a.eventAt); val day = at?.ist()?.toLocalDate(); val opens = l.firstNotNullOfOrNull { it.opens }; val b = instant(opens)?.takeIf { (opens?.length ?: 0) > 12 }
+        val card = Special.card(l, { Repo.tt.train(it) }, Repo.stations); val a = Special.first(l); val at = instant(a.eventAt); val said = at?.ist()?.toLocalDate(); val opens = l.firstNotNullOfOrNull { it.opens }; val b = instant(opens)?.takeIf { (opens?.length ?: 0) > 12 }
         val label = when (s) { Special.Say.BOOKING -> if (b == null) t("Booking opens today", "இன்று முன்பதிவு தொடக்கம்") else t("Booking opens in", "முன்பதிவு தொடங்க"); Special.Say.OPEN -> t("Booking is open", "முன்பதிவு தொடங்கியது"); Special.Say.AGAIN -> t("Not seen yet: ", "இன்னும் பார்க்கவில்லை: ") + card.title.lowercase(); else -> card.title }
         val when_ = when (s) { Special.Say.BOOKING -> b?.let { t("Booking opens at ${hm(it)}", "முன்பதிவு ${hm(it)} மணிக்கு") } ?: card.booking; Special.Say.OPEN -> t("Booking has begun", "முன்பதிவு தொடங்கிவிட்டது"); else -> card.booking }
-        return Words(if (card.loose && s != Special.Say.BOOKING && s != Special.Say.OPEN) label + t(", not confirmed yet", ", இன்னும் உறுதியாகவில்லை") else label, card, listOfNotNull(Age.label(a.source.label), a.source.name, at?.let { (if (day == Repo.now().ist().toLocalDate()) "" else day(day!!) + ", ") + hm(it) }).joinToString(" · "), when_, s == Special.Say.BOOKING && b != null)
+        return Words(if (card.loose && s != Special.Say.BOOKING && s != Special.Say.OPEN) label + t(", not confirmed yet", ", இன்னும் உறுதியாகவில்லை") else label, card, listOfNotNull(Age.label(a.source.label), a.source.name, at?.let { (if (said == Repo.now().ist().toLocalDate()) "" else day(it.ist().toLocalDate()) + ", ") + hm(it) }).joinToString(" · "), when_, s == Special.Say.BOOKING && b != null)
     }
     /** What the locked screen shows for a kept announcement. */
     suspend fun poster(key: String): Pair<Words, Alert?>? { if (key == TRIAL) return trial() to null; val x = Repo.callings().firstOrNull { key in it.keys }; val all = Repo.savedAlerts().associateBy { it.key }; val l = (x?.keys ?: listOf(key)).mapNotNull { all[it] }; if (l.isEmpty()) return null; return words(l, null) to Special.first(l) }

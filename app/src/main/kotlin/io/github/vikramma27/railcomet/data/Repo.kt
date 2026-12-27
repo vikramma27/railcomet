@@ -153,10 +153,10 @@ object Repo {
     private suspend fun keepAlert(a: Alert) { if (write("alert", a.key, Alert.serializer(), a)) homeless.remove(a.key) else homeless[a.key] = a }
     private suspend fun <T> list(kind: String, s: KSerializer<T>): List<T> = items.all(kind).mapNotNull { decode(s, it.json) }
     /** Straight from storage, and what found no room there. */
-    suspend fun savedAlerts(): List<Alert> = list("alert", Alert.serializer()).filter { it.key !in homeless } + homeless.values
+    suspend fun savedAlerts(): List<Alert> = list("alert", Alert.serializer()).filter { !homeless.containsKey(it.key) } + homeless.values
     private val unkept = java.util.concurrent.ConcurrentHashMap<String, Calling>()
     /** New special trains that nobody has looked at yet. */
-    suspend fun callings(): List<Calling> = list("calling", Calling.serializer()).filter { it.keys.first() !in unkept } + unkept.values
+    suspend fun callings(): List<Calling> = list("calling", Calling.serializer()).filter { !unkept.containsKey(it.keys.first()) } + unkept.values
     suspend fun keepCalling(x: Calling) { val id = x.keys.first(); if (write("calling", id, Calling.serializer(), x)) unkept.remove(id) else unkept[id] = x }
     suspend fun dropCalling(x: Calling) { unkept.remove(x.keys.first()); items.drop("calling", x.keys.first()) }
     private val turns = java.util.concurrent.ConcurrentHashMap<String, Mutex>()

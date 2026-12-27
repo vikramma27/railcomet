@@ -33,6 +33,15 @@ Open **More**, **Where the facts come from** in the app. Each source shows its s
 
 ### The server needs a look
 
+Four things keep watch, and each works without the others:
+
+1. **The server itself.** Should Cloudflare's timer stand still, the next phone that asks sets off what is due.
+2. **Every phone.** Without an answer for half an hour, though the internet works, it says "Alerts are held up", and later that they run again.
+3. **GitHub**, as described below. It starts planned jobs late at times, and sometimes not at all.
+4. **The watch on the watch.** If GitHub has not asked for three hours, "Watch on GitHub" under **More**, **Where the facts come from** turns red on your own phones.
+
+To hear the alarm for yourself: on GitHub open **Actions**, **Uptime**, **Run workflow**, tick "Pretend", and run it. An issue and a mail arrive. Run it once more without the tick, and the issue closes.
+
 GitHub asks the server every ten minutes whether it is working (`.github/workflows/uptime.yml`). It asks three times before it calls anything down. Then it opens an issue with the title "The server needs a look", and GitHub sends you a mail. The issue closes by itself when everything works again. The website shows the same state above its three steps.
 
 | The issue names | What it means | What to do |

@@ -2,7 +2,7 @@
 // Error codes: https://firebase.google.com/docs/cloud-messaging/error-codes
 import { noteFailure, noteSuccess, rowOf, SourceError, request } from './call.js';
 import { fingerprint } from './hash.js';
-import { HOUR, MINUTE } from './time.js';
+import { DAY, HOUR, MINUTE } from './time.js';
 
 export const FCM = { id: 'fcm', name: 'Push messages' };
 /** Everybody but the owner's own phones listens to this. In `devices` they are all together one row. */
@@ -68,12 +68,12 @@ async function accessToken(ctx, acc) {
 }
 
 /** Sends one message. Returns sent, gone, again, or throws a SourceError when no phone can be reached. */
-async function sendOne(ctx, acc, access, token, data) {
+async function sendOne(ctx, acc, access, token, data, loud) {
   let res;
   try {
     res = await request(ctx, `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(acc.project_id)}/messages:send`, {
       method: 'POST', headers: { authorization: `Bearer ${access}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ message: { ...(token.startsWith('topic/') ? { topic: token.slice(6) } : { token }), data, android: { priority: 'HIGH', ttl: '86400s', collapse_key: data.type } } }),
+      body: JSON.stringify({ message: { ...(token.startsWith('topic/') ? { topic: token.slice(6) } : { token }), data, android: { priority: loud ? 'HIGH' : 'NORMAL', ttl: '86400s', collapse_key: loud ? `${data.type}-now` : data.type } } }),
     });
   } catch { return { state: 'again', wait: 0 }; }
   if (res.status === 200) return { state: 'sent' };
@@ -89,18 +89,18 @@ async function sendOne(ctx, acc, access, token, data) {
   return { state: 'rejected' };
 }
 
-async function deliver(ctx, phones, dataFor) {
+async function deliver(ctx, phones, dataFor, loud) {
   const now = ctx.now(), done = { sent: 0, waiting: 0, gone: 0 };
   if (!phones.length) return done;
   const row = await rowOf(ctx.db, FCM.id), acc = account(ctx.env);
   try {
     let access = await accessToken(ctx, acc), trouble = null;
     for (const p of phones) {
-      let r = await sendOne(ctx, acc, access, p.token, dataFor(p));
+      let r = await sendOne(ctx, acc, access, p.token, dataFor(p), loud);
       if (r.state === 'signin') { // the kept token was withdrawn: sign in afresh, once
         await ctx.db.prepare('DELETE FROM kv WHERE key = ?1').bind(`fcm:${fingerprint(acc.private_key)}`).run();
         access = await accessToken(ctx, acc);
-        r = await sendOne(ctx, acc, access, p.token, dataFor(p));
+        r = await sendOne(ctx, acc, access, p.token, dataFor(p), loud);
         if (r.state === 'signin') throw new SourceError('key', 'Firebase does not accept this service account');
       }
       if (r.state === 'sent') {
@@ -127,8 +127,15 @@ async function deliver(ctx, phones, dataFor) {
   return done;
 }
 
-/** Notes that every phone has `count` more events to hear about. Survives a run being cut short. */
-export const owe = (db, count) => db.prepare('UPDATE devices SET pending = pending + ?1').bind(count).run();
+/**
+ * Notes that every phone has `count` more events to hear about. Survives a run being cut short.
+ * Only `loud` news wakes a phone out of its deepest sleep. Google holds back an app that wakes phones again and again
+ * without showing anything, and then the one message that matters would come late too.
+ */
+export const owe = ({ db, now }, count, loud) => db.batch([
+  db.prepare('UPDATE devices SET pending = pending + ?1').bind(count),
+  ...(loud ? [db.prepare("INSERT OR REPLACE INTO kv(key, value, expires_at) VALUES ('loud', '1', ?1)").bind(now() + DAY)] : []),
+]);
 
 /** Sends what is owed: one message per phone, however many events there are. */
 export async function pay(ctx, cursor) {
@@ -139,12 +146,14 @@ export async function pay(ctx, cursor) {
   if (row.key_fp !== fp) await ctx.db.prepare('UPDATE sources SET key_fp = ?2 WHERE id = ?1').bind(FCM.id, fp).run();
   const { results } = await ctx.db.prepare('SELECT * FROM devices WHERE pending > 0 AND retry_at <= ?1').bind(ctx.now()).all();
   if (!results.length) return null;
-  const to = await cursor();
-  return deliver(ctx, results, (p) => ({ type: 'events', cursor: to, count: String(p.pending) }));
+  const to = await cursor(), loud = !!await ctx.db.prepare("SELECT 1 FROM kv WHERE key = 'loud' AND expires_at > ?1").bind(ctx.now()).first();
+  const done = await deliver(ctx, results, (p) => ({ type: 'events', cursor: to, count: String(p.pending) }), loud);
+  if (loud && !done.waiting) await ctx.db.prepare("DELETE FROM kv WHERE key = 'loud'").run();
+  return done;
 }
 
 /** `token` is given by a phone that is not in the list: it asks for a message to itself. */
 export async function sendTest(ctx, id, token = null) {
   const phone = token ? { id, token, fails: 0 } : await ctx.db.prepare('SELECT * FROM devices WHERE id = ?1').bind(id).first();
-  return phone && deliver(ctx, [{ ...phone, pending: 0 }], () => ({ type: 'test' }));
+  return phone && deliver(ctx, [{ ...phone, pending: 0 }], () => ({ type: 'test' }), true);
 }

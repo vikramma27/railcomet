@@ -19,14 +19,14 @@ class AnnounceTest : Phone() {
     private val gm = Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"); private val fan = Source("tnri-x", "Tamil Nadu Railway Info on X", Label.UNCONFIRMED, "https://x.com/")
     private val pair = "\uD83C\uDF89\uD83D\uDE86 Pongal Special Trains between Tambaram and Madurai!\n\nTo clear the extra rush of passengers, Southern Railway has notified the following Express Special Trains:\n\n\uD83D\uDE86 Train No. 06019\nTambaram – Madurai\n\uD83D\uDCC5 08 January 2027\n\n\uD83D\uDE86 Train No. 06020\nMadurai – Tambaram\n\uD83D\uDCC5 10 January 2027\n\n\uD83C\uDF9F️ Advance reservation opens at 08:00 hrs on 05.01.2027 from all counters."
     private val far = "Special Trains between Mangaluru and Kollam!\n\nBooking opens on 05.01.2027 at 08:00 hrs"
-    private fun post(s: String, src: Source = gm, id: String = "p${s.hashCode()}") = Made.event(Kind.NOTICE, null, id = id, src = src, ago = 120, dates = emptyList(), original = s, parsed = false)
+    private fun post(s: String, src: Source = gm, id: String = "p${s.hashCode()}") = Made.event(Kind.NOTICE, null, id = id, src = src, ago = 120 - Fake.skew, dates = emptyList(), original = s, parsed = false)
     private fun come(vararg e: RailEvent) { Fake.events = e.toList(); assertTrue(wait { Repo.sync("push") } is Ok) }
     private fun said() = nm.activeNotifications.filter { it.notification.channelId == Notify.NEWS }.map { it.notification }
     private fun title(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
     private fun one(): Notification { until("the special train") { said().isNotEmpty() }; return said().single() }
     private fun onTop() = sh("dumpsys activity activities").lineSequence().any { "ResumedActivity" in it && "SpecialActivity" in it }
-    /** The phone tests stand at 17:00. This moves the clock everybody goes by, which is the server's. */
-    private fun hour(h: Int, m: Int = 0) { Fake.skew = ((h - 17) * 60 + m) * 60L; assertTrue(wait { Repo.sync() } is Ok); wait { Specials.look(ctx) } }
+    /** Moves the clock everybody goes by, which is the server's, to this hour of 4 January. Hours beyond 24 are the next day. */
+    private fun hour(h: Int, m: Int = 0) { Fake.skew = Instant.parse("2027-01-03T18:30:00Z").epochSecond + (h * 60 + m) * 60L - Instant.now().epochSecond; assertTrue(wait { Repo.sync() } is Ok); wait { Specials.look(ctx) } }
     @Before fun watchAll() { wait { Repo.saveWatch(Watch("w-up", WatchType.ROUTE, from = "MDU", to = "MS")); Repo.saveWatch(Watch("w-special", WatchType.SPECIALS)) }; dev.wakeUp(); sh("wm dismiss-keyguard"); dev.pressHome(); Thread.sleep(600) }
     @After fun awake() { Ui.quietForTests = true; dev.wakeUp(); sh("wm dismiss-keyguard"); dev.pressHome() }
 
@@ -58,7 +58,7 @@ class AnnounceTest : Phone() {
         hour(23, 10); come(post(pair)); until("a silent note") { nm.activeNotifications.any { it.notification.channelId == Notify.HUSH } }; assertTrue(said().isEmpty()); assertFalse(wait { Repo.callings() }.single().let { it.rung > 0 }); val q = Repo.settings.value.quiet; assertEquals(q.to, Specials.planned!!.ist().let { it.hour * 60 + it.minute }); hour(24 + q.to / 60, q.to % 60 + 1); one(); assertEquals(1, wait { Repo.callings() }.single().rung)
     }
     @Test fun itComesAgainAndThenBookingOpens() {
-        come(post(pair)); one(); hour(17, 31); until("told again") { said().any { "Not seen yet" in title(it) } }; hour(20, 5); assertEquals(3, wait { Repo.callings() }.single().rung); hour(24 + 7, 51); until("the reminder") { said().any { "Booking opens in" in title(it) } }; Thread.sleep(700); shot("special-booking"); dev.openNotification(); Thread.sleep(1500); shot("special-booking-shade"); dev.pressHome()
+        hour(18); come(post(pair)); one(); hour(18, 31); until("told again") { said().any { "Not seen yet" in title(it) } }; hour(21, 5); assertEquals(3, wait { Repo.callings() }.single().rung); hour(24 + 7, 51); until("the reminder") { said().any { "Booking opens in" in title(it) } }; Thread.sleep(700); shot("special-booking"); dev.openNotification(); Thread.sleep(1500); shot("special-booking-shade"); dev.pressHome()
         hour(24 + 8, 1); until("it has begun") { nm.activeNotifications.any { "Booking is open" in it.notification.extras.getCharSequence("android.title").toString() } }; assertTrue("nothing more to say", wait { Repo.callings() }.isEmpty()); assertNull(Specials.planned)
     }
     @Test fun puttingItAwayIsAnAnswer() { come(post(pair)); one().deleteIntent.send(); until("noted") { wait { Repo.callings() }.singleOrNull()?.seen == true }; assertEquals("only the booking is left", "2027-01-05T07:50", Specials.planned!!.ist().toLocalDateTime().toString()) }
