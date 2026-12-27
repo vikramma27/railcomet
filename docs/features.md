@@ -20,6 +20,7 @@
 | Feature | Checked by | Live |
 |---|---|---|
 | Where the train is, delay, expected times | `staleOldAndTimetableOnlyAreNeverCurrent`, `sourcesThatDisagreeShowBoth` (phone), `StatusTest` (rules) | Yes, from third-party services |
+| Platform and coach side by side, on Home, on the ticket, in the list of tickets and on the platform page | `thePlatformStandsBesideTheCoach` (phone) | Yes. Each says whether it is announced, expected or usual |
 | Platform and its changes | `thePlatformSaysHowSureItIs`, `aLateChangeOfPlatformIsTold` (phone), `PlatformsTest` (rules) | Yes. "Expected" until the station's board announces it |
 | Following the train without internet: GPS, phone masts, timetable | `gpsGuidesAndRingsAtTheDistance`, `mastsTakeOverInATunnelAndTheTimetableAfterThat` (phone), `JourneyTest` (rules) | Not on a real ride |
 | Alarm before your stop | `TripTest`, all of it, and the restart run with and without a PIN (phone) | Not on a real ride |

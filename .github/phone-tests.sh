@@ -2,7 +2,9 @@
 # Installs the app on GitHub's Android phone, runs the phone tests given in $PART and collects screenshots.
 set -u
 PKG=io.github.vikramma27.railcomet; OUT=phone-out; mkdir -p $OUT; BAD=0
-clock() { adb root >/dev/null 2>&1; adb wait-for-device; adb shell settings put global auto_time 0; adb shell settings put global auto_time_zone 0; adb shell setprop persist.sys.timezone Asia/Kolkata; adb shell cmd alarm set-timezone Asia/Kolkata >/dev/null 2>&1; adb shell date @1799062200 >/dev/null; adb shell date; }
+clock() { adb root >/dev/null 2>&1; adb wait-for-device; adb shell settings put global auto_time 0; adb shell settings put global auto_time_zone 0; adb shell setprop persist.sys.timezone Asia/Kolkata; adb shell cmd alarm set-timezone Asia/Kolkata >/dev/null 2>&1; at 1799062200; adb shell date; }
+# Right after "adb root" the phone may still refuse a new time. The tests are worth nothing on another day, so it is asked until it has taken it.
+at() { for i in $(seq 1 20); do adb shell date @$1 >/dev/null 2>&1; n=$(adb shell date +%s | tr -d '\r'); [ "${n:-0}" -ge "$1" ] && [ "${n:-0}" -lt $(($1 + 60)) ] && return 0; sleep 2; adb root >/dev/null 2>&1; adb wait-for-device; done; echo "The phone does not take the test's date"; exit 1; }
 # run <name> <class>: one round of tests; fails unless Android says OK. If a test takes the app down, the tests after it still run.
 run() {
   local f="$OUT/$1.txt" skip="" again=0 t; : > "$f"
@@ -53,7 +55,7 @@ case "${PART:-look}" in
     for i in $(seq 1 40); do adb shell dumpsys alarm | grep -qF "walarm*:early" && break; sleep 3; done
     adb shell dumpsys alarm | grep -E "$PKG|walarm\*:early" | head -20 | tee $OUT/alarms-while-locked.txt; grep -qF "walarm*:early" $OUT/alarms-while-locked.txt || { echo "PROBLEM: no alarm while the phone is still locked"; BAD=1; }
     # Four hours later, a few minutes before Madurai.
-    adb shell date @1799076600 >/dev/null; for i in $(seq 1 30); do adb shell dumpsys activity services $PKG | grep -q RingService && break; sleep 2; done
+    at 1799076600; for i in $(seq 1 30); do adb shell dumpsys activity services $PKG | grep -q RingService && break; sleep 2; done
     adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground" | head -6 | tee $OUT/ringing-while-locked.txt; grep -q RingService $OUT/ringing-while-locked.txt || { echo "PROBLEM: the alarm did not ring on the locked phone"; BAD=1; }
     sleep 4; adb exec-out screencap -p > $OUT/ringing-while-locked.png
     # Whoever is awake must be able to stop it without typing the PIN first.

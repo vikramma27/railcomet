@@ -71,7 +71,7 @@ private fun big(v: Planner.Outlook, s: Step, now: Instant): Big { val o = v.o; v
 private fun ink(t: Tone) = when (t) { Tone.BAD -> Color(0xffff9d94); Tone.LATE -> Gold; else -> Color.White }
 @Composable fun PlanHead(ui: Ui, pg: Page) { val v = Plans.now?.takeIf { it.o.id == pg.a || it.o.tickets.any { k -> k.id == pg.a } }; val o = v?.o; val x = o?.let { Ahead.mixedUp(it, Repo.stations) }
     NavHead(o?.from?.label ?: t("The day you travel", "பயண நாள்"), v?.f?.link?.a?.to?.takeIf { it.code != o!!.from.code }?.let { t("Change station: you arrive at ${it.label}", "நிலையம் மாறவும்: வருகை ${it.label}") } ?: x?.takeIf { v?.f?.link == null }?.let { t("Not ${it.label}", "${it.label} அல்ல") }); if (v == null) return; val b = big(v, Ahead.step(o!!, v.f.copy(now = ui.now), Repo.stations), ui.now)
-    Column(Modifier.padding(start = 6.dp, end = 6.dp, top = 10.dp).semantics(true) { liveRegion = LiveRegionMode.Polite }) { Txt(b.label, size = 16.5f, w = 600, c = ink(b.tone), shadow = true, max = 2); Roll(b.value, size = 46f, w = 800, c = ink(b.tone), tight = true, lh = 1.05f, shadow = true); Txt(b.line, size = 15.5f, w = 500, c = Color.White, shadow = true, max = 3) } }
+    Column(Modifier.padding(top = 10.dp).semantics(true) { liveRegion = LiveRegionMode.Polite }) { Txt(b.label, size = 16.5f, w = 600, c = ink(b.tone), shadow = true, max = 2); Roll(b.value, size = 46f, w = 800, c = ink(b.tone), tight = true, lh = 1.05f, shadow = true); Txt(b.line, size = 15.5f, w = 500, c = Color.White, shadow = true, max = 3) } }
 
 // ---- The line of the day
 private class Point(val at: Instant?, val title: String, val sub: String?, val tone: Tone = Tone.OK, val go: (() -> Unit)? = null, val say: String? = null)
