@@ -163,7 +163,10 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
     private fun aside(a: Alert, e: RailEvent, title: String) = if (rank(e.source.label) < rank(a.source.label) && says(e) != says(a)) Decision(a.copy(events = heard(a, e), conflict = "${e.source.name}: $title"), false, false, "conflict")
         else Decision(a.copy(events = heard(a, e), also = if (says(e) == says(a)) also(a, e, a.source) else a.also), false, false, "older")
     /** The words of an alert that lost some of its days. */
-    private fun less(was: Alert, now: Alert): Alert { fun say(a: Alert) = span(a.days.map { LocalDate.parse(it) }); return now.copy(body = if (say(was) in was.body) was.body.replace(say(was), say(now)) else listOfNotNull(now.train, say(now)).joinToString(", ")) }
+    private fun less(was: Alert, now: Alert): Alert {
+        fun say(a: Alert) = span(a.days.map { LocalDate.parse(it) })
+        return now.copy(body = if (say(was) in was.body) was.body.replace(say(was), say(now)) else listOfNotNull(now.train, say(now)).joinToString(", "))
+    }
 
     /** What a rumour may get wrong at the traveller's cost. */
     private val REPORTED = setOf(Kind.CANCELLED, Kind.PARTLY, Kind.DIVERTED, Kind.RESCHEDULED, Kind.REGULATED, Kind.DELAYED, Kind.RESTORED, Kind.PLATFORM)
