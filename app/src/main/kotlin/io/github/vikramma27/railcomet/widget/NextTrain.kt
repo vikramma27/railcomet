@@ -51,7 +51,7 @@ class NextTrain : GlanceAppWidget() {
     private class Facts(val top: String, val title: String, val line: String?, val share: Float?, val age: String, val go: String)
     private fun facts(): Facts { val now = Repo.now(); val m = Repo.mine(now); val x = m?.let { Repo.tt.train(it.train, it.start) }; val (h, p) = headline(now, true, null); if (m == null || x == null) return Facts("Railcomet", h, p, null, t("Tap to open", "திறக்கத் தட்டவும்"), "home"); val s = Repo.statusOf(x, m.start, now)
         // A widget can sit unchanged for a while, so it says when it was drawn as well.
-        return Facts("${x.name}, ${x.no}", h, p, if (s.phase == Phase.ON) s.share else null, says(s, now) + " " + t("Shown at ${hm(now)}", "காட்டிய நேரம் ${hm(now)}"), "train:${x.no}") }
+        return Facts("${x.name}, ${x.no}", h, p, if (s.phase == Phase.ON) s.share else null, says(s, now).trimEnd('.') + ". " + t("Shown at ${hm(now)}", "காட்டிய நேரம் ${hm(now)}"), "train:${x.no}") }
     companion object { fun refresh(c: Context) { Repo.scope.launch { runCatching { NextTrain().updateAll(c) } } } }
 }
 class NextTrainReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = NextTrain() }

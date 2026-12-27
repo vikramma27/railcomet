@@ -9,6 +9,7 @@ import io.github.vikramma27.railcomet.gl.*
 import io.github.vikramma27.railcomet.trip.Journeys
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import railcomet.core.*
 import java.time.LocalDate
@@ -44,7 +45,7 @@ class Director(private val ui: Ui, private val stage: Stage) {
         return out.values.toList()
     }
     private fun day(s: String?): LocalDate? = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    private fun tags(codes: Collection<String>, hot: String?, hi: Float, lo: Float) = stage.tags(codes.distinct().mapNotNull { c -> Repo.stations[c]?.let { Tag(it.label.replace("Chennai Egmore", "Chennai").replace(" Junction", ""), it.lat, it.lon, c == hot) } }.sortedByDescending { it.hot }, hi, lo)
+    private fun tags(codes: Collection<String>, hot: String?, hi: Float, lo: Float) = stage.tags(codes.distinct().mapNotNull { c -> Repo.stations[c]?.let { Tag(town(it.code), it.lat, it.lon, c == hot) } }.sortedByDescending { it.hot }.distinctBy { it.text }, hi, lo)
     private val big = listOf("MS", "MDU", "TPJ", "SBC", "CBE", "TEN", "VM", "SA", "RMM", "NCJ", "PDY")
     private fun calm() { stage.pillars(emptyList()); stage.dome(null); stage.beams("", 0); stage.alarm(0f) }
 
@@ -52,15 +53,17 @@ class Director(private val ui: Ui, private val stage: Stage) {
         stage.clock(clockMin()); val now = ui.now; if (!pg.p.world) stage.platform(null)
         when (pg.p) {
             P.HOME -> { calm(); val m = Repo.mine(now); val l = running(); val main = m?.let { x -> Repo.tt.train(x.train, x.start) }?.let { it to Repo.statusOf(it, m.start, now) }
-                stage.trains(listOfNotNull(main?.let { comet(it.first, it.second, true, true) }) + l.filter { it.first.no != main?.first?.no }.mapNotNull { comet(it.first, it.second, main == null) }); stage.look(Look(11.2, 79.05, 14.2f, 36f, 22f, .335f)); tags(big, null, hi, lo) }
+                stage.trains(listOfNotNull(main?.let { comet(it.first, it.second, true, true) }) + l.filter { it.first.no != main?.first?.no }.mapNotNull { comet(it.first, it.second, main == null) }); stage.look(home); tags(big, null, hi, lo)
+                // The first look on a day of travel falls from the sky to the train, then goes back to the whole state.
+                val today = now.ist().toLocalDate().toString(); if (main != null && !ui.still && (main.second.phase == Phase.ON || m.start.toString() == today) && Repo.memory.value.shown != today) { Repo.scope.launch { Repo.remember { it.copy(shown = today) } }; near(main.first, main.second, if (main.second.phase == Phase.ON) null else main.first.stops.first().c)?.let { stage.fall(it) } } }
             P.ROUTE -> { calm(); val (a, b) = Nav.route; val d = day(pg.c) ?: now.ist().toLocalDate(); val l = Seen.rides(a, b, d).map { it.train to Repo.statusOf(it.train, it.start, now) }.filter { it.second.phase == Phase.ON }; val line = path(listOf(a, b)); val r = Repo.route(listOf(a, b))
                 val c = l.take(14).mapIndexedNotNull { i, (x, s) -> comet(x, s, i == 0) }; stage.trains(c.ifEmpty { listOfNotNull(line?.let { Comet("line", it, 0.0, mapColor(Tone.OK, dayMap), true, noHead = true) }) })
-                if (r != null) frame(r.at(0.0), r.at(r.length), r.at(r.length / 2)); val far = r?.stops.orEmpty().map { it.first }; tags(listOf(a, b) + l.flatMap { it.first.stops.map { s -> s.c } }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(4).map { it.key } + far, null, hi, lo) }
-            P.TRAIN, P.SEATS -> { calm(); val x = Repo.tt.train(pg.a) ?: return@withContext wide(); val s = Repo.statusOf(x, if (pg.p == P.TRAIN) day(pg.b) else null, now); stage.trains(listOfNotNull(comet(x, s, true, true)) + running().filter { it.first.no != x.no }.mapNotNull { comet(it.first, it.second) }); fly(x, s, focus ?: if (s.phase == Phase.ON) null else if (s.phase == Phase.DONE) x.stops.last().c else x.stops.first().c); tags(x.stops.map { it.c }, focus, hi, lo) }
+                if (r != null) stage.fit(line(r, 1.5f), listOf(r.at(0.0), r.at(r.length), r.at(r.length / 2)), hi, lo); val far = r?.stops.orEmpty().map { it.first }; tags(listOf(a, b) + l.flatMap { it.first.stops.map { s -> s.c } }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(4).map { it.key } + far, null, hi, lo) }
+            P.TRAIN, P.SEATS -> { calm(); val x = Repo.tt.train(pg.a) ?: return@withContext wide(); val s = Repo.statusOf(x, if (pg.p == P.TRAIN) day(pg.b) else null, now); stage.trains(listOfNotNull(comet(x, s, true, true)) + running().filter { it.first.no != x.no }.mapNotNull { comet(it.first, it.second) }); val whole = Repo.route(x)?.takeIf { pg.p == P.TRAIN && s.phase == Phase.DONE && s.real && focus == null }; if (whole != null) stage.fit(line(whole, 1.5f), listOf(whole.at(0.0), whole.at(whole.length), whole.at(whole.length / 2)), hi, lo) else fly(x, s, focus ?: if (s.phase == Phase.ON) null else if (s.phase == Phase.DONE) x.stops.last().c else x.stops.first().c); tags(x.stops.map { it.c }, focus, hi, lo) }
             P.PLATFORM, P.TICKETS, P.TICKET -> ground(pg)
             P.ALARM -> { calm(); val x = Repo.tt.train(pg.a) ?: return@withContext wide(); val live = Journeys.now.value?.takeIf { it.trip.train == x.no }; val trip = live?.trip ?: Repo.trips.value.firstOrNull { it.train == x.no }; val s = Repo.statusOf(x, trip?.let { LocalDate.parse(it.start) }, now); val r = Repo.route(x) ?: return@withContext wide(); val stop = trip?.plan?.stop ?: pg.c ?: x.stops.last().c; val at = r.km(stop) ?: r.length
                 val km = live?.where?.km ?: Repo.roadKm(x, r, s.km); val base = comet(x, s, true, true); stage.trains(listOfNotNull(base?.let { if (live != null) it.copy(km = km, noHead = false, ghost = live.where.guide == Guide.TIMETABLE) else it })); val p = r.at(if (s.phase == Phase.ON || live != null) km else (at - 120).coerceAtLeast(0.0)); val q = r.at(at); val gap = kotlin.math.hypot(mx(p[1]) - mx(q[1]), p[0] - q[0]).toFloat()
-                stage.look(Look((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, maxOf(2.6f, gap * 3.3f), 34f, 205f, .3f)); val guide = live?.where?.guide; if (trip?.plan?.on != false) stage.dome(Dome(q[0], q[1], (trip?.plan?.km ?: Repo.settings.value.alarmKm), if (guide == Guide.TOWER) 0xffb02e else if (guide == Guide.TIMETABLE) 0xff8a5c else 0xffd27a)); tags(x.stops.map { it.c }, stop, hi, lo); if (guide == Guide.TOWER) { delay(350); stage.beams(x.no, 4) } }
+                val wide = (trip?.plan?.km ?: Repo.settings.value.alarmKm) / 111; stage.fit(Look((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, maxOf(2.2f, gap * 1.9f), 34f, 205f, .3f), listOf(p, q) + listOf(0.0 to wide, 0.0 to -wide, wide to 0.0, -wide to 0.0).map { (a, b) -> doubleArrayOf(q[0] + a, q[1] + b) }, hi, lo); val guide = live?.where?.guide; if (trip?.plan?.on != false) stage.dome(Dome(q[0], q[1], (trip?.plan?.km ?: Repo.settings.value.alarmKm), if (guide == Guide.TOWER) 0xffb02e else if (guide == Guide.TIMETABLE) 0xff8a5c else 0xffd27a)); tags(x.stops.map { it.c }, stop, hi, lo); if (guide == Guide.TOWER) { delay(350); stage.beams(x.no, 4) } }
             P.LOCAL -> { calm(); val metro = pg.a == "metro"; val c = if (metro) Repo.metro else Repo.city; val own = if (metro) c.stations.associateBy { it.code } else emptyMap()
                 val l = c.lines.mapIndexedNotNull { i, g -> val r = if (metro) cityRoute(g, own) else Repo.route(via(g)); r?.let { Comet("city${g.id}", paths.getOrPut("city|${g.id}") { ScenePath(it) }, 0.0, lineColor(g, i), pg.b == null || pg.b == g.id, noHead = true) } }; stage.trains(l); stage.look(if (metro) Look(13.05, 80.2, 1.5f, 42f, 8f, .31f) else Look(13.03, 80.08, 2.7f, 40f, 8f, .31f))
                 if (metro) stage.tags(c.lines.flatMap { listOf(it.stations.first(), it.stations.last()) }.distinct().mapNotNull { own[it] }.map { Tag(it.label, it.lat, it.lon) }, hi, lo) else tags(listOf("MSB", "TBM", "CGL", "AVD", "AJJ", "GPD", "TRL"), null, hi, lo) }
@@ -69,17 +72,34 @@ class Director(private val ui: Ui, private val stage: Stage) {
                 val r = x?.let { Repo.route(it) }; val cut = if (a.kind == Kind.PARTLY && r != null) r.km(a.from ?: "")?.let { p -> r.km(a.to ?: "")?.let { q -> minOf(p, q) to maxOf(p, q) } } else null; stage.trains(listOfNotNull(base?.copy(color = tone, broken = a.kind == Kind.CANCELLED && a.state != AlertState.RESTORED, dead = a.kind == Kind.CANCELLED, cut = cut))); stage.pillars(listOfNotNull(at?.let { Pillar(it[0], it[1], tone, 1.2f) })); if (at != null) stage.look(Look(at[0], at[1], 4.6f, 26f, 12f, .3f)) else wide(); tags(if (x != null) x.stops.map { it.c } else big, null, hi, lo) }
             P.SEARCH, P.NEARBY -> { stage.dome(null); stage.beams("", 0); stage.alarm(0f); val hit = found; val t = Repo.tt.train(foundTrain); val s = t?.let { Repo.statusOf(it, null, now) }; stage.trains(if (t != null && hit.isEmpty()) listOfNotNull(comet(t, s!!, true, true)) else running().mapNotNull { comet(it.first, it.second) })
                 stage.pillars(hit.mapNotNull { c -> Repo.stations[c]?.let { Pillar(it.lat, it.lon, 0xffd27a, 1.2f) } }); val one = hit.singleOrNull()?.let { Repo.stations[it] }; stage.look(if (one != null) Look(one.lat, one.lon, 3.6f, 26f, 15f, .3f) else if (pg.p == P.NEARBY && hit.isNotEmpty()) Repo.stations[hit[0]]!!.let { Look(it.lat, it.lon, 2.2f, 34f, 12f, .3f) } else Look(11.1, 78.9, 9.8f, 25f, 10f, .3f)); tags(hit.ifEmpty { big }, hit.firstOrNull(), hi, lo) }
-            P.SPEED -> { calm(); wide() }
+            P.SPEED -> { calm(); val live = Journeys.now.value; val x = live?.let { Repo.tt.train(it.trip.train) }; val r = x?.let { Repo.route(it) }; val c = x?.let { comet(it, Repo.statusOf(it, day(live.trip.start), now), true, true) }; if (live == null || r == null || c == null) wide() else { stage.trains(listOf(c.copy(km = live.where.km, noHead = false, ghost = live.where.guide == Guide.TIMETABLE))); val p = r.at(live.where.km); stage.look(Look(p[0], p[1], 2.5f, 27f, c.path.heading(c.path.at(live.where.km)) + 24f, .3f, 2.3f)); tags(x.stops.map { it.c }, live.trip.plan.stop, hi, lo) } }
             else -> { calm(); stage.trains(running().mapNotNull { comet(it.first, it.second) }); stage.look(Look(10.2, 79.2, 13f, 20f, -14f, .25f)); stage.tags(emptyList(), hi, lo) }
         }
     }
     /** What the search box has matched, so the stations light up while typing. */
     @Volatile var found: List<String> = emptyList(); @Volatile var foundTrain: String? = null
     private fun mx(lon: Double) = lon * .98
+    private val home = Look(11.2, 79.05, 14.2f, 36f, 22f, .335f)
+    /** The train on its line, near enough to see it. */
+    private fun near(x: Train, s: Status, stop: String?): Look? { val r = Repo.route(x) ?: return null; val km = stop?.let { r.km(it) } ?: Repo.roadKm(x, r, s.km); val p = r.at(km); val sp = path(x.stops.map { it.c }) ?: return null; return Look(p[0], p[1], if (stop != null) 2.1f else 2.5f, if (stop != null) 23f else 27f, sp.heading(sp.at(km)) + 24f, .29f, 2.3f) }
+    /** Straight above a station, the last thing seen before the clouds. */
+    private fun above(s: Station, head: Float) = Look(s.lat, s.lon, .6f, 55f, head, .33f, 3.2f)
+    val arrival get() = stage.arrival; fun hurry() = stage.hurry(); fun landed(no: String) = stage.landed(no)
+    fun pulse(a: Alert) { place(a)?.let { stage.light(it[0], it[1], mapColor(toneOf(a.kind), dayMap), if (a.kind.urgent) 1f else .7f) } }
+    /** The line a train has travelled lights up once, from its start to its end. */
+    suspend fun finish(no: String) { if (ui.still) return; delay(1400); stage.play("done", no) {} }
+    /** Gets the views for the five steps ready, for a finger that is about to slide along them. */
+    suspend fun grab() = withContext(Dispatchers.Default) {
+        val m = Repo.mine(ui.now); val no = Nav.train ?: m?.train; val x = Repo.tt.train(no); val s = x?.let { Repo.statusOf(it, null, ui.now) }; val code = Nav.station ?: (if (no == m?.train) m?.from else null) ?: x?.stops?.firstOrNull()?.c ?: Nav.route.first; val st = Repo.stations[code]
+        val far = Repo.route(listOf(Nav.route.first, Nav.route.second))?.let { line(it, 2.35f) } ?: home; val train = if (x != null && s != null) near(x, s, if (s.phase == Phase.ON) null else x.stops.first().c) else null; val mid = train ?: st?.let { Look(it.lat, it.lon, 2.5f, 27f, 22f, .29f) } ?: far
+        val rake = no?.let { (Seen.coaches[it] as? Ok)?.kept?.data?.coaches }.orEmpty().map(::plate); val seat = Repo.tickets.value.firstOrNull { it.train == no && !it.cancelled && it.seat != null }?.takeIf { ui.open }; val name = seat?.seat?.coach ?: ""; val list = if (rake.isNotEmpty()) rake else listOf("ENG", "", name, "")
+        stage.prepare(listOf(home, far, mid, st?.let { above(it, mid.head) } ?: mid), Platform(st?.name ?: "", st?.ta, list, if (rake.isNotEmpty()) coachAt(rake, no!!) else 2, seat?.cls ?: coachClass(name.ifEmpty { list.getOrNull(2) }), seat?.seat?.berth?.toIntOrNull(), Platform.Mode.PLATFORM, true, seat != null))
+    }
+    fun scrub(v: Float?) = stage.scrub(v)
     private fun wide() = stage.look(Look(11.1, 78.9, 9.8f, 25f, 10f, .3f))
-    /** Frames a whole line, looking along it towards its end. */
-    private fun frame(a: DoubleArray, b: DoubleArray, mid: DoubleArray) { val dx = mx(b[1]) - mx(a[1]); val dy = b[0] - a[0]; val d = kotlin.math.hypot(dx, dy).toFloat(); val la = (a[0] + b[0]) / 2; val lo = (a[1] + b[1]) / 2; stage.look(Look(la * .7 + mid[0] * .3, lo * .7 + mid[1] * .3, (d * 2.35f).coerceIn(.9f, 15f), 34f, if (dx > 0) 28f else 32f, .3f)) }
-    private fun fly(x: Train, s: Status, stop: String?) { val r = Repo.route(x) ?: return wide(); val km = stop?.let { r.km(it) } ?: Repo.roadKm(x, r, s.km); val p = r.at(km); val sp = path(x.stops.map { it.c })!!; stage.look(Look(p[0], p[1], if (stop != null) 2.1f else 2.5f, if (stop != null) 23f else 27f, sp.heading(sp.at(km)) + 24f, .29f, 2.3f)) }
+    /** A whole line, seen along it towards its end. */
+    private fun line(r: Route, by: Float): Look { val a = r.at(0.0); val b = r.at(r.length); val mid = r.at(r.length / 2); val dx = mx(b[1]) - mx(a[1]); val dy = b[0] - a[0]; val d = kotlin.math.hypot(dx, dy).toFloat(); val la = (a[0] + b[0]) / 2; val lo = (a[1] + b[1]) / 2; return Look(la * .7 + mid[0] * .3, lo * .7 + mid[1] * .3, (d * by).coerceIn(.9f, 15f), 34f, if (dx > 0) 28f else 32f, .3f) }
+    private fun fly(x: Train, s: Status, stop: String?) = near(x, s, stop)?.let { stage.look(it) } ?: wide()
     private fun via(l: CityLine): List<String> { val k = l.stations.filter { Repo.net.has(it) }; return if (k.size < 2) l.stations else listOf(k.first()) + k.drop(1).dropLast(1).filterIndexed { i, _ -> i % 5 == 2 } + k.last() }
     private fun cityRoute(l: CityLine, own: Map<String, Station>): Route? { val p = l.stations.mapNotNull { own[it] }; return if (p.size < 2) null else Route(p.map { doubleArrayOf(it.lat, it.lon) }, emptyList()) }
     /** Where on the map an alert belongs. */
@@ -87,22 +107,25 @@ class Director(private val ui: Ui, private val stage: Stage) {
         val c = a.skips.firstOrNull() ?: a.from ?: Repo.tt.train(a.train)?.let { x -> x.stops.getOrNull(x.stops.size / 2)?.c }; Repo.stations[c]?.let { return doubleArrayOf(it.lat, it.lon) }
         val words = Fuzzy.norm(a.title); return big.firstOrNull { c2 -> Repo.stations[c2]?.let { s -> words.contains(Fuzzy.norm(s.name).substringBefore(' ')) } == true }?.let { Repo.stations[it]!! }?.let { doubleArrayOf(it.lat, it.lon) }
     }
-    private var before: String? = null
+    /** Arrivals that have been played, because each is worth seeing once. */
+    private val played = HashSet<String>()
     private fun ground(pg: Page) {
         stage.clock(clockMin()); val t = if (pg.p == P.PLATFORM) null else if (pg.p == P.TICKET) Repo.tickets.value.firstOrNull { it.id == pg.a } else null
         if (pg.p == P.PLATFORM) {
-            val st = Repo.stations[pg.a]; val no = pg.b; val rake = no?.let { (Seen.coaches[it] as? Ok)?.kept?.data }; val list = rake?.coaches.orEmpty(); val stops = no != null && Repo.tt.train(no)?.stop(pg.a ?: "") != null; val train = list.isNotEmpty() && stops; val key = "${pg.a}|$no|$train"
-            stage.platform(Platform(st?.name ?: pg.a ?: "", st?.ta, if (train) list.map(::plate) else listOf("ENG", "", ""), if (train) coachAt(list, no!!) else 1, null, null, if (train) Platform.Mode.PLATFORM else Platform.Mode.BOARD, train, false, train && key != before), if (train) .305f else .33f); before = key; stage.seatTag(null); return
+            val st = Repo.stations[pg.a]; val no = pg.b; val rake = no?.let { (Seen.coaches[it] as? Ok)?.kept?.data }; val list = rake?.coaches.orEmpty(); val stops = no != null && Repo.tt.train(no)?.stop(pg.a ?: "") != null; val x = Repo.tt.train(no); val train = list.isNotEmpty() && stops && passed(x!!, pg.a!!, ui.now) == null; val new = train && played.add("${pg.a}|$no"); val head = x?.let { y -> path(y.stops.map { it.c })?.let { sp -> Repo.route(y)?.km(pg.a ?: "")?.let { sp.heading(sp.at(it)) + 24f } } } ?: 22f
+            stage.platform(Platform(st?.name ?: pg.a ?: "", st?.ta, if (train) list.map(::plate) else listOf("ENG", "", ""), if (train) coachAt(list, no!!) else 1, null, null, if (train) Platform.Mode.PLATFORM else Platform.Mode.BOARD, train, false, new), if (train) .36f else .33f, st?.let { above(it, head) }); stage.seatTag(null); return
         }
         // Before unlocking, the scene says nothing about the ticket.
         val seat = t?.seat?.takeIf { ui.open }; val st = Repo.stations[t?.from]?.takeIf { ui.open }; val rake = t?.train?.let { (Seen.coaches[it] as? Ok)?.kept?.data?.coaches }.orEmpty().map(::plate); val name = seat?.coach ?: ""; val list = if (seat != null && name in rake) rake else listOf("ENG", "", name, ""); val i = list.indexOf(name).coerceAtLeast(1)
-        stage.platform(Platform(st?.name ?: "", st?.ta, list, if (seat != null) i else 2, t?.cls ?: coachClass(name), seat?.berth?.toIntOrNull(), Platform.Mode.SEAT, true, seat != null), .3f); before = null; stage.seatTag(seat?.berth?.let { t("Seat $it", "இருக்கை $it") })
+        stage.platform(Platform(st?.name ?: "", st?.ta, list, if (seat != null) i else 2, t?.cls ?: coachClass(name), seat?.berth?.toIntOrNull(), Platform.Mode.SEAT, true, seat != null && t?.cancelled != true), .3f, st?.let { above(it, 22f) }); stage.seatTag(seat?.berth?.let { t("Seat $it", "இருக்கை $it") }, t?.cancelled == true)
     }
 
+    /** The places a notice names, in its own order, so that a train nobody has a timetable for still has a line on the map. */
+    private fun named(a: Alert): List<String> { if (a.from != null && a.to != null) return listOf(a.from!!, a.to!!); val words = " " + Fuzzy.norm(a.title + " " + a.original) + " "; return (big + listOf("KPD", "ED", "VPT", "DG", "TJ", "KMU")).mapNotNull { c -> val w = Repo.stations[c]?.let { Fuzzy.norm(town(c).takeIf { !Lang.tamil } ?: it.name).substringBefore(' ') }?.takeIf { it.length > 4 }; val i = if (w == null) -1 else words.indexOf(" $w"); if (i < 0) null else c to i }.sortedBy { it.second }.map { it.first }.distinct().take(5) }
     /** The camera work for a full-screen moment. [hit] runs on the beat when the words land. */
     suspend fun moment(m: Moment, hit: () -> Unit) = withContext(Dispatchers.Default) {
-        stage.platform(null); calm(); stage.tags(emptyList(), 0f, 0f); val x = Repo.tt.train(m.train) ?: Repo.alerts.value.firstOrNull { it.train == m.train }?.let { a -> if (a.from != null && a.to != null) Train(m.train ?: "?", "", stops = listOf(Stop(a.from!!, 0, 0, 0.0), Stop(a.to!!, 60, 60, 1.0))) else null }
-        val p = x?.let { path(it.stops.map { s -> s.c }) }; if (x == null || p == null) { wide(); if (!ui.still) delay(700); stage.alarm(if (m.kind == "cancel") 1f else .35f, if (m.kind == "cancel") 0xff2414 else m.color); withContext(Dispatchers.Main) { hit() }; return@withContext }
+        stage.platform(null); calm(); stage.tags(emptyList(), 0f, 0f); val a = m.go?.a?.let { k -> Repo.alerts.value.firstOrNull { it.key == k } } ?: Repo.alerts.value.firstOrNull { it.train != null && it.train == m.train }; val x = Repo.tt.train(m.train) ?: a?.let { named(it) }?.takeIf { it.size > 1 }?.let { c -> Train(m.train ?: a.key, "", stops = c.mapIndexed { i, s -> Stop(s, i * 60, i * 60, i.toDouble()) }) }
+        val p = x?.let { path(it.stops.map { s -> s.c }) }; if (x == null || p == null) { stage.trains(emptyList()); wide(); if (!ui.still) delay(700); stage.alarm(if (m.kind == "cancel") 1f else .35f, if (m.kind == "cancel") 0xff2414 else m.color); withContext(Dispatchers.Main) { hit() }; return@withContext }
         val r = Repo.route(x)!!; val s = Repo.statusOf(x, null, ui.now); val km = if (m.kind == "special") r.length else if (s.phase == Phase.ON) Repo.roadKm(x, r, s.km) else r.length * .32; val c = Comet(x.no, p, km, mapColor(Tone.OK, dayMap), true, true); stage.trains(listOf(c)); val f = r.at(if (m.kind == "special") r.length * .42 else km); val h = p.heading(p.at(km))
         stage.look(Look(f[0], f[1], if (m.kind == "special") 5.4f else 2.3f, if (m.kind == "special") 27f else 21f, if (m.kind == "special") 24f else h + if (m.kind == "cancel") -30f else 28f, .3f, 2.6f)); if (!ui.still) delay(900)
         stage.trains(listOf(c.copy(broken = m.kind == "cancel", color = m.color))); stage.play(m.kind, x.no) { stage.alarm(if (m.kind == "cancel") 1f else .35f, if (m.kind == "cancel") 0xff2414 else m.color); hit() }

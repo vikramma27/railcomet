@@ -11,6 +11,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
@@ -19,6 +21,7 @@ import io.github.vikramma27.railcomet.MainActivity
 import io.github.vikramma27.railcomet.R
 import io.github.vikramma27.railcomet.data.Db
 import io.github.vikramma27.railcomet.data.Repo
+import io.github.vikramma27.railcomet.ui.Ui
 import railcomet.core.*
 import java.time.Instant
 
@@ -44,21 +47,30 @@ object Notify {
     fun cancel(c: Context, id: Int) = c.getSystemService(NotificationManager::class.java).cancel(id)
     fun base(c: Context, ch: String) = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_comet).setColor(0xffffbe3d.toInt())
 
-    private fun build(c: Context, d: Decision): Notification {
+    /** The app itself while it is in front of the owner. News is then shown inside it, and the notification waits quietly in the shade. */
+    @Volatile var here: Ui? = null
+    private val handler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
+    /** What a notification would have sounded and felt like, by the same rules: the channel's own choice, the phone's silent switch and Do Not Disturb. */
+    private fun chime(c: Context, id: String) { val m = c.getSystemService(NotificationManager::class.java); val k = m.getNotificationChannel(id) ?: return; if (!allowed(c) || !m.areNotificationsEnabled() || k.importance < NotificationManager.IMPORTANCE_DEFAULT || m.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return; val mode = c.getSystemService(AudioManager::class.java).ringerMode
+        if (mode == AudioManager.RINGER_MODE_NORMAL) runCatching { k.sound?.let { s -> RingtoneManager.getRingtone(c, s)?.apply { k.audioAttributes?.let { audioAttributes = it }; play() } } }; if (mode != AudioManager.RINGER_MODE_SILENT && (k.shouldVibrate() || mode == AudioManager.RINGER_MODE_VIBRATE)) runCatching { c.getSystemService(android.os.Vibrator::class.java).vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 180, 120, 180), -1)) } }
+    private fun channel(d: Decision) = if (!d.sound) HUSH else if (d.alert.kind == Kind.SPECIAL) NEWS else if (d.alert.kind.urgent) URGENT else LATE
+    private fun inside(c: Context, d: Decision): Boolean { val u = here ?: return false; if (d.notify) handler.post { u.card = d.alert; if (d.sound) chime(c, channel(d)) }; return true }
+
+    private fun build(c: Context, d: Decision, quiet: Boolean): Notification {
         val a = d.alert; val now = Repo.now(); val at = instant(a.eventAt); val src = Age.source(a.source, at, now)
-        val ch = if (!d.sound) HUSH else if (a.kind == Kind.SPECIAL) NEWS else if (a.kind.urgent) URGENT else LATE
+        val ch = channel(d)
         val lines = listOfNotNull(if (a.train == null) null else a.body, if (a.late) t("This is late news.", "இது தாமதமாக வந்த செய்தி.") else null, a.conflict?.let { t("Another source differs. $it", "வேறு மூலம் மாறுபடுகிறது. $it") }, src).joinToString("\n")
-        val b = base(c, ch).setContentTitle(a.title).setContentText(if (a.train == null) src else a.body).setStyle(NotificationCompat.BigTextStyle().bigText(lines)).setContentIntent(open(c, "alert:${a.key}", a.notif)).setAutoCancel(true).setOnlyAlertOnce(!d.notify).setGroup(GROUP).setSubText(Age.label(a.source.label)).setCategory(NotificationCompat.CATEGORY_STATUS)
+        val b = base(c, ch).setContentTitle(a.title).setContentText(if (a.train == null) src else a.body).setStyle(NotificationCompat.BigTextStyle().bigText(lines)).setContentIntent(open(c, "alert:${a.key}", a.notif)).setAutoCancel(true).setOnlyAlertOnce(!d.notify).setGroup(GROUP).setSilent(quiet).setSubText(Age.label(a.source.label)).setCategory(NotificationCompat.CATEGORY_STATUS)
         // The time shown is when it happened, not when the phone heard of it.
         if (at != null) b.setWhen(at.toEpochMilli()).setShowWhen(true)
         a.train?.let { n -> b.addAction(0, t("Mute this train", "இந்த ரயிலை அமைதியாக்கு"), PendingIntent.getBroadcast(c, a.notif, Intent(c, MuteReceiver::class.java).putExtra("train", n).putExtra("notif", a.notif), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }
         return b.build()
     }
-    fun alert(c: Context, d: Decision) = post(c, d.alert.notif, build(c, d))
+    fun alert(c: Context, d: Decision) = post(c, d.alert.notif, build(c, d, inside(c, d)))
     /** Many at once, as in a cyclone, make one notification with a list. */
     fun summary(c: Context, title: String, l: List<Decision>) {
         val s = NotificationCompat.InboxStyle(); l.take(6).forEach { s.addLine(it.alert.title) }; if (l.size > 6) s.setSummaryText(t("and ${l.size - 6} more", "மேலும் ${l.size - 6}")); val top = l.maxByOrNull { it.alert.source.label == Label.OFFICIAL }!!.alert
-        post(c, SUMMARY, base(c, if (l.any { it.sound }) URGENT else HUSH).setContentTitle(title).setContentText(Age.source(top.source, instant(top.eventAt), Repo.now())).setStyle(s).setContentIntent(open(c, "alerts")).setAutoCancel(true).build())
+        val quiet = inside(c, l.firstOrNull { it.sound } ?: l.first()); post(c, SUMMARY, base(c, if (l.any { it.sound }) URGENT else HUSH).setSilent(quiet).setContentTitle(title).setContentText(Age.source(top.source, instant(top.eventAt), Repo.now())).setStyle(s).setContentIntent(open(c, "alerts")).setAutoCancel(true).build())
     }
     fun test(c: Context) = post(c, TEST, base(c, URGENT).setContentTitle(t("Test alert", "சோதனை அறிவிப்பு")).setContentText(t("Alerts from your server reach this phone.", "உங்கள் சர்வரின் அறிவிப்புகள் இந்த மொபைலை அடைகின்றன.")).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
     private fun gone() = t("Saved data could not be opened", "சேமித்த தரவைத் திறக்க முடியவில்லை")

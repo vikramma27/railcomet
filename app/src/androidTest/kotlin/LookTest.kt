@@ -33,5 +33,15 @@ class LookTest : Phone() {
         full(); for ((kind, no) in listOf("cancel" to "12637", "special" to "06051", "late" to "12635")) { val a = Repo.alerts.value.first { it.train == no && !it.read }; main { ui.show(a) }; Thread.sleep(6500); shot("moment-$kind"); see("min ago", if (kind == "late") "RailRadar" else "Southern Railway"); tap("Close"); calm() }
     }
     /** The camera flight, caught several times on its way, because only moving pictures show whether it is smooth. */
-    @Test fun h_flight() { Ui.quietForTests = false; full(); Thread.sleep(3000); main { Nav.go(Page(P.ROUTE, "MS", "MDU")) }; repeat(4) { Thread.sleep(350); shot("fly-route-$it") }; Thread.sleep(2000); main { Nav.go(Page(P.TRAIN, "12635", Made.DAY)) }; repeat(4) { Thread.sleep(350); shot("fly-train-$it") }; Thread.sleep(2000); main { Nav.go(Page(P.PLATFORM, "MS", "12635")) }; repeat(6) { Thread.sleep(400); shot("fly-platform-$it") } }
+    @Test fun h_flight() { Ui.quietForTests = false; full(); Thread.sleep(3000)
+        fun leg(name: String, n: Int, gap: Long, p: Page) { main { ui.card = null; Nav.go(p) }; repeat(n) { Thread.sleep(gap); shot("fly-$name-$it") }; Thread.sleep(2000); shot("fly-$name-end") }
+        leg("train", 5, 250, Page(P.TRAIN, "12635", Made.DAY)); leg("platform", 6, 350, Page(P.PLATFORM, "MS", "12635")); main { Nav.back() }; repeat(4) { Thread.sleep(300); shot("fly-back-$it") }; Thread.sleep(2000); leg("route", 4, 300, Page(P.ROUTE, "MS", "MDU"))
+        main { ui.open = true; ui.fresh = true }; leg("ticket", 3, 120, Page(P.TICKET, "t1")); main { ui.show(Repo.alerts.value.first { it.train == "12637" }) }; repeat(6) { Thread.sleep(500); shot("fly-moment-$it") }
+    }
+    /** States that the tour does not meet: bad news about the owner's own train, the filters, a cancelled ticket, a locked one and news that comes while the app is open. */
+    @Test fun i_states() { full(); val bad = ArrayList<String>(); fun keep(n: String) { shot("state-$n"); bad += reachable("state $n"); bad += synchronized(Ui.cut) { Ui.cut.toList() }.map { "state $n: cut off: $it" }; Ui.cut.clear() }
+        go(P.ROUTE, "MS", "MDU"); tap("Filter"); see("Time of leaving"); tap("06-12"); see("Filter 1"); keep("filters")
+        main { Nav.go(Page(P.HOME)); ui.card = Repo.alerts.value.first { it.train == "12637" } }; calm(); keep("news-inside"); main { ui.card = null }
+        Fake.events = Fake.events + Made.event(Kind.CANCELLED, "12635", ago = 30); wait { Repo.sync() }; until("the bad news") { Repo.alerts.value.any { it.train == "12635" && it.kind == Kind.CANCELLED } }; main { ui.card = null }; go(P.HOME); see("Cancelled"); keep("home-cancelled"); go(P.ALERTS); keep("alerts-cancelled"); go(P.TRAIN, "12635", Made.DAY); keep("train-cancelled"); go(P.PLATFORM, "MS", "12635"); keep("platform-cancelled")
+        wait { Repo.saveTicket(Made.TICKET.copy(cancelled = true)) }; main { ui.open = true }; go(P.TICKETS); keep("tickets-cancelled"); go(P.TICKET, "t1"); keep("ticket-cancelled"); main { ui.open = false }; go(P.TICKETS); keep("tickets-locked"); assertEquals("", bad.joinToString("\n")) }
 }

@@ -31,6 +31,7 @@ import java.net.Socket
 import java.time.Instant
 import java.time.LocalDate
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.regex.Pattern
 import kotlin.concurrent.thread
 
 /** Made-up trains in the shape of real ones. The phone's clock is set to Monday 4 January 2027, 17:00, before the tests. */
@@ -103,19 +104,22 @@ abstract class Phone {
     fun until(what: String, sec: Int = 20, f: () -> Boolean) { val end = System.currentTimeMillis() + sec * 1000; while (!f()) { if (System.currentTimeMillis() > end) { runCatching { shot("failed-${called.methodName}") }; fail("Waited $sec s for: $what") }; Thread.sleep(120) } }
     fun main(f: () -> Unit) = ins.runOnMainSync(f)
     fun open(trains: Boolean = true) { if (trains) wait { Made.ALL.forEach { Repo.keepTrain(it) } }; dev.wakeUp(); sh("wm dismiss-keyguard"); scene = ActivityScenario.launch(MainActivity::class.java); scene!!.onActivity { act = it }; until("the stage") { act.stage != null || act.dir != null }; calm() }
-    fun go(p: P, a: String? = null, b: String? = null, c: String? = null) { main { ui.say = null; Nav.go(Page(p, a, b, c)) }; calm() }
+    fun go(p: P, a: String? = null, b: String? = null, c: String? = null) { main { ui.say = null; ui.card = null; Nav.go(Page(p, a, b, c)) }; calm() }
     /** Waits until the picture has stopped changing. */
     fun calm() { Thread.sleep(700); val drawn = java.util.concurrent.CountDownLatch(1); act.stage?.takeIf { it.failed == null }?.let { it.settle { drawn.countDown() }; drawn.await(12, java.util.concurrent.TimeUnit.SECONDS) }; Thread.sleep(300); ins.waitForIdleSync() }
-    fun sees(s: String, sec: Int = 8): Boolean = dev.wait(Until.hasObject(By.textContains(s)), sec * 1000L) || dev.hasObject(By.descContains(s))
+    /** The app joins a number and its unit with a space that never breaks, so either kind of space counts. */
+    private fun like(s: String, whole: Boolean = false): Pattern { val w = s.split(' ', '\u00a0').joinToString("[ \\u00a0]") { Pattern.quote(it) }; return Pattern.compile(if (whole) w else ".*$w.*", Pattern.DOTALL) }
+    private fun shown(s: String) = dev.hasObject(By.text(like(s))) || dev.hasObject(By.desc(like(s)))
+    fun sees(s: String, sec: Int = 8): Boolean { val end = System.currentTimeMillis() + sec * 1000L; while (!shown(s)) { if (System.currentTimeMillis() > end) return false; Thread.sleep(150) }; return true }
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
     /** Short messages go away by themselves after a few seconds, and Android's own window system can hang longer than that on a slow test phone. So the app is asked what it is showing. It takes a message away only after it was on the screen. */
     fun told(s: String) { until("the message \"$s\"") { ui.say?.contains(s) == true }; until("the message to go away") { ui.say?.contains(s) != true } }
     /** A slow test phone needs a moment to draw what has changed. What stays for five seconds is really there. */
-    fun not(s: String) { if (!gone(5) { dev.hasObject(By.textContains(s)) }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
-    fun tap(s: String) { val o = dev.wait(Until.findObject(By.text(s)), 6000) ?: dev.wait(Until.findObject(By.desc(s)), 1500) ?: dev.wait(Until.findObject(By.textContains(s)), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
+    fun not(s: String) { if (!gone(5) { shown(s) }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
+    fun tap(s: String) { val o = dev.wait(Until.findObject(By.text(like(s, true))), 6000) ?: dev.wait(Until.findObject(By.desc(like(s, true))), 1500) ?: dev.wait(Until.findObject(By.text(like(s))), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
     private fun swipe(a: Double, b: Double) { dev.swipe(dev.displayWidth / 2, (dev.displayHeight * a).toInt(), dev.displayWidth / 2, (dev.displayHeight * b).toInt(), 14); Thread.sleep(500) }
     /** Scrolls the panel down until the words can be seen. */
-    fun find(s: String) { repeat(8) { if (dev.hasObject(By.textContains(s))) return; swipe(.82, .64) }; see(s) }
+    fun find(s: String) { repeat(8) { if (shown(s)) return; swipe(.82, .64) }; see(s) }
     fun up() = repeat(6) { swipe(.66, .86) }
     /** Whether something goes away by itself within a few seconds. */
     fun gone(sec: Int, still: () -> Boolean): Boolean { val end = System.currentTimeMillis() + sec * 1000; while (still()) { if (System.currentTimeMillis() > end) return false; Thread.sleep(250) }; return true }

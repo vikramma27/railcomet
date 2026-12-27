@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only the picture of a finished journey is ever handed to another app, and only when the owner taps Share. -->
+<paths><cache-path name="shared" path="shared/" /></paths>
