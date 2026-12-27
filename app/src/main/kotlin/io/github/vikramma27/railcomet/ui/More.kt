@@ -54,7 +54,7 @@ private fun said(at: String?) = instant(at)?.let { Age.text(it, Instant.now()).r
 /** The app connects by itself. This page only says how that stands. */
 @Composable fun LinkBody(ui: Ui) {
     val set by Repo.settings.collectAsState(); val mem by Repo.memory.collectAsState(); val on by Repo.online.collectAsState(); val no by Repo.refused.collectAsState(); var busy by remember { mutableStateOf(false) }; val ok = set.token != null
-    Sheet { Txt(if (ok) t("Connected", "இணைக்கப்பட்டது") else if (!on) t("Waiting for internet", "இணையத்திற்காகக் காத்திருக்கிறது") else t("Not connected yet", "இன்னும் இணைக்கப்படவில்லை"), size = 24f, w = 700)
+    Sheet { Txt(if (ok) t("Connected", "இணைக்கப்பட்டது") else if (!on) t("Waiting for internet", "இணையத்திற்காகக் காத்திருக்கிறது") else t("Not connected", "இணைக்கப்படவில்லை"), size = 24f, w = 700)
         Dim(t("Railcomet connects to its server by itself. There is nothing to set up, and no account.", "Railcomet அதன் சர்வருடன் தானாக இணைகிறது. அமைக்க எதுவும் இல்லை; கணக்கும் தேவையில்லை."), Modifier.padding(bottom = 6.dp))
         if (!ok) remember(ui.now, on, no) { Repo.shut() }?.let { Note(it.say, Tone.LATE, m = Modifier.padding(vertical = 8.dp)) }
         Line(Ic.CLOCK, t("Last answer", "கடைசிப் பதில்"), said(mem.contact)); Line(Ic.BELL, t("Instant alerts", "உடனடி அறிவிப்புகள்"), if (mem.registered != null) t("Ready", "தயார்") else t("Not ready yet. Alerts come about every 15 min.", "இன்னும் தயாரில்லை. சுமார் 15 நிமிடத்திற்கு ஒருமுறை வரும்.")); Line(Ic.SAT, t("Where the facts come from", "தகவல்களின் மூலங்கள்"), t("Each service, and whether it answers", "ஒவ்வொரு சேவையும், அது பதிலளிக்கிறதா என்பதும்"), last = true, onClick = { go(P.SOURCES) })
