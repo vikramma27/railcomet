@@ -63,9 +63,18 @@ class Network(net: Net, private val stations: StationIndex) {
         if (at.size < 2 || pts.size < 2) return null
         val r = Route(pts, emptyList()); return Route(pts, at.map { it.first to r.cum[it.second] })
     }
+    private val roads = java.util.concurrent.ConcurrentHashMap<String, Double>()
+    /** How long the track is between two stops. Remembered, because hundreds of trains use the same stretches. */
+    private fun road(a: String, b: String): Double = roads.getOrPut("$a>$b") {
+        val h = hop(a, b); val p = stations[a]!!; val q = stations[b]!!
+        if (h == null || h.size < 2) Geo.km(p.lat, p.lon, q.lat, q.lon) else (1 until h.size).sumOf { Geo.km(h[it - 1][0], h[it - 1][1], h[it][0], h[it][1]) }
+    }
     /** Fills in distances the timetable leaves out. Printed ones stay, and the map only shares out the gaps between them, so the order of the stops never breaks. */
     fun measured(t: Train): Train {
-        if (t.stops.none { it.km == null }) return t; val r = route(t.stops.map { it.c }) ?: return t; val map = t.stops.map { r.km(it.c) }; val fixed = t.stops.indices.filter { t.stops[it].km != null && map[it] != null }
+        if (t.stops.none { it.km == null }) return t
+        val map = ArrayList<Double?>(); var far = 0.0; var last: String? = null
+        for (x in t.stops) { if (stations[x.c] == null) { map += null; continue }; last?.let { far += road(it, x.c) }; last = x.c; map += far }
+        if (map.count { it != null } < 2) return t; val fixed = t.stops.indices.filter { t.stops[it].km != null && map[it] != null }
         return t.copy(stops = t.stops.mapIndexed { i, s ->
             val x = map[i]; if (s.km != null || x == null) return@mapIndexed s; val p = fixed.lastOrNull { it < i }; val n = fixed.firstOrNull { it > i }
             val km = if (p != null && n != null && map[n]!! > map[p]!!) t.stops[p].km!! + (t.stops[n].km!! - t.stops[p].km!!) * (x - map[p]!!) / (map[n]!! - map[p]!!) else if (p != null) t.stops[p].km!! + (x - map[p]!!) else if (n != null) t.stops[n].km!! - (map[n]!! - x) else x
