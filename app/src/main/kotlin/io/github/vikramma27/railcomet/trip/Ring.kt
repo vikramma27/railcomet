@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -32,10 +33,10 @@ import railcomet.core.t
 
 /** A real alarm: it plays on the alarm channel, so silent mode does not stop it, and grows louder until someone stops it. */
 class RingService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var player: MediaPlayer? = null; private var lock: PowerManager.WakeLock? = null; private var level = -1; private var tone: ToneGenerator? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var player: MediaPlayer? = null; private var lock: PowerManager.WakeLock? = null; private var last = 0; private var level = -1; private var tone: ToneGenerator? = null
     override fun onBind(i: Intent?): IBinder? = null
     override fun onStartCommand(i: Intent?, f: Int, s: Int): Int {
-        if (i?.action == "stop") { quiet(); return START_NOT_STICKY }
+        last = s; if (i?.action == "stop") { quiet(); return START_NOT_STICKY }
         val id = i?.getStringExtra("trip"); val test = id == null; val trip = Repo.trips.value.firstOrNull { it.id == id }; val to = trip?.let { Journeys.place(it.plan.stop) }
         val title = if (test) t("This is how the alarm sounds", "அலாரம் இப்படி ஒலிக்கும்") else t("Wake up. $to is near", "எழுந்திருங்கள். $to அருகில்"); val now = Journeys.now.value?.takeIf { it.trip.id == id }
         val text = now?.let { t("${it.check.kmLeft.toInt()} km away. ${it.check.why}", "${it.check.kmLeft.toInt()} கி.மீ. தூரத்தில். ${it.check.why}") } ?: if (test) t("Tap Stop to end the test.", "சோதனையை முடிக்க 'நிறுத்து' தட்டவும்.") else t("From the timetable, so it may be early.", "அட்டவணைப்படி, சற்று முன்னதாக இருக்கலாம்.")
@@ -58,7 +59,8 @@ class RingService : Service() {
         val v = getSystemService(Vibrator::class.java); runCatching { v.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 700, 400, 700, 900), 0), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()) }
         scope.launch { for (k in 1..13) { delay(1500); val x = .35f + k * .05f; runCatching { player?.setVolume(x, x) } } }; scope.launch { delay(10 * 60_000); val r = ringing.value; quiet(); if (r != null && !r.test) Notify.care(this@RingService, t("The alarm for ${r.to} rang for 10 minutes and stopped by itself.", "${r.to} அலாரம் 10 நிமிடம் ஒலித்துத் தானாக நின்றது.")) }
     }
-    private fun quiet() { runCatching { player?.stop(); player?.release() }; player = null; runCatching { tone?.stopTone(); tone?.release() }; tone = null; getSystemService(Vibrator::class.java).cancel(); if (level >= 0) runCatching { getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, level, 0) }; level = -1; lock?.takeIf { it.isHeld }?.release(); lock = null; ringing.value = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); Notify.cancel(this, Notify.ALARM_ID); stopSelf() }
+    /** Ends the sound. An alarm that Android is about to deliver keeps the service alive and still rings. */
+    private fun quiet() { scope.coroutineContext.cancelChildren(); runCatching { player?.stop(); player?.release() }; player = null; runCatching { tone?.stopTone(); tone?.release() }; tone = null; getSystemService(Vibrator::class.java).cancel(); if (level >= 0) runCatching { getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, level, 0) }; level = -1; lock?.takeIf { it.isHeld }?.release(); lock = null; ringing.value = null; ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); Notify.cancel(this, Notify.ALARM_ID); stopSelf(last) }
     override fun onDestroy() { if (ringing.value != null) quiet(); scope.cancel(); super.onDestroy() }
     data class Ring(val trip: String?, val to: String?, val coach: String?, val km: Double?, val min: Double?, val why: String, val test: Boolean)
     companion object {

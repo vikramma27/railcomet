@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import railcomet.core.*
@@ -41,19 +42,20 @@ import java.time.Instant
 
 /** Follows one trip with the screen off and mobile data off: GPS first, phone masts next, the timetable last. */
 class TripService : Service(), LocationListener {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var trip: Trip? = null; private var tracker: Tracker? = null; private var saved = 0L; private var slow = false; private var warned = false; private var loop: Job? = null; private var hear: Job? = null; private var speed: Double? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var trip: Trip? = null; private var tracker: Tracker? = null; private var saved = 0L; private var slow = false; private var warned = false; private val starts = SupervisorJob(scope.coroutineContext[Job]); private var last = 0; private var loop: Job? = null; private var hear: Job? = null; private var speed: Double? = null
     override fun onBind(i: Intent?): IBinder? = null
     /** Without this the phone may sleep in a coach with no GPS, and nobody would listen to the masts. */
     private val lock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "railcomet:trip").apply { setReferenceCounted(false) } }
     private val lm by lazy { getSystemService(LocationManager::class.java) }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
+        last = startId; if (i?.action == "stop") { rest(); ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE); stopSelf(last); return START_NOT_STICKY }
         val first = Notify.base(this, Notify.TRIP).setContentTitle(t("Following your train", "உங்கள் ரயிலைப் பின்தொடர்கிறது")).setOngoing(true).build()
         try { ServiceCompat.startForeground(this, Notify.TRIP_ID, first, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) }
         catch (e: Exception) { // Android refuses this from the background or without permission. The timetable alarm is still set.
-            val c = applicationContext; Repo.scope.launch { Repo.ready.await(); Repo.trips.value.firstOrNull { it.tracking && it.on && !it.rang }?.let { Journeys.goOn(c, it, false) } }; stopSelf(); return START_NOT_STICKY }
-        scope.launch {
-            Repo.ready.await(); val id = i?.getStringExtra("trip") ?: Repo.trips.value.firstOrNull { it.tracking }?.id; val t = id?.let { Repo.trip(it) }; val k = t?.let { Journeys.tracker(it) }; if (t == null || k == null) { stopSelf(); return@launch }
+            val c = applicationContext; Repo.scope.launch { Repo.ready.await(); Repo.trips.value.firstOrNull { it.tracking && it.on && !it.rang }?.let { Journeys.goOn(c, it, false) } }; stopSelf(last); return START_NOT_STICKY }
+        scope.launch(starts) {
+            Repo.ready.await(); val id = i?.getStringExtra("trip") ?: Repo.trips.value.firstOrNull { it.tracking }?.id; val t = id?.let { Repo.trip(it) }; val k = t?.let { Journeys.tracker(it) }; if (t == null || k == null) { stopSelf(last); return@launch }
             // Started again for the same journey: what GPS has found so far is kept.
             if (trip?.id == t.id) return@launch
             trip?.let { o -> Repo.scope.launch { Repo.changeTrip(o.id) { it.copy(tracking = false) } } }; loop?.cancel(); saved = 0; slow = false; warned = false
@@ -99,14 +101,16 @@ class TripService : Service(), LocationListener {
         // Far from the stop, look less often and save the battery.
         val far = c.nextLook >= 300 && w.guide == Guide.GPS && c.kmLeft > 80; if (far != slow) { slow = far; listen(if (far) 45_000 else 3000) }
         if (System.currentTimeMillis() - saved > 60_000) { saved = System.currentTimeMillis(); trip = trip!!.copy(delay = k.delayMin, lastKm = w.km, lastAt = w.at.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { it.copy(delay = s.delay, lastKm = s.lastKm, lastAt = s.lastAt, guide = s.guide) }?.let { Journeys.arm(applicationContext, it) } } }
-        val eta = k.eta(t0.plan.stop); if ((trip!!.rang || !t0.plan.on) && (c.kmLeft < .3 || (eta != null && now.isAfter(eta.plusSeconds(3600))))) { trip = null; Repo.scope.launch { Repo.changeTrip(t0.id) { it.copy(tracking = false) } }; stopSelf() }
+        val eta = k.eta(t0.plan.stop); if ((trip!!.rang || !t0.plan.on) && (c.kmLeft < .3 || (eta != null && now.isAfter(eta.plusSeconds(3600))))) { trip = null; Repo.scope.launch { Repo.changeTrip(t0.id) { it.copy(tracking = false) } }; stopSelf(last) }
     }
     /** How full the battery is, or null while it is charging, when there is nothing to warn about. */
     private fun battery(): Int? { val i = ContextCompat.registerReceiver(this, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED) ?: return null; if (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return null; val of = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100); val at = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); return if (at < 0 || of <= 0) null else (at * 100 / of).coerceIn(1, 100) }
-    override fun onDestroy() { runCatching { lm.removeUpdates(this) }; if (trip != null) Journeys.now.value = null; trip = null; if (lock.isHeld) lock.release(); scope.cancel(); super.onDestroy() }
+    private fun rest() { starts.cancelChildren(); loop?.cancel(); runCatching { lm.removeUpdates(this) }; if (trip != null) Journeys.now.value = null; trip = null; tracker = null; if (lock.isHeld) lock.release() }
+    override fun onDestroy() { rest(); scope.cancel(); super.onDestroy() }
     companion object {
         fun start(c: Context, trip: String): Boolean = runCatching { ContextCompat.startForegroundService(c, Intent(c, TripService::class.java).putExtra("trip", trip)) }.isSuccess
-        fun stop(c: Context) { c.stopService(Intent(c, TripService::class.java)) }
+        /** A message and not stopService: Android closes the whole app when a service is stopped before it could show its notification. Messages keep their order, and a start that is still waiting is never lost. */
+        fun stop(c: Context) { runCatching { c.startService(Intent(c, TripService::class.java).setAction("stop")) } }
         /** Names a mast the same way everywhere, and says whether the phone is using it now. */
         fun key(c: CellInfo): Pair<String, Boolean>? {
             fun mk(r: String, mcc: String?, mnc: String?, area: Int, cell: Long): Pair<String, Boolean>? { val a = mcc?.toIntOrNull() ?: return null; val b = mnc?.toIntOrNull() ?: return null; if (area == CellInfo.UNAVAILABLE || cell == CellInfo.UNAVAILABLE_LONG || cell == CellInfo.UNAVAILABLE.toLong() || cell <= 0) return null; return Masts.key(r, a, b, area, cell) to c.isRegistered }
