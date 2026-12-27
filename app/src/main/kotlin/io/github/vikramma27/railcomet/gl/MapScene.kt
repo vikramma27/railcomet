@@ -42,7 +42,7 @@ internal fun ribbon(lines: List<Pair<FloatArray, FloatArray>>): Mesh {
     return Mesh(d, intArrayOf(3, 3, 3, 2), ix)
 }
 
-data class Comet(val id: String, val path: ScenePath, val km: Double, val color: Long, val main: Boolean = false, val star: Boolean = false, val ghost: Boolean = false, val broken: Boolean = false, val dead: Boolean = false, val noHead: Boolean = false, val cut: Pair<Double, Double>? = null)
+data class Comet(val id: String, val path: ScenePath, val km: Double, val color: Long, val main: Boolean = false, val star: Boolean = false, val ghost: Boolean = false, val broken: Boolean = false, val dead: Boolean = false, val noHead: Boolean = false, /** Somebody's way to the station. Its light never becomes a train. */ val foot: Boolean = false, val cut: Pair<Double, Double>? = null)
 data class Look(val lat: Double, val lon: Double, val dist: Float, val pitch: Float, val head: Float, val cy: Float, val speed: Float = 1.9f)
 data class Pillar(val lat: Double, val lon: Double, val color: Long, val h: Float = .8f)
 data class Dome(val lat: Double, val lon: Double, val km: Double, val color: Long)
@@ -85,12 +85,15 @@ internal class MapScene(private val ctx: Context, net: Network) {
     /** Puts the camera somewhere without changing where it is going. */
     fun from(l: Look) { x = mapX(l.lon); z = mapZ(l.lat); dist = l.dist; pitch = l.pitch; head = l.head; cy = l.cy }
     fun pose(l: Look) { goal = l; from(l) }
+    val far get() = max(16f, seenDist * 1.4f)
     fun far(l: Look) = hypot(mapX(l.lon) - x, mapZ(l.lat) - z) > .6f || dist > 3f
     fun settleHere() { zoomTo = 1f }
-    fun fit(l: Look, pts: List<DoubleArray>, hi: Float, lo: Float) {
-        if (W < 2 || H < 2 || lo - hi < 90) return look(l); var g = l.copy(cy = cl((hi + lo) / 2 / H, .2f, .5f)); val a = mapX(l.lon); val b = mapZ(l.lat)
+    /** With [turns], the direction is chosen from which the camera can come nearest. */
+    fun fit(l: Look, pts: List<DoubleArray>, hi: Float, lo: Float, turns: List<Float>? = null) = look(turns?.map { fitted(l.copy(head = it), pts, hi, lo) }?.minByOrNull { it.dist } ?: fitted(l, pts, hi, lo))
+    private fun fitted(l: Look, pts: List<DoubleArray>, hi: Float, lo: Float): Look {
+        if (W < 2 || H < 2 || lo - hi < 90) return l; var g = l.copy(cy = cl((hi + lo) / 2 / H, .2f, .5f)); val a = mapX(l.lon); val b = mapZ(l.lat)
         for (i in 0 until 30) { aim(test, a, b, g.dist, g.head, g.pitch, g.cy, 0f); if (pts.all { q -> val u = mapX(q[1]); val v = mapZ(q[0]); test.project(u, ground(u, v, .012f), v)?.let { val sx = (it[0] * .5f + .5f) * W; val sy = (.5f - it[1] * .5f) * H; sx in 24f..W - 24 && sy in hi + 24..lo - 24 } == true }) break; g = g.copy(dist = g.dist * 1.08f) }
-        look(g)
+        return g
     }
     fun light(lat: Double, lon: Double, color: Long, big: Float) = ring(mapX(lon), mapZ(lat), rgb(color), big, .9f)
     /** A new report: the comet goes to its new place and a ring runs out from it. */
@@ -175,7 +178,7 @@ internal class MapScene(private val ctx: Context, net: Network) {
         beams.removeAll { it.k = mix(it.k, if (it.gone) 0f else 1f, ease(dt, 5f)); if (it.gone && it.k < .02f) { it.mesh.free(); true } else false }
         moving = fxs.isNotEmpty() || fallTo != null || hypot(gx - x, gz - z) > .003f * dist || abs(goal.dist - dist) > .004f * dist || abs(goal.pitch - pitch) > .15f || abs(goal.cy - cy) > .002f || abs(alarm - alarmTo) > .01f || abs(openK - openTo) > .002f || abs(zoom - zoomTo) > .002f || abs(day - dayTo) > .004f || shake > .01f || abs(orbit) > .2f || posts.any { it.k < .98f } || tracks.any { it.a < .98f || abs(it.s - it.o.path.at(it.o.km)) > .002f }
         val ds = (dist + hypot(gx - x, gz - z) * .55f) * zoom * (1 - .15f * openK); seenDist = ds; aim(cam, x, z, ds, head, pitch, cy + .15f * openK, if (still) 0f else 1f)
-        val low = 1 - ss(3.2f, 4.4f, ds); for (t in tracks) { val o = t.o; t.car = mix(t.car, if (o.star && !o.ghost && !o.dead && !o.broken && !o.noHead && !t.hide) low else 0f, if (still) 1f else ease(dt, 4f)) }
+        val low = 1 - ss(3.2f, 4.4f, ds); for (t in tracks) { val o = t.o; t.car = mix(t.car, if (o.star && !o.foot && !o.ghost && !o.dead && !o.broken && !o.noHead && !t.hide) low else 0f, if (still) 1f else ease(dt, 4f)) }
     }
     private fun light(p: Program) = p.f("T", clock).f("day", day).f("dusk", dusk).f3("sun", norm(sun)).f3("eye", cam.pos).f("alarm", alarm).f3("aCol", aCol)
     private fun line(g: Mesh, mode: Int, w: Float, al: Float, col: FloatArray, head: Float = 0f, len: Float = 1f, solid: Float = 0f, brk: Float = 0f, rc: Float = 0f, rr: Float = 99f, t: Float = clock, cut: Pair<Float, Float>? = null) {
@@ -184,7 +187,7 @@ internal class MapScene(private val ctx: Context, net: Network) {
     }
     fun draw() {
         glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST); glDepthMask(false); Blend.off(); light(pSky.use().m("view", cam.view).m("proj", cam.proj)); sky.draw()
-        glEnable(GL_DEPTH_TEST); glDepthMask(true); textures(); light(pGround.use().m("vp", cam.vp).i("tA", 0).i("tB", 1).f("dim", mix(.35f, 1f, ss(2.5f, 9f, seenDist))).f("near", 1 - ss(2.5f, 5f, seenDist))); land.draw(); glDisable(GL_DEPTH_TEST); glDepthMask(false)
+        glEnable(GL_DEPTH_TEST); glDepthMask(true); textures(); light(pGround.use().m("vp", cam.vp).i("tA", 0).i("tB", 1).f("dim", mix(.35f, 1f, ss(2.5f, 9f, seenDist))).f("near", 1 - ss(2.5f, 5f, seenDist)).f("thin", min(1f, (14 / seenDist).pow(2)))); land.draw(); glDisable(GL_DEPTH_TEST); glDepthMask(false)
         Blend.premul(); line(netLines, 0, 1.25f, mix(.26f, .55f, day) * (1 - alarm * .5f), floatArrayOf(mix(.52f, .99f, day), mix(.72f, .99f, day), mix(.98f, 1f, day)), solid = day * .7f)
         class V(val t: Track) { val o = t.o; val main = if (o.main) 1f else 0f; val a = t.a * (if (alarm > .1f && !o.star) 1 - alarm else 1f); val on = if (t.glow) 1f else if (t.hide || o.noHead) 0f else 1f; val rc = if (t.rc >= 0) t.rc else t.s; val cut = o.cut?.let { o.path.at(it.first) to o.path.at(it.second) } }
         val v = tracks.map { V(it) }
@@ -204,7 +207,7 @@ internal class MapScene(private val ctx: Context, net: Network) {
     }
     /** Near the ground the dot becomes a small train: an engine and seven coaches on the real curve of the line. A sign for the train, not a measured length. */
     private fun wagons(t: Track, a: Float) {
-        val al = a * t.car; val night = 1 - day; val spots = (0..7).mapNotNull { i -> val d = t.s - i * .055f; if (d < .012f) null else { val p = t.o.path.pos(d + .012f); val q = t.o.path.pos(d - .012f); Triple(i, floatArrayOf((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), Math.toDegrees(atan2((p[0] - q[0]).toDouble(), (p[1] - q[1]).toDouble())).toFloat()) } }; if (spots.isEmpty()) return
+        val al = a * t.car; val night = 1 - day; val spots = (0..7).mapNotNull { i -> val d = t.s - i * .055f; if (d < .025f) null else { val p = t.o.path.pos(d + .025f); val q = t.o.path.pos(d - .025f); Triple(i, floatArrayOf((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), Math.toDegrees(atan2((p[0] - q[0]).toDouble(), (p[1] - q[1]).toDouble())).toFloat()) } }; if (spots.isEmpty()) return
         fun flat(x: Float, z: Float, turn: Float, w: Float, l: Float, kind: Float, col: FloatArray, k: Float) { Matrix.setIdentityM(m, 0); Matrix.translateM(m, 0, x, ground(x, z, .0125f), z); Matrix.rotateM(m, 0, turn, 0f, 1f, 0f); Matrix.rotateM(m, 0, 90f, 1f, 0f, 0f); Matrix.scaleM(m, 0, w, l, 1f); Matrix.multiplyMM(mvp, 0, cam.vp, 0, m, 0); pFlat.use().m("mvp", mvp).f("kind", kind).f3("col", col).f("k", k); quad.draw() }
         if (day > .02f) for ((_, p, turn) in spots) flat(p[0] + .004f, p[1] + .003f, turn, .014f, .036f, 0f, floatArrayOf(.03f, .05f, .08f), .42f * al * day)
         if (night > .02f && spots[0].first == 0) { val (_, p, turn) = spots[0]; val r = Math.toRadians(turn.toDouble()); flat(p[0] + sin(r).toFloat() * .175f, p[1] + cos(r).toFloat() * .175f, turn, .075f, .15f, 1f, floatArrayOf(1f, .93f, .74f), .5f * al * night) }

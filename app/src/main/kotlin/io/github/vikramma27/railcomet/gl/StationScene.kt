@@ -41,12 +41,13 @@ internal class Build {
 }
 
 private data class Mat(val color: FloatArray, val rough: Float, val metal: Float, val map: Texture? = null, val emis: FloatArray = floatArrayOf(0f, 0f, 0f), val emap: Texture? = null, val ru: Float = 1f, val rv: Float = 1f, val env: Float = 1f)
-data class Platform(val station: String, val tamil: String?, val coaches: List<String>, val coach: Int, val inside: Coach?, val seat: Int?, val mode: Mode, val train: Boolean, val lit: Boolean, val arrive: Boolean = false, /** The other places on the same ticket. */ val near: Set<Int> = emptySet()) { enum class Mode { PLATFORM, SEAT, BOARD } }
+data class Platform(val station: String, val tamil: String?, val coaches: List<String>, val coach: Int, val inside: Coach?, val seat: Int?, val mode: Mode, val train: Boolean, val lit: Boolean, val arrive: Boolean = false, /** The other places on the same ticket. */ val near: Set<Int> = emptySet(),
+    /** The platform for the board beside the coach: its number, "?" where nobody has named it, "--" when no train comes, or null for no board. [sure] once the station has announced it. */ val track: String? = null, val sure: Boolean = false) { enum class Mode { PLATFORM, SEAT, BOARD } }
 
 /** The ground world: a platform, the train pulling in, and your coach with its roof lifted off. */
 internal class StationScene(private val font: Typeface) {
     private val L = 24f; val cam = Camera(52f, .1f, 900f); private var p = Platform("", null, listOf("ENG", "D1"), 1, null, null, Platform.Mode.PLATFORM, true, false)
-    var arr = 1f; private set; private var rush = false; var leaving = false; var moving = true; private set; private var scrubbed = 0f; private var lift = 0f; private var lk = 0f; private var clock = 0f; private val pos = FloatArray(3); private val look = FloatArray(3); private val gp = FloatArray(3); private val gl = FloatArray(3); var cy = .33f; var still = false
+    var arr = 1f; private set; private var rush = false; var leaving = false; var moving = true; private set; private var scrubbed = 0f; private var lift = 0f; private var lk = 0f; private var clock = 0f; private var flip = 0f; private var was: String? = null; private val pos = FloatArray(3); private val look = FloatArray(3); private val gp = FloatArray(3); private val gl = FloatArray(3); var cy = .33f; var still = false
     private val id = FloatArray(16).also { Matrix.setIdentityM(it, 0) }; private val lvp = FloatArray(16); private var fbo = 0; private var depth = 0; private var fboGen = -1
     private fun std(c: Long, r: Float, m: Float) = Mat(lin(c), r, m)
     private fun pic(w: Int, h: Int, repeat: Boolean = false, f: (Canvas, Paint) -> Unit) = Texture(repeat) { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { f(upright(it), Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = font }) } }
@@ -98,7 +99,7 @@ internal class StationScene(private val font: Typeface) {
         shown.take(16).forEachIndexed { i, n -> val s = "$n"; q.textSize = if (s.length > 2) 66f else 88f; val x = i % 4 * 128 + 64f; val y = i / 4 * 128 + 94f; q.style = Paint.Style.STROKE; q.strokeWidth = 15f; q.color = 0xe0101722.toInt(); c.drawText(s, x, y, q); q.style = Paint.Style.FILL; q.color = Color.WHITE; c.drawText(s, x, y, q) } } }
     private fun furnish() {
         val co = p.inside; val key = "${co?.cls}|${co?.bays?.size}|${p.seat}|${p.near}"; if (key == plan) return; plan = key; for (m in listOf(cushions, backs, walls, mine, theirs, painted)) m.free()
-        val a = Build(); val b = Build(); val w = Build(); val g = Build(); val h = Build(); val t = Build(); val no = p.seat ?: -1; val tags = ArrayList<Int>()
+        val a = Build(); val b = Build(); val w = Build(); val g = Build(); val h = Build(); val t = Build(); val no = p.seat ?: -2; val tags = ArrayList<Int>()
         fun paint(n: Int, x: Float, y: Float, z: Float, s: Float) { if (tags.size == 16) return; val i = tags.size; tags += n; t.quad(floatArrayOf(x - s, y, z - s), floatArrayOf(x - s, y, z + s), floatArrayOf(x + s, y, z + s), floatArrayOf(x + s, y, z - s), floatArrayOf(0f, 1f, 0f), .25f, .25f, i % 4 * .25f, .75f - i / 4 * .25f) }
         for (e in floatArrayOf(-11.05f, 11.05f)) for (z in floatArrayOf(-1f, 1f)) w.box(1f, 1.5f, 1.05f, e, 1.95f, z)
         val bays = co?.bays ?: List(17) { r -> List(6) { Berth(-1, null, r, it / 3) } }; seatAt = floatArrayOf(0f, 1.7f, 0f)
@@ -140,24 +141,24 @@ void main(){vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;vec3 al=base;if(useMap>.
     private val pPic = Program("layout(location=0) in vec3 aP;layout(location=2) in vec2 aU;uniform mat4 M,VP;varying vec2 U;void main(){U=aU;gl_Position=VP*M*vec4(aP,1.);}", "varying vec2 U;uniform sampler2D map;uniform vec4 tint;uniform float k;void main(){vec4 c=texture(map,U);gl_FragColor=vec4(c.rgb*tint.rgb*k,c.a*tint.a);}")
     private val pSky = Program("layout(location=0) in vec3 aP;uniform mat4 VP;uniform vec3 eye;varying vec3 p;void main(){p=normalize(aP);gl_Position=VP*vec4(aP+eye,1.);}", "varying vec3 p;uniform vec3 a,b;uniform float expo;vec3 toS(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c));}void main(){gl_FragColor=vec4(mix(b,a,pow(smoothstep(0.,.55,normalize(p).y),.6)),1.);}")
 
-    fun set(o: Platform) { val moved = o.station != p.station || o.tamil != p.tamil; p = o.copy(coach = o.coach.coerceIn(0, max(0, o.coaches.lastIndex))); if (moved) nameBoard.refresh(); if (o.arrive) { arr = if (still) 1f else 0f; rush = false }; furnish() }
-    fun enter() { leaving = false; goals(); gp.copyInto(pos); gl.copyInto(look); if (p.mode != Platform.Mode.SEAT && !still) { pos[1] += 45f; pos[2] += 28f }; lift = if (p.mode == Platform.Mode.SEAT) .5f else 0f }
+    fun set(o: Platform) { val moved = o.station != p.station || o.tamil != p.tamil; if (!moved && !still && p.track != null && o.track != null && o.track != p.track) { was = p.track; flip = 1f }; p = o.copy(coach = o.coach.coerceIn(0, max(0, o.coaches.lastIndex))); if (moved) nameBoard.refresh(); if (o.arrive) { arr = if (still) 1f else 0f; rush = false }; furnish() }
+    fun enter() { leaving = false; goals(); gp.copyInto(pos); gl.copyInto(look); if (p.mode != Platform.Mode.SEAT && !still) { pos[0] += if (p.mode == Platform.Mode.BOARD) 15f else 34f; pos[1] += 1f }; lift = if (p.mode == Platform.Mode.SEAT) .5f else 0f }
     /** A touch ends the arrival: the train comes to its place without more ado. */
     fun hurry() { if (arr < 1f) rush = true }
     /** Where a finger on the five steps holds the view: [high] above the platform from 1 down to 0, then [into] the coach from 0 to 1. */
     fun pose(high: Float, into: Float, dt: Float, W: Float, H: Float) {
-        clock += dt; arr = 1f; goals(Platform.Mode.PLATFORM); val a = gp.copyOf(); val b = gl.copyOf(); goals(Platform.Mode.SEAT); val k = ss(0f, 1f, into); for (i in 0..2) { pos[i] = mix(a[i], gp[i], k); look[i] = mix(b[i], gl[i], k) }; pos[1] += 45f * high; pos[2] += 28f * high; lift = k; lk = if (p.seat != null) k else 0f
+        clock += dt; arr = 1f; goals(Platform.Mode.PLATFORM); val a = gp.copyOf(); val b = gl.copyOf(); goals(Platform.Mode.SEAT); val k = ss(0f, 1f, into); for (i in 0..2) { pos[i] = mix(a[i], gp[i], k); look[i] = mix(b[i], gl[i], k) }; pos[0] += 34f * high; pos[1] += high; lift = k; lk = if (p.seat != null) k else 0f
         cam.set(pos.copyOf(), look, W, H, 0f, (.5f - cy) * H)
     }
-    /** Where to hang the "Seat 42" label. */
-    fun seatPoint() = floatArrayOf(seatAt[0] - p.coach * L, seatAt[1] + 1.05f, seatAt[2])
+    /** The place itself. Its label hangs above it on a thin line. */
+    fun seatPoint() = floatArrayOf(seatAt[0] - p.coach * L, seatAt[1] + .12f, seatAt[2])
     private fun goals(mode: Platform.Mode = p.mode) { val x = -p.coach * L
-        when (mode) { Platform.Mode.SEAT -> { val a = seatAt[0] + x; val b = seatAt[1]; val c = seatAt[2]; floatArrayOf(a + 4.2f, b + 4.9f, c + 3.9f).copyInto(gp); floatArrayOf(a - .5f, b + .1f, c - .75f).copyInto(gl) }
-            Platform.Mode.BOARD -> { floatArrayOf(x + 2.2f, 2.6f, 13.6f).copyInto(gp); floatArrayOf(x - 5.6f, 2.6f, 4.9f).copyInto(gl) } else -> { floatArrayOf(x + 13.4f, 3f, 9.6f).copyInto(gp); floatArrayOf(x - .2f, 2.55f, 3.7f).copyInto(gl) } }; if (leaving) { gp[1] += 30f; gp[2] += 18f } }
+        when (mode) { Platform.Mode.SEAT -> { val a = seatAt[0] + x + 4 * (1 - lk); val b = seatAt[1]; val c = seatAt[2]; floatArrayOf(a + 4.2f, b + 4.9f, c + 3.9f).copyInto(gp); floatArrayOf(a - .5f, b + .1f, c - .75f).copyInto(gl) }
+            Platform.Mode.BOARD -> { floatArrayOf(x + 4.4f, 2.8f, 16.2f).copyInto(gp); floatArrayOf(x - 5.4f, 3.4f, 5f).copyInto(gl) } else -> { floatArrayOf(x + 13.4f, 3f, 9.6f).copyInto(gp); floatArrayOf(x - .2f, 2.55f, 3.7f).copyInto(gl) } }; if (leaving) { gp[0] += 26f; gp[1] += 1f } }
     fun step(dt: Float, W: Float, H: Float) {
-        clock += if (still) 0f else dt; goals(); val q = if (still) 1f else ease(dt, if (leaving) 3f else 2.2f); for (i in 0..2) { pos[i] = mix(pos[i], gp[i], q); look[i] = mix(look[i], gl[i], q) }
+        clock += if (still) 0f else dt; flip = max(0f, flip - dt / .3f); goals(); val q = if (still) 1f else ease(dt, if (leaving) 3f else 2.2f); for (i in 0..2) { pos[i] = mix(pos[i], gp[i], q); look[i] = mix(look[i], gl[i], q) }
         arr = min(1f, arr + dt / if (rush) .35f else 5.2f); lift = if (still) (if (p.mode == Platform.Mode.SEAT) 1f else 0f) else mix(lift, if (p.mode == Platform.Mode.SEAT) 1f else 0f, ease(dt, 2.4f)); lk = mix(lk, if (p.lit) 1f else 0f, if (still) 1f else ease(dt, 3.2f))
-        moving = arr < 1f || leaving || (0..2).any { abs(pos[it] - gp[it]) > .02f || abs(look[it] - gl[it]) > .02f } || abs(lift - (if (p.mode == Platform.Mode.SEAT) 1f else 0f)) > .004f || abs(lk - (if (p.lit) 1f else 0f)) > .01f
+        moving = arr < 1f || leaving || flip > 0f || (0..2).any { abs(pos[it] - gp[it]) > .02f || abs(look[it] - gl[it]) > .02f } || abs(lift - (if (p.mode == Platform.Mode.SEAT) 1f else 0f)) > .004f || abs(lk - (if (p.lit) 1f else 0f)) > .01f
         val s = if (still) 0f else 1f; cam.set(floatArrayOf(pos[0] + sin(clock * .23f) * .22f * s, pos[1] + sin(clock * .31f) * .06f * s, pos[2] + cos(clock * .19f) * .12f * s), look, W, H, 0f, (.5f - cy) * H)
     }
 
@@ -176,8 +177,9 @@ void main(){vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;vec3 al=base;if(useMap>.
         // The world is long, so it moves with the coach in steps the eye cannot see.
         val far = if (n > 13) floor(cx / 132) * 132 + 132 else 0f
         if (!depthPass) { put(bed, mBed); put(rails, mRail, far); put(sleepers, mSlp, far); put(floors, mFloor, far); put(yellow, mYel, far); put(white, mWht, far) }
-        if (lift < .97f) { val y = up * 1.3f; put(sheets, mSheet, far, y); put(steel, mSteel, far, y); if (!depthPass) { put(lamps, mLamp, far, y, e = mix(3.2f, .9f, day)); if (p.train) p.coaches.forEachIndexed { i, c -> put(ledBox, dark, -i * L, 4.62f + y, 5.1f, .62f); put(plate, Mat(floatArrayOf(.02f, .02f, .02f), .4f, 0f, emis = floatArrayOf(1f, 1f, 1f), emap = ledTex(if (i == sel && arr < .85f) "--" else c)), -i * L + sin(.62f) * .085f, 4.62f + y, 5.1f + cos(.62f) * .085f, .62f, if (i == sel) 2.6f + .5f * sin(clock * 5) else .75f, 1.56f, .78f) } } }
+        if (lift < .97f) { val y = up * 1.3f; put(sheets, mSheet, far, y); put(steel, mSteel, far, y); if (!depthPass) { put(lamps, mLamp, far, y, e = mix(3.2f, .9f, day)); if (p.train) p.coaches.forEachIndexed { i, c -> put(ledBox, dark, -i * L, 4.62f + y, 5.1f, .62f); put(plate, Mat(floatArrayOf(.02f, .02f, .02f), .4f, 0f, emis = floatArrayOf(1f, 1f, 1f), emap = ledTex(if (i == sel && arr < .85f) "--" else c)), -i * L + sin(.62f) * .085f, 4.62f + y, 5.1f + cos(.62f) * .085f, .62f, if (i == sel) 2.6f + .5f * sin(clock * 5) else .75f, 1.56f, .78f) }; if (p.mode != Platform.Mode.BOARD) sign(cx + cos(.62f) * 1.95f, 4.62f + y, 5.1f - sin(.62f) * 1.95f, .62f, 1f) } }
         if (lift < .5f) { val b = p.mode == Platform.Mode.BOARD; val bx = cx - if (b) 5.4f else 9f; val bz = if (b) 5f else 7.4f; val a = if (b) .72f else .62f; put(nameBack, dark, bx, .2f, bz, a); if (!depthPass) put(plate, Mat(floatArrayOf(1f, 1f, 1f), .5f, 0f, nameBoard, floatArrayOf(.22f, .22f, .22f), nameBoard), bx + sin(a) * .06f, 2.95f, bz + cos(a) * .06f, a, 1f, 4.6f, 1.9f) }
+        if (lift < .5f && !depthPass && p.mode == Platform.Mode.BOARD) sign(cx - 5.4f, 4.55f, 5f, .72f, 1.2f)
         if (!p.train) return
         val lit = mix(.95f, .5f, day)
         for (i in 0 until n) { val x = run - i * L; if (abs(x - pos[0]) > 190) continue
@@ -189,6 +191,9 @@ void main(){vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;vec3 al=base;if(useMap>.
         }
         if (lift > .02f && run > -.5f) { put(inFloor, mInFloor, cx); put(cushions, mSeatA, cx); put(backs, mSeatB, cx); put(walls, mCabin, cx); if (p.inside?.sleeps != true) put(posts, mPost, cx); if (p.near.isNotEmpty()) put(theirs, if (p.lit) mNear else mGone, cx); if (p.seat != null) { if (p.lit) put(mine, mMine, cx, e = lk * (.85f + .2f * sin(clock * 2.417f))) else put(mine, mGone, cx) } }
     }
+    /** The platform on a board of its own, as large as the coach. It turns over when the number changes. What is only expected carries a question mark and shines less. */
+    private fun sign(x: Float, y: Float, z: Float, turn: Float, big: Float) { val now = p.track ?: return; val s = max(.03f, abs(2 * flip - 1)); val no = if (flip > .5f) was ?: now else now
+        put(ledBox, dark, x, y, z, turn, sx = big, sy = big * s); put(plate, Mat(floatArrayOf(.02f, .02f, .02f), .4f, 0f, emis = floatArrayOf(1f, 1f, 1f), emap = ledTex("PF $no" + if (p.sure || no == "?" || no == "--") "" else "?")), x + sin(turn) * .085f * big, y, z + cos(turn) * .085f * big, turn, if (p.sure) 2.6f else 1.5f, 1.56f * big, .78f * big * s) }
     private fun isEngine(s: String) = s.uppercase().let { it.startsWith("ENG") || it == "L" || it == "LOCO" }
 
     fun draw(W: Int, H: Int, day: Float, dusk: Float) {

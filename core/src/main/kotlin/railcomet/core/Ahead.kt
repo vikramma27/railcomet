@@ -112,9 +112,9 @@ object Ahead {
             val ride = ceil(km / (if (by == By.METRO) 33 else 30) * 60).toInt(); Way(by, (if (into <= 1.2) walk(into) else road(into, at)) + (if (by == By.METRO) 7 else 10) + ride + 3 + walk(out), km, on = a, off = b, ride = ride)
         }.minByOrNull { it.min }
     }
-    /** Every sensible way to the station, the road first. [at] is about when the way is made. */
+    /** Every sensible way to the station, the road first. A long way is straighter than one through a city. [at] is about when the way is made. */
     fun ways(p: Spotted, to: Station, at: Instant, city: City, metro: City, all: StationIndex, live: Drive? = null): List<Way> {
-        val km = p.km(to); val est = road(km, at); val r = if (live == null) Way(By.ROAD, est, km * 1.35) else { val m = ceil(live.seconds / 60.0).toInt(); Way(By.ROAD, m, live.metres / 1000.0, true, live.usual?.let { ((live.seconds - it) / 60.0).roundToInt() }) }
+        val km = p.km(to); val est = road(km, at); val r = if (live == null) Way(By.ROAD, est, min(km * 1.35, 20 + km * 1.15)) else { val m = ceil(live.seconds / 60.0).toInt(); Way(By.ROAD, m, live.metres / 1000.0, true, live.usual?.let { ((live.seconds - it) / 60.0).roundToInt() }) }
         return listOfNotNull(Way(By.WALK, walk(km), km * 1.3).takeIf { km <= 1.6 }, r, rail(p, to, at, By.METRO, metro) { all[it] }, rail(p, to, at, By.LOCAL, city) { all[it] })
     }
     /** What is added to a way because no forecast is exact. */
@@ -237,7 +237,7 @@ object Ahead {
                 Tell.CHART -> add(m.what, t("The chart for $name should be ready", "$name அட்டவணை தயாராகியிருக்கும்"), t("${status(o)} Tap to check the PNR for your coach and berth.", "${status(o)} பெட்டி, படுக்கையை அறிய தட்டி PNR-ஐச் சரிபார்க்கவும்."))
                 Tell.READY -> if (go == null) add(m.what, t("Plan your way to ${o.from.label}", "${o.from.label} செல்லத் திட்டமிடவும்"), departs(o) + " " + toStation(o, all) + " " + t("Tap to see when to leave.", "எப்போது புறப்படுவது என்று பார்க்கத் தட்டவும்."))
                     else if (left > 0) add(m.what, span(((go.epochSecond - now.epochSecond) / 60).toInt().coerceAtLeast(1)).let { t("Leave in $it, by ${hm(go)}", "$it கழித்து, ${hm(go)}-க்குள் புறப்படவும்") }, listOfNotNull(toStation(o, all), way(f), rain(f)).joinToString(" "))
-                Tell.GO -> if (left > 0) add(m.what, t("Time to leave for ${o.from.label}", "${o.from.label} நோக்கிப் புறப்படும் நேரம்"), listOfNotNull(way(f), departs(o), mixedUp(o, all)?.let { t("Not from ${it.label}.", "${it.label}-இலிருந்து அல்ல.") }, f.platform, rain(f)).joinToString(" "))
+                Tell.GO -> if (left > 0) add(m.what, t("Time to leave for ${o.from.label}", "${o.from.label} நோக்கிப் புறப்படும் நேரம்"), listOfNotNull(way(f), departs(o), mixedUp(o, all)?.let { t("Not from ${it.label}.", "${it.label}-இலிருந்து அல்ல.") }, f.platform?.let { p -> p + (coach(o)?.let { " $it" } ?: "") }, rain(f)).joinToString(" "))
                 Tell.WAKE -> add(m.what, t("Shall Railcomet wake you before ${o.to?.label}?", "${o.to?.label} வருமுன் Railcomet எழுப்பட்டுமா?"), t("Your train is expected there at ${hm(o.reach!!)}. Tap to set the alarm.", "ரயில் அங்கு வரும் நேரம் ${hm(o.reach!!)}. அலாரம் வைக்கத் தட்டவும்."))
                 else -> {} } }
         // Whatever does not fit together

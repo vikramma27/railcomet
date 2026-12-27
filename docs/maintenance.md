@@ -100,6 +100,6 @@ Google will ask that every Android app comes from a verified developer. It start
 ## If you want to stop
 
 1. In the app: **More**, **Your server**, **Disconnect this phone**. Then uninstall it.
-2. In Cloudflare: delete the Worker and the database named `railcomet`. Leave `private-relay`; it is yours and has nothing to do with this.
+2. In Cloudflare: delete the Worker and the database named `railcomet`. Leave every other Worker there alone; it has nothing to do with this.
 3. In Firebase: delete the project named Railcomet.
 4. Delete your keys on each service's site.

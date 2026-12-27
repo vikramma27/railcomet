@@ -59,7 +59,7 @@ class OddTest : Phone() {
     }
     @Test fun changesOfTheTicketReachTheAlarm() {
         keep(); wait { Repo.saveTicket(Made.TICKET) }; val t = alarm(); wait { Repo.changeTicket("t1") { it.copy(to = "DG") } }; until("the word about it") { nm.activeNotifications.any { word(it.id).contains("Your ticket has changed") } }
-        wait { Repo.changeTicket("t1") { it.copy(cancelled = true) } }; until("the word about the cancellation") { nm.activeNotifications.any { word(it.id).contains("was cancelled") } }; assertTrue("only its owner switches an alarm off", Repo.trips.value.single().on); open(); go(P.ALARM, "12635", Made.DAY); see("Your ticket for this journey was cancelled"); shot("odd-ticket-cancelled")
+        wait { Repo.changeTicket("t1") { it.copy(cancelled = true) } }; until("the word about the cancellation") { nm.activeNotifications.any { word(it.id).contains("was cancelled") } }; assertTrue("only its owner switches an alarm off", Repo.trips.value.single().on); open(); go(P.ALARM, "12635", Made.DAY); see("Your ticket for this journey was cancelled"); shot("odd-ticket-cancelled"); tap("Switch this alarm off"); told("The alarm is off"); until("no alarm") { Repo.trips.value.isEmpty() }
         wait { Journeys.end(ctx, t.id) }; until("the word to go with the alarm") { nm.activeNotifications.none { word(it.id).contains("was cancelled") } }
     }
     /** A cyclone: more trains than can be asked about at once. */
