@@ -44,7 +44,7 @@ abstract class Db : RoomDatabase() {
                 when (val r = Vault.look(ctx, "db")) {
                     is Vault.Look.Here -> key = r.key
                     Vault.Look.Busy -> gone = 0
-                    Vault.Look.Gone -> if (++gone >= 5) { gone = 0; lost = true; Log.w("Railcomet", "the key of the saved data is gone"); ctx.deleteDatabase(file); Vault.wipe(ctx); Vault.forget(ctx, "db"); Vault.forget(ctx, "files") }
+                    Vault.Look.Gone -> if (++gone >= 8) { gone = 0; lost = true; Log.w("Railcomet", "the key of the saved data is gone"); ctx.deleteDatabase(file); Vault.wipe(ctx); Vault.forget(ctx, "db"); Vault.forget(ctx, "files") }
                 }
                 if (key == null) { if (++tries == 4) slow(); delay(minOf(300L * tries, 5_000L)) }
             }
