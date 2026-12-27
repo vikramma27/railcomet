@@ -1,16 +1,16 @@
 """Phone masts near the railway lines of the app, for places without GPS.
 
-Reads lines of the common cell export format on standard input (Mozilla Location Service and OpenCelliD use the
-same one) and keeps India's masts that a phone in a train could hear:
+Reads Mozilla's last export of its location service on standard input (public domain, March 2024) and keeps
+India's masts that a phone in a train could hear:
 
-    zcat a.csv.gz b.csv.gz | grep -aE '^[A-Z]+,40[45],' | python data/build_masts.py masts.bin
+    zcat MLS-full-cell-export-final.csv.gz | grep -aE '^[A-Z]+,40[45],' | python data/build_masts.py masts.bin
 
 The file is made for looking up, not for reading: 13 bytes per mast, sorted by the first six.
   6 bytes  the low 48 bits of FNV-1a (64) over "LTE-404-40-12345-67890": radio, country, network, area, cell
   3 bytes  latitude,  0 to 60 degrees over 2^24 steps
   3 bytes  longitude, 60 to 120 degrees over 2^24 steps
   1 byte   range in steps of 250 m
-Runs on GitHub (.github/workflows/masts.yml), because the two exports together are about 2.7 GB.
+Runs on GitHub (.github/workflows/masts.yml), because the export is 1.6 GB.
 """
 import collections, json, math, os, struct, sys
 
@@ -57,4 +57,5 @@ def pack(best):
 if __name__ == '__main__':
     best = read(sys.stdin, boxes(json.load(open(LINES, encoding='utf-8')))); data = pack(best); open(sys.argv[1], 'wb').write(data)
     print(len(best), 'masts,', len(data), 'bytes'); print(collections.Counter(k.split('-')[0] for k in best))
+    print('heard once:', sum(v[3] < 2 for v in best.values()), ' seen before 2018:', sum(v[4] < 1514764800 for v in best.values()), ' before 2021:', sum(v[4] < 1609459200 for v in best.values()))
     print(collections.Counter('-'.join(k.split('-')[1:3]) for k in best).most_common(25))
