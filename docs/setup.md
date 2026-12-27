@@ -40,6 +40,8 @@ Open **More**, **Will alerts reach me?** It lists everything that could stop an 
 
 Menu names can differ a little between software versions.
 
+Then listen to a new special train once, so that you know it when it comes: **More**, **Settings**, **New special trains**, **Show me how it looks**, and lock the phone at once. After eight seconds the screen lights up with a train, a horn and bells. Special trains on your own routes come like that, even with the app closed. They stay silent in your quiet hours and ring when those end.
+
 ## 4. Before a journey
 
 Tickets come in by themselves from the railway's booking SMS, whichever app you booked in. Other ways are on the Tickets page:

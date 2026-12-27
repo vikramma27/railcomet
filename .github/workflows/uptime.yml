@@ -3,7 +3,8 @@ name: Uptime
 # the owner about it. When it works again, the issue is closed. GitHub may start a planned run some minutes late.
 # It is one of three watches: every phone with the app watches the server too, and the server notes when this one last looked.
 on:
-  schedule: [{ cron: '7,17,27,37,47,57 * * * *' }]
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
   workflow_dispatch:
     inputs:
       pretend: { description: 'Pretend the server is down, to prove that the alarm works. Run it once more without this and the issue closes', type: boolean, default: false }
