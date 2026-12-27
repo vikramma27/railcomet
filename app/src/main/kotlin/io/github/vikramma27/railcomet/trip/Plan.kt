@@ -58,14 +58,14 @@ object Planner {
     fun forget() { roads.clear(); shut = 0; spot.value = null }
 
     // ---- The journeys
-    /** Every journey on a ticket that has not left long ago, the next one first. Several tickets for one train and day are one journey. */
+    /** Every journey on a ticket that is not over yet, the next one first. Several tickets for one train and day are one journey. */
     fun journeys(now: Instant = Repo.now(), l: List<Ticket> = Repo.tickets.value): List<Outing> {
         val day = now.ist().toLocalDate(); val al = Repo.alerts.value
-        return l.filter { !it.cancelled && it.train != null && it.from != null && it.day != null && !it.day!!.isBefore(day.minusDays(1)) }.groupBy { Triple(it.train!!, Repo.startOf(it.train!!, it.from, it.day!!, it.dep), it.from!!) }.mapNotNull { (k, all) ->
+        return l.filter { !it.cancelled && it.train != null && it.from != null && it.day != null && !it.day!!.isBefore(day.minusDays(3)) }.groupBy { Triple(it.train!!, Repo.startOf(it.train!!, it.from, it.day!!, it.dep), it.from!!) }.mapNotNull { (k, all) ->
             val (no, start, from) = k; val x = Repo.tt.train(no, start) ?: Train(no, all[0].trainName ?: no, src = "ticket"); val (off, moved) = Ahead.notices(al, x, start, from, Repo.tt); val s = if (x.stops.size > 1) Repo.statusOf(x, start, now) else null
             val said = s?.let { q -> q.expected(from)?.let { e -> x.stop(from)?.at?.let { m -> ((e.epochSecond - start.atStartOfDay(IST).toEpochSecond()) / 60 - m).toInt() } } ?: q.delay }?.takeIf { it >= 5 }; val (late, sure) = Ahead.lateness(moved, said)
             Ahead.outing(all, x, start, Repo.stations, late, sure, off || s?.phase == Phase.OFF)
-        }.filter { it.leaves.isAfter(now.minusSeconds(4 * 3600)) }.sortedBy { it.due }
+        }.filter { maxOf(it.leaves.plusSeconds(4 * 3600), it.arrive?.plusSeconds(it.late * 60L) ?: Instant.EPOCH).isAfter(now) }.sortedBy { it.due }
     }
     /** The journey a page is about: by its own name, or by one of its tickets. */
     fun journey(id: String?, l: List<Outing> = journeys()): Outing? = if (id == null) l.firstOrNull() else l.firstOrNull { it.id == id } ?: l.firstOrNull { o -> o.tickets.any { it.id == id } }
@@ -89,8 +89,10 @@ object Planner {
     }
     /** Where the way begins: where the phone is now, or the place its owner starts from, or where it was last seen. */
     fun base(o: Outing, now: Instant): Pair<Spotted, String?>? {
-        val s = listOfNotNull(spot.value, Repo.memory.value.spot).maxByOrNull { it.time }; val age = s?.let { now.epochSecond - it.time.epochSecond } ?: Long.MAX_VALUE; if (s != null && age in -60..1200) return s to null
-        Repo.settings.value.home?.takeIf { it.km(o.from) <= NEAR }?.let { return it to t("from your starting place", "உங்கள் தொடக்க இடத்திலிருந்து") }
+        val s = listOfNotNull(spot.value, Repo.memory.value.spot).maxByOrNull { it.time }; val age = s?.let { now.epochSecond - it.time.epochSecond } ?: Long.MAX_VALUE; val home = Repo.settings.value.home?.takeIf { it.km(o.from) <= NEAR }
+        // Whoever is in another city days before the journey will most likely set off from home.
+        if (s != null && age in -60..1200 && (home == null || s.km(o.from) <= NEAR || o.leaves.epochSecond - now.epochSecond < 12 * 3600)) return s to null
+        home?.let { return it to t("from your starting place", "உங்கள் தொடக்க இடத்திலிருந்து") }
         return s?.takeIf { age in 0..18 * 3600 && it.km(o.from) <= NEAR }?.let { it to t("from where you last opened Railcomet", "Railcomet-ஐக் கடைசியாகத் திறந்த இடத்திலிருந்து") }
     }
     private const val NEAR = 120.0

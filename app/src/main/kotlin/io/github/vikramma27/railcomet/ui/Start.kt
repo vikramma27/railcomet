@@ -42,6 +42,7 @@ import io.github.vikramma27.railcomet.MainActivity
 import io.github.vikramma27.railcomet.alerts.Notify
 import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.trip.Auto
+import io.github.vikramma27.railcomet.trip.Planner
 import kotlinx.coroutines.delay
 import railcomet.core.Lang
 import railcomet.core.Tone
@@ -51,13 +52,16 @@ import railcomet.core.t
 enum class Need(val icon: Ic, /** What Android asks in its own small window. The others open a page of the phone's settings. */ val asks: List<String> = emptyList()) {
     NOTICES(Ic.BELL, if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()),
     PLACE(Ic.PIN, listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
+    /** Only when the place was allowed at all. Android asks for this one by itself, on a page where "all the time" is chosen. */
+    ALWAYS(Ic.CAR, if (Build.VERSION.SDK_INT >= 29) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else emptyList()),
     SMS(Ic.TICKET, listOf(Manifest.permission.RECEIVE_SMS)),
     BATTERY(Ic.SYNC), EXACT(Ic.ALARM), FULL(Ic.ALARM), KEEP(Ic.SHIELD), AUTOSTART(Ic.FLAG), POSTS(Ic.CHAT);
 
-    val title get() = when (this) { NOTICES -> t("Notifications", "அறிவிப்புகள்"); PLACE -> t("Precise location", "துல்லிய இருப்பிடம்"); SMS -> t("Booking messages", "முன்பதிவுச் செய்திகள்"); BATTERY -> t("Work while the phone sleeps", "மொபைல் உறங்கும்போதும் இயங்க"); EXACT -> t("Alarms on the minute", "சரியான நிமிடத்தில் அலாரம்"); FULL -> t("Alarm over the lock screen", "பூட்டுத் திரை மேல் அலாரம்"); KEEP -> t("Keep these permissions", "இந்த அனுமதிகளைத் தக்கவை"); AUTOSTART -> t("Start by itself", "தானாகத் தொடங்க"); POSTS -> t("Railway posts in the X app", "X ஆப்பின் ரயில்வே பதிவுகள்") }
+    val title get() = when (this) { NOTICES -> t("Notifications", "அறிவிப்புகள்"); PLACE -> t("Precise location", "துல்லிய இருப்பிடம்"); ALWAYS -> t("Location all the time", "எந்நேரமும் இருப்பிடம்"); SMS -> t("Booking messages", "முன்பதிவுச் செய்திகள்"); BATTERY -> t("Work while the phone sleeps", "மொபைல் உறங்கும்போதும் இயங்க"); EXACT -> t("Alarms on the minute", "சரியான நிமிடத்தில் அலாரம்"); FULL -> t("Alarm over the lock screen", "பூட்டுத் திரை மேல் அலாரம்"); KEEP -> t("Keep these permissions", "இந்த அனுமதிகளைத் தக்கவை"); AUTOSTART -> t("Start by itself", "தானாகத் தொடங்க"); POSTS -> t("Railway posts in the X app", "X ஆப்பின் ரயில்வே பதிவுகள்") }
     val why get() = when (this) {
         NOTICES -> t("Tells you at once when your train is cancelled, late or changed.", "உங்கள் ரயில் ரத்து, தாமதம் அல்லது மாற்றம் என்றால் உடனே தெரிவிக்கும்.")
-        PLACE -> t("Wakes you before your station and finds stations near you. It never leaves the phone.", "உங்கள் நிலையத்திற்கு முன் எழுப்பும்; அருகிலுள்ள நிலையங்களைக் காட்டும். மொபைலை விட்டு வெளியேறாது.")
+        PLACE -> t("Wakes you before your station and finds stations near you. It leaves the phone only if you turn on live traffic.", "உங்கள் நிலையத்திற்கு முன் எழுப்பும்; அருகிலுள்ள நிலையங்களைக் காட்டும். நேரலைப் போக்குவரத்தை இயக்கினால் மட்டுமே மொபைலை விட்டு வெளியேறும்.")
+        ALWAYS -> t("Tells you when to leave for your train, and warns you at the wrong station, while Railcomet is closed. Looked at only in the hours before a train on your ticket.", "Railcomet மூடியிருக்கும்போதும் எப்போது புறப்படுவது என்று சொல்லும்; தவறான நிலையத்தில் எச்சரிக்கும். உங்கள் டிக்கெட்டின் ரயிலுக்கு முந்தைய சில மணி நேரம் மட்டுமே பார்க்கப்படும்.")
         SMS -> t("Turns new booking messages into tickets. Others, and codes, are never read or kept.", "புதிய முன்பதிவுச் செய்திகளை டிக்கெட்டாக மாற்றும். மற்றவை, OTP குறியீடுகள் படிக்கப்படாது.")
         BATTERY -> t("Without it, Android may hold alerts back for hours.", "இது இல்லாமல் Android அறிவிப்புகளை மணிக்கணக்கில் தாமதிக்கலாம்.")
         EXACT -> t("The wake-up alarm would otherwise ring late.", "இல்லையெனில் எழுப்பும் அலாரம் தாமதமாக ஒலிக்கும்.")
@@ -67,22 +71,22 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
         POSTS -> t("A second way to hear of changes. Only posts by the railway are looked at.", "மாற்றங்களை அறிய இரண்டாவது வழி. ரயில்வே பதிவுகள் மட்டுமே பார்க்கப்படும்.")
     }
     /** What to do on the page of the settings that opens. */
-    val hint get() = when (this) { BATTERY, NOTICES, PLACE, SMS -> null; KEEP -> t("Turn off \"Pause app if unused\", then go back", "\"Pause app if unused\" என்பதை அணைத்து, திரும்பி வரவும்"); else -> t("Turn it on for Railcomet, then go back", "Railcomet-க்கு இயக்கிவிட்டு, திரும்பி வரவும்") }
+    val hint get() = when (this) { BATTERY, NOTICES, PLACE, SMS -> null; ALWAYS -> t("Tap Permissions, Location, then \"Allow all the time\"", "Permissions, Location, பின் \"Allow all the time\" என்பதைத் தட்டவும்"); KEEP -> t("Turn off \"Pause app if unused\", then go back", "\"Pause app if unused\" என்பதை அணைத்து, திரும்பி வரவும்"); else -> t("Turn it on for Railcomet, then go back", "Railcomet-க்கு இயக்கிவிட்டு, திரும்பி வரவும்") }
     /** Whether this phone has it at all. */
     fun fits(c: Context): Boolean = when (this) {
-        NOTICES, PLACE, BATTERY -> true; SMS -> c.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY); EXACT -> Build.VERSION.SDK_INT in 31..32; KEEP -> Build.VERSION.SDK_INT >= 30; AUTOSTART -> starters() != null; POSTS -> Auto.apps.any { Auto.has(c, it) } || Auto.posts(c)
+        NOTICES, PLACE, BATTERY -> true; ALWAYS -> Build.VERSION.SDK_INT >= 29; SMS -> c.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY); EXACT -> Build.VERSION.SDK_INT in 31..32; KEEP -> Build.VERSION.SDK_INT >= 30; AUTOSTART -> starters() != null; POSTS -> Auto.apps.any { Auto.has(c, it) } || Auto.posts(c)
         // Given to every app that is installed by hand, so it is shown only when somebody took it away.
         FULL -> Build.VERSION.SDK_INT >= 34 && !c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
     }
     fun have(c: Context): Boolean = when (this) {
         NOTICES -> c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() && asks.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-        PLACE -> c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; SMS -> Auto.sms(c)
+        PLACE -> c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; ALWAYS -> Planner.always(c); SMS -> Auto.sms(c)
         BATTERY -> c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
         EXACT -> Build.VERSION.SDK_INT < 31 || Build.VERSION.SDK_INT > 32 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(); FULL -> Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         KEEP -> Build.VERSION.SDK_INT < 30 || c.packageManager.isAutoRevokeWhitelisted; AUTOSTART -> Repo.settings.value.autostart; POSTS -> Auto.posts(c)
     }
     /** Opens the page of the settings where this is switched on. */
-    fun open(a: MainActivity) { when (this) { NOTICES -> a.fix(Notify.Fix.NOTIFICATIONS); PLACE, SMS -> a.details(); BATTERY -> a.fix(Notify.Fix.BATTERY); EXACT -> a.fix(Notify.Fix.EXACT); FULL -> a.fix(Notify.Fix.FULLSCREEN); KEEP -> a.fix(Notify.Fix.UNUSED); POSTS -> a.allowPosts()
+    fun open(a: MainActivity) { when (this) { NOTICES -> a.fix(Notify.Fix.NOTIFICATIONS); PLACE, ALWAYS, SMS -> a.details(); BATTERY -> a.fix(Notify.Fix.BATTERY); EXACT -> a.fix(Notify.Fix.EXACT); FULL -> a.fix(Notify.Fix.FULLSCREEN); KEEP -> a.fix(Notify.Fix.UNUSED); POSTS -> a.allowPosts()
         // Android has no way to ask whether this is on, so having been on the page counts.
         AUTOSTART -> { a.ui.run { Repo.set { it.copy(autostart = true) } }; if (starters().orEmpty().none { n -> runCatching { a.startActivity(Intent().setComponent(n)) }.isSuccess }) a.details() } } }
     companion object {

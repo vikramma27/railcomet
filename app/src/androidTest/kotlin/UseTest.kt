@@ -24,11 +24,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /** Every feature, used the way its owner uses it: typed, tapped, read and changed. */
 class UseTest : Phone() {
-    /** Notes whatever the app hands to another app, such as the dialler or the browser, and opens nothing. */
-    private class Sent(private val own: String) : Instrumentation.ActivityMonitor() {
-        val all = CopyOnWriteArrayList<Intent>()
-        override fun onStartActivity(i: Intent): Instrumentation.ActivityResult? { if (i.component?.packageName == own) return null; all += i; return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null) }
-    }
     private lateinit var sent: Sent
     @Before fun listen() { sent = Sent(ctx.packageName); ins.addMonitor(sent) }
     @After fun deaf() { ins.removeMonitor(sent) }

@@ -26,6 +26,7 @@ case "${PART:-look}" in
   edge*) run edge $P.EdgeTest ;;
   odd*) run odd $P.OddTest ;;
   use*) run use $P.UseTest ;;
+  plan) run plan $P.PlanTest ;;
   trip)
     # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
     # Nothing may stand between the log and the loop: a filter would hold short lines back until the phone is switched off.
@@ -42,6 +43,7 @@ case "${PART:-look}" in
     for i in $(seq 1 30); do adb shell dumpsys notification --noredact | grep -q "Continue your journey" && break; sleep 2; done
     adb shell dumpsys alarm | grep -A3 "$PKG" | head -20 > $OUT/alarms-after-restart.txt; adb shell dumpsys notification --noredact | grep -c "Continue your journey" | sed 's/^/asked to continue: /' | tee -a $OUT/alarms-after-restart.txt
     grep -q "asked to continue: 0" $OUT/alarms-after-restart.txt && { echo "PROBLEM: nobody asked whether to follow the train again"; adb shell dumpsys notification --noredact | grep -A3 "pkg=$PKG" | head -30; BAD=1; }
+    adb shell dumpsys alarm | grep -qF "walarm*:ahead" || { echo "PROBLEM: the reminders before a journey were not set again after the restart"; BAD=1; }
     grep -q "$PKG" $OUT/alarms-after-restart.txt || { echo "PROBLEM: no alarm after the restart, before anyone opened the app"; BAD=1; }
     run after $P.AfterRestart
     # The same with a PIN. Until it is typed, nothing the app has saved can be read, and the alarm must ring all the same.
@@ -61,7 +63,7 @@ case "${PART:-look}" in
     adb exec-out screencap -p > $OUT/stopped-while-locked.png
     adb shell input keyevent 82; sleep 2; adb shell input text 1234; sleep 1; adb shell input keyevent 66; sleep 12; adb shell dumpsys user | grep -i "State:" | head -2; adb shell locksettings clear --old 1234
     run after-pin $P.AfterLockedRing; clock; run muted $P.MutedTest
-    adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
+    adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_BACKGROUND_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
     run denied $P.DeniedTest ;;
 esac
 adb logcat -d > $OUT/logcat.txt; grep -E "FATAL EXCEPTION|AndroidRuntime: |RailcometTest|Railcomet:" $OUT/logcat.txt | cut -c1-300 | head -40

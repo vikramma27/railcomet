@@ -27,10 +27,10 @@ import java.time.LocalDate
 
 /** Every screen: where its panel starts, which tab it belongs to, and how deep the camera has dived. */
 enum class P(val top: Float, val tab: Int, val level: Int, val world: Boolean = false, val main: Boolean = false) {
-    HOME(.52f, 0, 0, main = true), ROUTE(.45f, 0, 1, main = true), TRAIN(.47f, 0, 2, main = true), PLATFORM(.52f, 0, 3, true, true), TICKETS(.5f, 1, 4, true, true), TICKET(.5f, 1, 4, true, true), ALARM(.5f, 0, 2, main = true), LOCAL(.5f, 0, 1, main = true), ALERTS(.44f, 2, 0, main = true), ALERT(.44f, 2, 0, main = true), SEARCH(.4f, 0, 0), MORE(.3f, 3, 0, main = true),
+    HOME(.52f, 0, 0, main = true), ROUTE(.45f, 0, 1, main = true), TRAIN(.47f, 0, 2, main = true), PLATFORM(.52f, 0, 3, true, true), TICKETS(.5f, 1, 4, true, true), TICKET(.5f, 1, 4, true, true), ALARM(.5f, 0, 2, main = true), PLAN(.5f, 0, 2, main = true), LOCAL(.5f, 0, 1, main = true), ALERTS(.44f, 2, 0, main = true), ALERT(.44f, 2, 0, main = true), SEARCH(.4f, 0, 0), MORE(.3f, 3, 0, main = true),
     SEATS(.36f, 0, 2), NEARBY(.42f, 0, 1), SPEED(.5f, 0, 2), WATCHES(.3f, 2, 0), WATCH(.24f, 2, 0), LINK(.24f, 3, 0), CHECKS(.24f, 3, 0), HELP(.24f, 3, 0), PAPERS(.24f, 1, 4), BACKUP(.24f, 3, 0), SETTINGS(.24f, 3, 0), SOURCES(.24f, 3, 0), ABOUT(.24f, 3, 0), EDIT(.2f, 1, 4), HISTORY(.24f, 2, 0), AUTO(.24f, 3, 0);
     /** Where the five steps from the state down to a seat mean something. */
-    val steps get() = main && this != MORE && this != ALERTS && this != ALERT
+    val steps get() = main && this != MORE && this != ALERTS && this != ALERT && this != PLAN
     /** Here the list itself flies the camera along the line, so scrolling must not cover the map. */
     val ride get() = this == TRAIN
 }
@@ -110,7 +110,7 @@ class Ui(val act: MainActivity) {
     /** Opens what a notification or a widget pointed at. */
     suspend fun follow(where: String) {
         Repo.ready.await(); val k = where.substringBefore(':'); val v = where.substringAfter(':', "")
-        when (k) { "alert" -> { val a = Repo.alerts.value.firstOrNull { it.key == v } ?: kotlinx.coroutines.withTimeoutOrNull(3000) { Repo.alerts.first { l -> l.any { it.key == v } }.first { it.key == v } }; if (a != null) show(a) else go(P.ALERT, v) }; "alerts" -> go(P.ALERTS); "checks" -> go(P.CHECKS); "auto" -> go(P.AUTO); "train" -> go(P.TRAIN, v); "alarm" -> go(P.ALARM, v.substringBefore('|'), v.substringAfter('|', "").ifEmpty { null }); "track" -> { val t = Repo.trips.value.firstOrNull { it.id == v } ?: return; go(P.ALARM, t.train, t.start); act.track(t) }; "ticket" -> go(P.TICKET, v); "tickets" -> go(P.TICKETS) }
+        when (k) { "alert" -> { val a = Repo.alerts.value.firstOrNull { it.key == v } ?: kotlinx.coroutines.withTimeoutOrNull(3000) { Repo.alerts.first { l -> l.any { it.key == v } }.first { it.key == v } }; if (a != null) show(a) else go(P.ALERT, v) }; "alerts" -> go(P.ALERTS); "checks" -> go(P.CHECKS); "auto" -> go(P.AUTO); "train" -> go(P.TRAIN, v); "alarm" -> go(P.ALARM, v.substringBefore('|'), v.substringAfter('|', "").ifEmpty { null }); "track" -> { val t = Repo.trips.value.firstOrNull { it.id == v } ?: return; go(P.ALARM, t.train, t.start); act.track(t) }; "ticket" -> go(P.TICKET, v); "plan" -> go(P.PLAN, v); "tickets" -> go(P.TICKETS) }
     }
     /** An unread alert gets its full-screen moment once. After that it opens as a plain page. */
     fun show(a: Alert) {

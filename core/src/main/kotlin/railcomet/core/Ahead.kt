@@ -159,7 +159,7 @@ object Ahead {
         return Outing(listOf(k) + l.filter { it !== k }, x, start, from, all[k.to], due ?: day.atTime(12, 0).atZone(IST).toInstant(), arrive, max(0, late), sure, off, due != null)
     }
     /** A journey that goes on with another train. Two tickets for the same hours are a choice, not a journey. */
-    fun link(l: List<Outing>, b: Outing): Link? = l.filter { a -> a.id != b.id && a.to != null && a.arrive != null && !a.off && !b.off && b.timed }.mapNotNull { a -> val gap = ((b.due.epochSecond - a.arrive!!.epochSecond) / 60).toInt(); if (gap !in 0..720) return@mapNotNull null; val km = Geo.km(a.to!!.lat, a.to.lon, b.from.lat, b.from.lon).let { if (a.to.code == b.from.code) 0.0 else it }; Link(a, b, gap, km, if (km < .3) 45 else road(km, a.arrive) + 45) }.minByOrNull { it.gap }
+    fun link(l: List<Outing>, b: Outing): Link? = l.filter { a -> a.id != b.id && a.to != null && a.arrive != null && !a.off && !b.off && b.timed }.mapNotNull { a -> val gap = ((b.due.epochSecond - a.arrive!!.epochSecond) / 60).toInt(); if (gap !in 0..720) return@mapNotNull null; val km = Geo.km(a.to!!.lat, a.to.lon, b.from.lat, b.from.lon).let { if (a.to.code == b.from.code) 0.0 else it }; Link(a, b, gap, km, if (km < .3) 45 else road(km, a.arrive) + 60) }.minByOrNull { it.gap }
 
     // ---- What to say, and when
     /** The reminders whose time can be known beforehand. */

@@ -105,7 +105,7 @@ class EdgeTest : Phone() {
     }
     /** One button walks through everything that is missing, and the page closes by itself when nothing is left. */
     @Test fun oneButtonAsksForEverything() {
-        val me = ctx.packageName; for (p in listOf("POST_NOTIFICATIONS", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "RECEIVE_SMS")) sh("pm grant $me android.permission.$p"); sh("dumpsys deviceidle whitelist -$me"); sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED allow")
+        val me = ctx.packageName; for (p in listOf("POST_NOTIFICATIONS", "ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "RECEIVE_SMS")) sh("pm grant $me android.permission.$p"); sh("dumpsys deviceidle whitelist -$me"); sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED allow")
         try {
             wait { Repo.set { it.copy(welcomed = false) } }; open(); see("Allow all and start"); assertFalse(Need.BATTERY.have(ctx)); shot("start-some"); tap("Allow all and start"); val yes = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.res("android", "button1")), 15_000); assertNotNull("Android's own question about the battery", yes); shot("start-battery"); yes!!.click()
             until("the battery answer") { Need.BATTERY.have(ctx) }; until("the page for unused apps") { ui.asking == Need.KEEP && dev.currentPackageName?.let { it.contains("settings") || it.contains("permissioncontroller") } == true }; Thread.sleep(1200); shot("start-unused"); sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore"); Thread.sleep(800); dev.pressBack()

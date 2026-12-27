@@ -33,6 +33,7 @@ import io.github.vikramma27.railcomet.data.Trip
 import io.github.vikramma27.railcomet.gl.Stage
 import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Importer
+import io.github.vikramma27.railcomet.trip.Planner
 import io.github.vikramma27.railcomet.trip.PostListener
 import io.github.vikramma27.railcomet.trip.RingService
 import io.github.vikramma27.railcomet.trip.TripService
@@ -58,7 +59,7 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch { Repo.ready.await(); build(); if (saved == null) handle(intent) }
         lifecycleScope.launch { RingService.ringing.collect { r -> val on = r != null; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) } else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { ui.now = Repo.now(); delay(15_000) } } }
-        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { Repo.sync(); Repo.fetchTimetable() } } else Stuck() }
+        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; Repo.sync(); Repo.fetchTimetable() } } else Stuck() }
     }
     private fun build() {
         val font = ResourcesCompat.getFont(this, if (Lang.tamil) R.font.anek_tamil else R.font.anek_latin)!!
@@ -107,6 +108,8 @@ class MainActivity : FragmentActivity() {
     fun allow(n: Need) { every = false; queue.clear(); begin(n) }
     private fun next() { away = null; left = false; ui.now = Repo.now(); val n = queue.removeFirstOrNull(); if (n == null) { ui.asking = null; if (every) ui.walked = true } else if (n.have(this)) next() else begin(n) }
     private fun begin(n: Need) {
+        // Android refuses this one unheard as long as the place itself is not allowed.
+        if (n == Need.ALWAYS && !has(Manifest.permission.ACCESS_COARSE_LOCATION)) { if (every) return next(); return need(Need.PLACE.asks) { if (has(Manifest.permission.ACCESS_COARSE_LOCATION)) begin(n) else next() } }
         ui.asking = n; if (n.asks.isEmpty()) return visit(n)
         // After a second refusal Android does not show its question any more. Then only the settings page is left, and that opens only when somebody asked for this one thing.
         need(n.asks) { val shut = n.asks.none { shouldShowRequestPermissionRationale(it) }; if (!n.have(this) && (n.asks.all { has(it) } || (shut && !every))) visit(n) else next() }
