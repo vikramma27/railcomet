@@ -156,6 +156,17 @@
      "today": 0,
      "todayLimit": 2000
     }
+   },
+   {
+    "id": "watch",
+    "name": "Watch on GitHub",
+    "label": "third_party",
+    "state": "stale",
+    "message": "Has not looked at this server yet",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": null
    }
   ],
   "push": {

@@ -1,7 +1,7 @@
 // Railcomet's server. Every address is in docs/contracts.md section 3.
 import { Fail, failure, refused, send, success } from './answer.js';
 import { feed } from './events.js';
-import { onClock } from './cron.js';
+import { catchUp, onClock, overdue } from './cron.js';
 import { health } from './health.js';
 import { callSource, SourceError } from './call.js';
 import { count, hello, holder, join, spend } from './installs.js';
@@ -10,7 +10,7 @@ import { ask } from './layers.js';
 import { client, EVERYONE, pushProblem, sendTest, TOPIC } from './push.js';
 import { addDays, isDate, ist, istDate, MINUTE } from './time.js';
 import { tomtom } from './sources/index.js';
-import { condition } from './up.js';
+import { condition, watched } from './up.js';
 
 const PHONES = 5, PER_MINUTE = 120, WRONG_PER_MINUTE = 20;
 const CLASSES = new Set(['1A', '2A', '3A', '3E', 'CC', 'EC', 'EA', 'FC', 'SL', '2S', 'GS', 'VS', 'VC', 'EV']);
@@ -183,7 +183,8 @@ const ROUTES = [
   ['GET', /^\/v1\/events$/, async (ctx, _, q) => {
     const since = q.get('since') || null;
     if (since !== null && !/^\d{1,15}$/.test(since)) throw wrong('The cursor is not right.');
-    const now = ctx.now(), data = await feed(ctx.db, since === null ? null : Number(since), now);
+    const now = ctx.now(), { text: data, beat, list } = await feed(ctx.db, since === null ? null : Number(since), now);
+    if (overdue(ctx, beat, list)) ctx.later(catchUp(ctx, beat, list));
     return send(200, `{"ok":true,"serverTime":"${ist(now)}","source":null,"fetchedAt":"${ist(now)}","data":${data}}`);
   }],
   ['GET', /^\/v1\/live\/([^/]+)$/, (ctx, m, q) => answer(ctx, 'live', { train: trainNo(m[1]), date: day(q.get('date'), ctx.now(), { optional: true }) })],
@@ -224,13 +225,20 @@ const trip = (q, now, dateOptional) => ({
 export function server(tools = {}) {
   const now = tools.now ?? Date.now, random = tools.random ?? Math.random;
   const pestering = doorkeeper();
-  const context = (env) => ({ env, db: env.DB, now, random, fetch: tools.fetch ?? ((...a) => fetch(...a)) });
-  let seen = { at: -1e9, text: '', status: 503 };
+  /** `later`: work that goes on after the answer has left. It must never spoil the answer. */
+  const context = (env, run) => ({ env, db: env.DB, now, random, fetch: tools.fetch ?? ((...a) => fetch(...a)), later: (work) => { const w = work.catch(() => {}); run?.waitUntil(w); } });
+  let seen = { at: -1e9, text: '', status: 503 }, noted = -1e9;
   /** Kept for 20 seconds, so that no number of visitors can use up the database's allowance. */
-  async function up(env, at) {
+  async function up(env, at, run, by) {
+    const ctx = context(env, run);
+    if (by === 'github' && Math.abs(at - noted) > 4 * MINUTE) { noted = at; await watched(ctx).catch(() => {}); }
     if (at - seen.at > 20_000 || at < seen.at) {
       let c;
-      try { c = await condition(context(env)); } catch { c = { ok: false, state: 'down', serverTime: ist(at), parts: { database: { state: 'down', since: null } } }; }
+      try {
+        const { said, beat, list } = await condition(ctx);
+        c = said;
+        if (overdue(ctx, beat, list)) ctx.later(catchUp(ctx, beat, list));
+      } catch { c = { ok: false, state: 'down', serverTime: ist(at), parts: { database: { state: 'down', since: null } } }; }
       seen = { at, text: JSON.stringify(c), status: c.state === 'down' ? 503 : 200 };
     }
     const r = send(seen.status, seen.text);
@@ -238,11 +246,11 @@ export function server(tools = {}) {
     return r;
   }
   return {
-    async fetch(request, env) {
+    async fetch(request, env, run) {
       const at = now();
       try {
-        const url = new URL(request.url), sent = sentWith(request), ctx = context(env), door = `${request.method} ${url.pathname}`;
-        if (door === 'GET /v1/up') return await up(env, at);
+        const url = new URL(request.url), sent = sentWith(request), ctx = context(env, run), door = `${request.method} ${url.pathname}`;
+        if (door === 'GET /v1/up') return await up(env, at, run, url.searchParams.get('by'));
         const joining = door === 'GET /v1/hello' || door === 'POST /v1/join';
         const id = joining ? null : holder(env, sent), boss = !joining && !id && admin(sent, env);
         if (!id && !boss) {

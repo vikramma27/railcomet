@@ -116,8 +116,39 @@ const listDue = (ctx) => {
   return m >= 4 * 60 && m <= 22 * 60 && m % gap === 0;
 };
 
+/** The cancelled list has missed two of its turns. */
+const listLate = (ctx, last) => {
+  const m = istMinute(ctx.now());
+  return !unusable(ctx.env, irctcdev) && m >= 5 * 60 && m <= 22 * 60 && ctx.now() - (last ?? 0) > 40 * MINUTE;
+};
+/** Whether Cloudflare's timer has missed a turn. */
+const roundLate = (ctx, beaten) => ctx.now() - (beaten ?? 0) > 9 * MINUTE;
+export const overdue = (ctx, beaten, list) => roundLate(ctx, beaten) || listLate(ctx, list);
+/**
+ * Cloudflare's timer can stand still. The next phone or watch that asks for anything then sets off what is due: one job
+ * at a time and never two within four minutes, however many ask.
+ */
+export async function catchUp(ctx, beaten, list) {
+  const now = ctx.now(), was = await ctx.db.prepare("SELECT value, expires_at AS till FROM kv WHERE key = 'round'").first();
+  if (was?.till > now) return null;
+  // The round for posts goes first. If it was the last one tried and is still due, the list gets its turn.
+  const job = listLate(ctx, list) && !(roundLate(ctx, beaten) && was?.value !== 'tick') ? 'list' : 'tick';
+  const mine = await ctx.db.prepare(`INSERT INTO kv(key, value, expires_at) VALUES ('round', ?1, ?2)
+    ON CONFLICT(key) DO UPDATE SET value = ?1, expires_at = ?2 WHERE expires_at <= ?3 RETURNING key`).bind(job, now + 4 * MINUTE, now).first();
+  if (!mine) return null;
+  if (job === 'list') await calmly(sweep(ctx, irctcdev)); else await round(ctx);
+  return job;
+}
+
 /** A source failing is normal and already noted in its health. Anything else is our fault. `rests`: called when it is not to be asked for a while. */
 const calmly = (work, rests) => work.catch((e) => { if (!(e instanceof SourceError)) throw e; if (e.resting) rests?.(); });
+
+async function round(ctx) {
+  await calmly(pressReleases(ctx));
+  await railwayPosts(ctx);
+  await pay(ctx, () => cursorNow(ctx.db));
+  await beat(ctx); // last, so that it proves the whole round went through
+}
 
 export async function onClock(ctx, cron) {
   if (cron === CRONS.list) {
@@ -127,10 +158,5 @@ export async function onClock(ctx, cron) {
     if (SWEEPS.includes(hour)) await calmly(sweep(ctx, railradar));
     else if (hour === 2) { await tidy(ctx.db, ctx.now()); await forget(ctx.db, ctx.now()); }
     else if (hour === 3) await calmly(keyCheck(ctx));
-  } else if (cron === CRONS.tick) {
-    await calmly(pressReleases(ctx));
-    await railwayPosts(ctx);
-    await pay(ctx, () => cursorNow(ctx.db));
-    await beat(ctx); // last, so that it proves the whole round went through
-  }
+  } else if (cron === CRONS.tick) await round(ctx);
 }

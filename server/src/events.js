@@ -300,9 +300,13 @@ export async function takePosts(ctx, read) {
   return { news: insert.length };
 }
 
-/** One page of the feed, as JSON text: the stored events are passed on without re-reading them. */
+/**
+ * One page of the feed, as JSON text: the stored events are passed on without re-reading them. It also says when the server
+ * last looked for news and last read Southern Railway's posts, so that a phone can tell "nothing new" from "nobody looks".
+ */
 export async function feed(db, since, now) {
-  const { top } = await db.prepare('SELECT COALESCE(MAX(seq), 0) AS top FROM events').first();
+  const { top, beat, posts, list } = await db.prepare(`SELECT COALESCE(MAX(seq), 0) AS top, (SELECT CAST(value AS INTEGER) FROM kv WHERE key = 'beat') AS beat,
+    (SELECT last_ok FROM x_accounts WHERE id = '3300204362') AS posts, (SELECT last_ok FROM sources WHERE id = 'irctcdev') AS list FROM events`).first();
   let from = since;
   // A cursor from an older database would otherwise wait for ever.
   if (from !== null && from > top) from = 0;
@@ -311,7 +315,8 @@ export async function feed(db, since, now) {
     ? await db.prepare('SELECT seq, body FROM events WHERE active = 1 AND (last_date IS NULL OR last_date >= ?1) ORDER BY seq LIMIT ?2').bind(addDays(istDate(now), -1), PAGE).all()
     : await db.prepare('SELECT seq, body FROM events WHERE seq > ?1 ORDER BY seq LIMIT ?2').bind(from, PAGE).all();
   const cursor = results.length ? results.at(-1).seq : from ?? top;
-  return `{"events":[${results.map((r) => r.body).join(',')}],"cursor":"${cursor}"}`;
+  const time = (ms) => (ms ? `"${ist(ms)}"` : 'null');
+  return { beat, list, text: `{"events":[${results.map((r) => r.body).join(',')}],"cursor":"${cursor}","looked":${time(beat)},"posts":${time(posts)}}` };
 }
 
 export const cursorNow = async (db) => String((await db.prepare('SELECT COALESCE(MAX(seq), 0) AS top FROM events').first()).top);

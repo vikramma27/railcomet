@@ -62,11 +62,12 @@ export function world({ env = {}, replies = [], at = T0 } = {}) {
     return maker(call);
   };
   const app = server({ now: () => w.time, random: () => w.random, fetch: w.fetch });
-  w.ask = async (path, { method = 'GET', body, token = TOKEN, headers = {} } = {}) => {
+  // `after` collects what the server still does once its answer has left, as Cloudflare would let it.
+  w.ask = async (path, { method = 'GET', body, token = TOKEN, headers = {}, after = null } = {}) => {
     const res = await app.fetch(new Request('https://railcomet.test' + path, {
       method, headers: { ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...headers },
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-    }), w.env);
+    }), w.env, after ? { waitUntil: (p) => after.push(p) } : undefined);
     return { status: res.status, headers: res.headers, json: await res.json() };
   };
   w.cron = (cron) => app.scheduled({ cron, scheduledTime: w.time }, w.env);
