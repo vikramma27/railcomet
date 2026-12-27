@@ -85,6 +85,8 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
             if (rank(e.source.label) > rank(o.source.label)) return better(o, o.copy(source = e.source, eventAt = e.at.toString(), fetchedAt = e.fetchedAt, dated = e.publishedAt != null, also = also(o, e, e.source)), title(e, hit), hush(e, now, quiet), "better source")
             val more = also(o, e, o.source); return if (more.size > o.also.size) Decision(o.copy(also = more), false, false, "also") else null
         }
+        // One post that names several of your trains is one alert.
+        if (e.named) known.firstOrNull { it.kind == Kind.NOTICE && it.train != e.trainNo && it.original == e.original && it.source.id == e.source.id }?.let { o -> val more = o.events.size; return Decision(o.copy(events = o.events + e.id, title = t("${o.name ?: o.train} and $more more of your trains are named in a post", "${o.name ?: o.train} மற்றும் உங்கள் மேலும் $more ரயில்கள் பற்றி ஒரு பதிவு")), false, false, "same post") }
         if (e.kind == Kind.SPECIAL && e.dates.isEmpty() && now.epochSecond - e.at.epochSecond > 3 * 86_400) return null
         // The same special train without its number, announced by another office or first seen in the news.
         if (e.kind == Kind.SPECIAL && e.trainNo == null) known.firstOrNull { it.kind == Kind.SPECIAL && kotlin.math.abs(e.at.epochSecond - (instant(it.eventAt)?.epochSecond ?: 0)) < 5 * 86_400 && News.samePlaces(it.original, e.original) }?.let { o ->
@@ -129,9 +131,11 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
 
     /** During a cyclone or a big block, one summary instead of a flood. */
     fun summary(list: List<Decision>): String? {
-        val n = list.filter { it.notify }; if (n.size < 5) return null
-        val c = n.count { it.alert.kind == Kind.CANCELLED || it.alert.kind == Kind.PARTLY }
-        return if (c > 0) t("${n.size} of your trains are affected, $c cancelled", "உங்கள் ${n.size} ரயில்கள் பாதிப்பு, $c ரத்து") else t("${n.size} of your trains are affected", "உங்கள் ${n.size} ரயில்கள் பாதிப்பு")
+        val all = list.filter { it.notify }.map { it.alert }; if (all.size < 5) return null
+        val n = all.filter { it.kind != Kind.SPECIAL && it.kind != Kind.NOTICE }; val c = n.count { !it.loose && (it.kind == Kind.CANCELLED || it.kind == Kind.PARTLY) }; val rest = all.size - n.size
+        val head = if (c > 0) t("${n.size} of your trains are affected, $c cancelled", "உங்கள் ${n.size} ரயில்கள் பாதிப்பு, $c ரத்து") else if (n.isNotEmpty()) t("${n.size} of your trains are affected", "உங்கள் ${n.size} ரயில்கள் பாதிப்பு") else null
+        // New special trains and posts that only name a train are not trains in trouble.
+        return if (head == null) (if (all.all { it.kind == Kind.SPECIAL }) t("${all.size} new special trains", "${all.size} புதிய சிறப்பு ரயில்கள்") else t("${all.size} new alerts", "${all.size} புதிய அறிவிப்புகள்")) else if (rest > 0) head + t(", and $rest more alerts", ", மேலும் $rest அறிவிப்புகள்") else head
     }
 
     private fun related(a: Alert, e: RailEvent): Boolean {

@@ -326,8 +326,8 @@ object Repo {
     }
     private suspend fun tell(events: List<RailEvent>) {
         if (events.isEmpty()) return; val shown = list("news", NewsItem.serializer()).filter { it.official }.toMutableList(); for (n in events.mapNotNull { News.original(it) }) if (shown.none { it.id != n.id && News.twin(it, n) }) { shown += n; put("news", n.id, NewsItem.serializer(), n) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
-        for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); out.removeAll { it.alert.key == d.alert.key && !it.notify }; out += d }
-        renew("alert", Alert.serializer(), alerts); val news = out.filter { it.notify }.distinctBy { it.alert.key }; val sum = eng.summary(news)
+        for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); val was = out.firstOrNull { it.alert.key == d.alert.key }; if (was != null) out -= was; out += if (was == null) d else d.copy(notify = d.notify || was.notify, sound = d.sound || was.sound) }
+        renew("alert", Alert.serializer(), alerts); val news = out.filter { it.notify }; val sum = eng.summary(news)
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
     }
