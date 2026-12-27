@@ -64,8 +64,10 @@ object Planner {
         return l.filter { !it.cancelled && it.train != null && it.from != null && it.day != null && !it.day!!.isBefore(day.minusDays(3)) }.groupBy { Triple(it.train!!, Repo.startOf(it.train!!, it.from, it.day!!, it.dep), it.from!!) }.mapNotNull { (k, all) ->
             val (no, start, from) = k; val x = Repo.tt.train(no, start) ?: Train(no, all[0].trainName ?: no, src = "ticket"); val (off, moved) = Ahead.notices(al, x, start, from, Repo.tt); val s = if (x.stops.size > 1) Repo.statusOf(x, start, now) else null
             val said = s?.let { q -> q.expected(from)?.let { e -> x.stop(from)?.at?.let { m -> ((e.epochSecond - start.atStartOfDay(IST).toEpochSecond()) / 60 - m).toInt() } } ?: q.delay }?.takeIf { it >= 5 }; val (late, sure) = Ahead.lateness(moved, said)
-            Ahead.outing(all, x, start, Repo.stations, late, sure, off || s?.phase == Phase.OFF)
-        }.filter { maxOf(it.leaves.plusSeconds(4 * 3600), it.arrive?.plusSeconds(it.late * 60L) ?: Instant.EPOCH).isAfter(now) }.sortedBy { it.due }
+            // A train can lose more time on the way, or make some up, so the end has a lateness of its own.
+            val to = all[0].to; val end = s?.let { q -> to?.let { c -> q.expected(c)?.let { e -> x.stop(c)?.arr?.let { m -> ((e.epochSecond - start.atStartOfDay(IST).toEpochSecond()) / 60 - m).toInt() } } } ?: q.delay }?.let { if (sure) maxOf(it, late) else it }
+            Ahead.outing(all, x, start, Repo.stations, late, sure, off || s?.phase == Phase.OFF, end)
+        }.filter { maxOf(it.leaves.plusSeconds(4 * 3600), it.reach ?: Instant.EPOCH).isAfter(now) }.sortedBy { it.due }
     }
     /** The journey a page is about: by its own name, or by one of its tickets. */
     fun journey(id: String?, l: List<Outing> = journeys()): Outing? = if (id == null) l.firstOrNull() else l.firstOrNull { it.id == id } ?: l.firstOrNull { o -> o.tickets.any { it.id == id } }
@@ -99,7 +101,7 @@ object Planner {
     /** The way by road with the traffic as it is, or as it usually is at that hour when [till] is still far off. Null without permission, without a connection, or when the service does not answer. */
     private suspend fun drive(p: Spotted, to: Station, till: Instant?): Pair<Drive, Instant>? {
         if (Repo.settings.value.traffic != true || p.km(to) !in .3..250.0) return null; val key = "${to.code}|${till?.epochSecond?.div(900)}"; val ms = System.currentTimeMillis()
-        roads.entries.removeAll { ms - it.value.at > 180_000 }; roads[key]?.takeIf { Geo.km(it.from.lat, it.from.lon, p.lat, p.lon) < 1 }?.let { return it.drive to Instant.ofEpochMilli(it.at) }; if (ms < shut || !Repo.online.value || !Repo.reachable) return null
+        roads.entries.removeAll { ms - it.value.at > 180_000 }; roads[key]?.takeIf { Geo.km(it.from.lat, it.from.lon, p.lat, p.lon) < maxOf(1.0, p.km(to) / 6) }?.let { return it.drive to Instant.ofEpochMilli(it.at) }; if (ms < shut || !Repo.online.value || !Repo.reachable) return null
         return when (val r = withTimeoutOrNull(9_000) { Repo.way(p, to, till) }) { is Ok -> { roads[key] = Road(ms, p, r.kept.data); r.kept.data to r.kept.time }; is No -> { if (!r.offline) shut = ms + if (r.kind == "not_configured") 3_600_000 else 300_000; null }; null -> null }
     }
     /** [ask] false uses only what is known already. */
@@ -112,31 +114,35 @@ object Planner {
     }
 
     // ---- Looking, and saying it
-    private val doors = listOf("go", "day", "ticket", "wake")
-    private fun door(w: Tell) = when (w) { Tell.READY, Tell.GO, Tell.HOLD, Tell.RISK, Tell.WRONG, Tell.THERE -> "go"; Tell.TWO, Tell.ONE, Tell.TODAY -> "day"; Tell.WAKE -> "wake"; else -> "ticket" }
+    private val doors = listOf("go", "day", "ticket", "tatkal", "times", "link", "wake")
+    private fun door(w: Tell) = when (w) { Tell.READY, Tell.GO, Tell.HOLD, Tell.RISK, Tell.WRONG, Tell.THERE -> "go"; Tell.TWO, Tell.ONE, Tell.TODAY -> "day"; Tell.WAKE -> "wake"; Tell.TATKAL -> "tatkal"; Tell.CHANGED -> "times"; Tell.LINK -> "link"; Tell.CHART -> "ticket" }
     fun id(outing: String, door: String) = "plan|$outing|$door".hashCode() and 0x7fffffff
     private fun quiet(c: Context, outing: String, l: List<String> = doors) = l.forEach { Notify.cancel(c, id(outing, it)) }
     /** Looks at every journey, says what is due, and sets the next look. Safe to call at any time and from anywhere. */
     suspend fun look(c: Context, sec: Int = 8): Unit = turn.withLock {
         Repo.ready.await(); val set = Repo.settings.value; val told = Repo.memory.value.told.keys.map { it.substringBeforeLast('|') }.toSet(); if (!set.ahead) { told.forEach { quiet(c, it) }; return arm(c, null) }
         var now = Repo.now(); var all = journeys(now); for (gone in told - all.filter { !it.off && !it.hush }.map { it.id }.toSet()) quiet(c, gone); var next: Instant? = null; fun at(i: Instant?) { if (i != null && (next == null || i.isBefore(next))) next = i }
+        // Android can stop this look half way. Then the next one comes soon, and not only with the next message.
+        if (all.any { !it.off && !it.hush }) arm(c, now.plusSeconds(900)); unsaid = false
         for (id in all.filter { !it.off && !it.hush }.map { it.id }) {
             at(chart(c, id, all)); all = journeys(now); val o = all.firstOrNull { it.id == id && !it.off } ?: continue; var v = outlook(o, all, now, false)
             // Where the phone is, how the road runs and whether it rains matter only when something is about to be said.
             if (Ahead.hot(o, v.f) || Ahead.say(o, v.f, Repo.stations).isNotEmpty()) { if (Ahead.hot(o, v.f) || o.leaves.epochSecond - now.epochSecond < 30 * 3600) locate(c, sec); now = Repo.now(); v = outlook(o, all, now) }
-            val auto = set.chart == true && tries(o) < 3 && o.open; val l = Ahead.say(o, v.f, Repo.stations).filter { !(auto && it.what == Tell.CHART) }; if (l.isNotEmpty()) { tell(c, o, l, now); Repo.remember { it.copy(told = Ahead.note(it.told, l, now)) } }
+            val auto = set.chart == true && tries(o) < 3 && o.open; val l = Ahead.say(o, v.f, Repo.stations).filter { !(auto && it.what == Tell.CHART) }; val out = tell(c, o, l, now); if (out.isNotEmpty()) Repo.remember { it.copy(told = Ahead.note(it.told, out, now)) }
             at(Ahead.next(o, v.f.copy(told = Repo.memory.value.told), always(c) || (set.traffic == true && set.home != null)))
         }
         arm(c, next)
     }
-    /** The reminders of one journey: one about leaving, one about the day, one about the ticket and one about waking up. A newer one takes the place of the older. */
-    private fun tell(c: Context, o: Outing, l: List<Word>, now: Instant) { for ((door, all) in l.groupBy { door(it.what) }) { if (door == "go") quiet(c, o.id, listOf("day")); post(c, o, all.first(), door, now) } }
-    private fun post(c: Context, o: Outing, w: Word, door: String, now: Instant) {
+    /** The reminders of one journey. Those about leaving, and those about the day, take each other's place; everything else stands by itself. Gives back what counts as said: while notifications are switched off that is nothing, so it is still heard when they are switched on in time. */
+    private fun tell(c: Context, o: Outing, l: List<Word>, now: Instant): List<Word> = l.groupBy { door(it.what) }.flatMap { (door, all) -> if (post(c, o, all.first(), door, now)) { if (door == "go") quiet(c, o.id, listOf("day")); all } else { unsaid = true; emptyList() } }
+    /** Something could not be shown. The next time the app is opened it is tried again. */
+    @Volatile var unsaid = false; private set
+    private fun post(c: Context, o: Outing, w: Word, door: String, now: Instant, still: Boolean = false): Boolean {
         val n = id(o.id, door); val where = when (w.what) { Tell.CHART -> "ticket:${(o.tickets.firstOrNull { Ahead.open(it) } ?: o.ticket).id}"; Tell.WAKE -> "alarm:${o.train.no}|${o.start}"; else -> "plan:${o.id}" }; val loud = !w.what.calm && w.what != Tell.WAKE && w.what != Tell.THERE
-        val b = Notify.base(c, if (loud) Notify.GO else Notify.AHEAD).setContentTitle(w.title).setContentText(w.text).setStyle(NotificationCompat.BigTextStyle().bigText(w.text)).setContentIntent(Notify.open(c, where, n)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER).setTimeoutAfter(((if (w.what == Tell.WAKE) o.arrive ?: o.leaves else o.leaves.plusSeconds(900)).toEpochMilli() - now.toEpochMilli()).coerceAtLeast(600_000))
+        val b = Notify.base(c, if (still) Notify.HUSH else if (loud) Notify.GO else Notify.AHEAD).setContentTitle(w.title).setContentText(w.text).setStyle(NotificationCompat.BigTextStyle().bigText(w.text)).setContentIntent(Notify.open(c, where, n)).setAutoCancel(true).setCategory(NotificationCompat.CATEGORY_REMINDER).setTimeoutAfter(((if (w.what == Tell.WAKE) o.arrive ?: o.leaves else o.leaves.plusSeconds(900)).toEpochMilli() - now.toEpochMilli()).coerceAtLeast(600_000))
         if (door == "go" && w.what != Tell.THERE) { b.addAction(0, t("Directions", "வழி"), PendingIntent.getActivity(c, n, Intent(Intent.ACTION_VIEW, way(o.from)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)); if (w.what != Tell.WRONG) b.addAction(0, t("I'm on my way", "புறப்பட்டுவிட்டேன்"), PendingIntent.getBroadcast(c, n, Journeys.call(c, o.id, "left"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)) }
         if (door == "day") b.addAction(0, t("I'm not travelling", "நான் பயணிக்கவில்லை"), PendingIntent.getBroadcast(c, n, Journeys.call(c, o.id, "hush"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-        Notify.post(c, n, b.build())
+        return Notify.post(c, n, b.build())
     }
     /** For a ticket that was booked for somebody else: no more reminders about it, or again after all. */
     suspend fun hush(c: Context, id: String, yes: Boolean) { val o = journey(id) ?: return; if (yes) quiet(c, o.id); for (k in o.tickets) Repo.changeTicket(k.id) { it.copy(hush = yes) } }
@@ -154,7 +160,7 @@ object Planner {
         val at = maxOf(due, had.values.mapNotNull { instant(it) }.maxOrNull()?.plusSeconds(5400) ?: due); if (now.isBefore(at)) return at; if (!Repo.online.value || !Repo.reachable) return now.plusSeconds(900)
         val l = o.tickets.filter { Ahead.open(it) && it.pnr != null }; if (l.isEmpty()) return null; Repo.remember { it.copy(told = it.told + ("$id|PNR${had.size}" to now.toString())) }; for (k in l) withTimeoutOrNull(15_000) { Repo.checkTicket(k) }
         val n = journeys(now).firstOrNull { it.id == id } ?: return null; if (n.open || n.tickets.none { it.chart == true }) return if (had.size < 2) now.plusSeconds(5400) else null
-        val w = Ahead.charted(n, now); post(c, n, w, "ticket", now); Repo.remember { it.copy(told = Ahead.note(it.told, listOf(w), now)) }; return null
+        val w = Ahead.charted(n, now); post(c, n, w, "ticket", now, Ahead.asleep(now, Repo.settings.value.quiet)); Repo.remember { it.copy(told = Ahead.note(it.told, listOf(w), now)) }; return null
     }
 
     // ---- The next look

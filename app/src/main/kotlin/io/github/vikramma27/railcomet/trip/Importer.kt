@@ -19,7 +19,7 @@ import java.util.UUID
 
 /** Brings tickets in from a share, a file, copied words or a booking SMS. Nothing leaves the phone. */
 object Importer {
-    sealed interface Result { data class Added(val id: String, val merged: Boolean) : Result; data class Many(val count: Int, /** How many of them still need something filled in. */ val short: Int = 0, /** Left out because they are over or cancelled. */ val past: Int = 0) : Result; data class Kept(val count: Int) : Result; data class Fill(val draft: Ticket) : Result; data class Failed(val say: String) : Result }
+    sealed interface Result { data class Added(val id: String, val merged: Boolean) : Result; data class Many(val count: Int, /** How many of them still need something filled in. */ val short: Int = 0, /** Left out because they are over or cancelled. */ val past: Int = 0, /** Left out because the words were not to be trusted. */ val left: Int = 0) : Result; data class Kept(val count: Int) : Result; data class Fill(val draft: Ticket) : Result; data class Failed(val say: String) : Result }
     /** What another app handed over. */
     data class Gift(val text: String?, val files: List<Uri>, val type: String?)
     private const val MAX = 20 * 1024 * 1024; private const val PAGES = 16
@@ -44,7 +44,7 @@ object Importer {
     }
     suspend fun text(s: String, via: String): Result { val x = s.take(60_000); val (l, trap) = withContext(Dispatchers.Default) { TicketReader(Repo.stations).all(x, via, Instant.now()) to TicketReader.trap(x) }
         // Booking apps put their own links under a ticket. A whole ticket that is new here is still taken, with a warning on it, but such words never change a ticket that is already saved.
-        if (trap) { val saved = Repo.withTickets { it }.mapNotNull { it.pnr }.toSet(); val whole = l.filter { it.complete && it.riders.isNotEmpty() && !it.cancelled && !it.doubt && it.pnr !in saved }.map { it.copy(from_ = "linked") }; return if (whole.isNotEmpty()) several(whole, "linked") else Result.Failed(t("This message carries a link that does not belong to the railway. Such messages are used to steal money. A refund never needs a link, so nothing was read from it.", "இந்தச் செய்தியில் ரயில்வேக்குச் சொந்தமில்லாத இணைப்பு உள்ளது. பணம் திருடப் பயன்படுத்தப்படும் வகை இது. பணம் திரும்பப் பெற இணைப்பு தேவையில்லை; எதுவும் படிக்கப்படவில்லை.")) }
+        if (trap) { val saved = Repo.withTickets { it }.mapNotNull { it.pnr }.toSet(); val whole = l.filter { it.complete && it.riders.isNotEmpty() && !it.cancelled && !it.doubt && it.pnr !in saved }.map { it.copy(from_ = "linked") }; return if (whole.isNotEmpty()) several(whole, "linked").let { r -> val left = l.size - whole.size; if (left == 0) r else if (r is Result.Many) r.copy(left = left) else if (r is Result.Added) Result.Many(1, left = left) else r } else Result.Failed(t("This message carries a link that does not belong to the railway. Such messages are used to steal money. A refund never needs a link, so nothing was read from it.", "இந்தச் செய்தியில் ரயில்வேக்குச் சொந்தமில்லாத இணைப்பு உள்ளது. பணம் திருடப் பயன்படுத்தப்படும் வகை இது. பணம் திரும்பப் பெற இணைப்பு தேவையில்லை; எதுவும் படிக்கப்படவில்லை.")) }
         return several(l, via) }
     /** A list of bookings, such as the history of an account. Journeys that are over, and cancelled ones, are left out unless they are here already. */
     private suspend fun several(l: List<Ticket>, via: String, save: () -> String? = { null }): Result {
@@ -67,10 +67,9 @@ object Importer {
         return Repo.withTickets { all -> join(x, pdf, all) }
     }
     private suspend fun join(x: Ticket, pdf: String?, all: List<Ticket>): Result {
-        // A ticket typed in without its PNR is the same journey when train and day agree.
-        val old = all.firstOrNull { it.pnr == x.pnr } ?: all.singleOrNull { it.pnr == null && x.train != null && x.date != null && it.train == x.train && it.date == x.date }; if (old == null && x.riders.isEmpty() && (x.cancelled || x.doubt)) return Result.Failed(t("This message is about a cancellation, and that ticket is not in Railcomet. There is nothing to change.", "இது ஒரு ரத்து பற்றிய செய்தி; அந்த டிக்கெட் Railcomet-இல் இல்லை. மாற்ற எதுவும் இல்லை."))
+        val old = all.firstOrNull { it.pnr == x.pnr } ?: all.singleOrNull { TicketReader.same(it, x) }; if (old == null && x.riders.isEmpty() && (x.cancelled || x.doubt)) return Result.Failed(t("This message is about a cancellation, and that ticket is not in Railcomet. There is nothing to change.", "இது ஒரு ரத்து பற்றிய செய்தி; அந்த டிக்கெட் Railcomet-இல் இல்லை. மாற்ற எதுவும் இல்லை."))
         val n = (if (old != null) TicketReader.merge(old, x.copy(pdf = pdf)).let { it.copy(pnr = it.pnr ?: x.pnr) } else x.copy(pdf = pdf)); if (old?.pdf != null && pdf != null && old.pdf != pdf) Vault.drop(Repo.app, if (n.pdf == pdf) old.pdf!! else pdf)
-        n.pnr?.let(Pass::mark)?.takeIf { it in Repo.memory.value.gone }?.let { m -> Repo.remember { it.copy(gone = it.gone - m) } }
+        n.pnr?.let(Pass::faint)?.takeIf { it in Repo.memory.value.gone }?.let { m -> Repo.remember { it.copy(gone = it.gone - m) } }
         Repo.keep(n); return if (n.complete) Result.Added(n.id, old != null) else Result.Fill(n)
     }
     suspend fun paper(c: Context, u: Uri): String? = withContext(Dispatchers.IO) { val d = bytes(c, u) ?: return@withContext t("This file could not be opened, or it is larger than 20 MB.", "கோப்பைத் திறக்க முடியவில்லை, அல்லது 20 MB-க்கு மேல் உள்ளது."); val mime = c.contentResolver.getType(u) ?: if (pdf(d)) "application/pdf" else "image/*"

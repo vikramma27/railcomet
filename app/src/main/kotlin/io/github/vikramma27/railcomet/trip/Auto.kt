@@ -42,6 +42,8 @@ object Pass {
     fun friend(from: String?, text: String): Boolean = !rail.matches(from.orEmpty().trim()) && !from.orEmpty().trim().uppercase().endsWith("-P") && !secret.containsMatchIn(text) && !TicketReader.trap(text) && pnr.containsMatchIn(text)
     /** Enough to know a message or a PNR again, without keeping it. */
     fun mark(s: String): String = MessageDigest.getInstance("SHA-256").digest(s.trim().toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    /** For the PNR of a deleted ticket. So little of its mark is kept that some six hundred numbers share it, and nobody can tell which one it was. */
+    fun faint(pnr: String): String = mark(pnr).take(6)
     /** Only posts by the General Manager of Southern Railway, as shown by the X app. */
     fun post(pkg: String, title: String?, text: String, apps: Set<String> = X): Boolean = pkg in apps && text.length > 20 && title.orEmpty().lowercase().let { "gmsrailway" in it || "southern railway" in it || "southernrailway" in it } && !Regex("""\b(liked|followed|reposted) (you|your)\b""").containsMatchIn(text)
 }
@@ -64,9 +66,9 @@ object Auto {
     fun has(c: Context, pkg: String) = runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
     /** [passed] is true for a message that did not come from the railway. An unknown booking is only added when the message says everything about it. */
     suspend fun ticket(text: String, passed: Boolean = false): Unit = turn.withLock { Repo.ready.await(); val saved = Repo.withTickets { it }; val gone = Repo.memory.value.gone
-        val l = TicketReader(Repo.stations).all(text, if (passed) "forwarded" else "sms", Instant.now()).filter { x -> val old = saved.firstOrNull { it.pnr == x.pnr }; if (old != null) !passed else x.pnr?.let(Pass::mark) !in gone && if (passed) !x.cancelled && !x.doubt && x.complete && x.riders.isNotEmpty() else fits(x) }
-        if (!passed) Repo.remember { it.copy(heard = (it.heard + Pass.mark(text)).distinct().takeLast(HEARD)) }
-        if (l.isEmpty()) return@withLock; for (x in l) Importer.add(x, null, x.from_); Repo.remember { it.copy(smsAt = Instant.now().toString()) } }
+        val l = TicketReader(Repo.stations).all(text, if (passed) "forwarded" else "sms", Instant.now()).filter { x -> val old = saved.firstOrNull { it.pnr == x.pnr }; if (old != null) !passed else x.pnr?.let(Pass::faint) !in gone && if (passed) !x.cancelled && !x.doubt && x.complete && x.riders.isNotEmpty() else fits(x) }
+        // Counted as read only when its ticket is safe. If saving fails, the next look through the messages finds it again.
+        for (x in l) Importer.add(x, null, x.from_); Repo.remember { it.copy(heard = if (passed) it.heard else (it.heard + Pass.mark(text)).distinct().takeLast(HEARD), smsAt = if (l.isEmpty()) it.smsAt else Instant.now().toString()) } }
     /** What the railway itself writes about a booking is kept even when a part is missing. The ticket then says what to fill in. */
     private fun fits(x: Ticket) = !x.cancelled && !x.doubt && x.train != null && x.date != null
 
@@ -87,7 +89,7 @@ object Auto {
             val l = withContext(Dispatchers.IO) { rows(c, since) } ?: return@withLock null; val heard = m.heard.toSet(); val saved = Repo.withTickets { it }.mapNotNull { it.pnr }.toSet(); val found = LinkedHashMap<String, Ticket>(); val more = ArrayList<Ticket>()
             // One after the other, as they came: a booking, then its chart, then perhaps its cancellation.
             withContext(Dispatchers.Default) { val r = TicketReader(Repo.stations); for ((at, text) in l) { val old = Pass.mark(text) in heard; for (x in r.all(text, "sms", at)) { val p = x.pnr ?: continue; val k = found[p]
-                if (p in saved) { if (!old) more += x } else if (k != null) found[p] = TicketReader.merge(k, x) else if (fits(x) && (all || !(old || Pass.mark(p) in m.gone))) found[p] = x } } }
+                if (p in saved) { if (!old) more += x } else if (k != null) found[p] = TicketReader.merge(k, x) else if (fits(x) && (all || !(old || Pass.faint(p) in m.gone))) found[p] = x } } }
             val today = now.ist().toLocalDate(); val due = found.values.filter { !it.cancelled && it.day?.isBefore(today.minusDays(1)) == false }; for (x in more + due) Importer.add(x, null, "sms")
             Repo.remember { it.copy(smsTo = now.toString(), heard = (it.heard + l.map { (_, s) -> Pass.mark(s) }).distinct().takeLast(HEARD), smsAt = if (due.isEmpty() && more.isEmpty()) it.smsAt else now.toString()) }
             Haul(due.size, more.map { it.pnr }.distinct().size, l.size)

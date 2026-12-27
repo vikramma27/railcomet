@@ -154,7 +154,11 @@ object Repo {
     private suspend fun <T> renew(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) = turns.getOrPut(kind) { Mutex() }.withLock { to.value = list(kind, s) }
     private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { renew(kind, s, to); if (kind == "trip" || kind == "watch") scope.launch { NextTrain.refresh(app) } } } }
     suspend fun <T> put(kind: String, id: String, s: KSerializer<T>, v: T) { write(kind, id, s, v) }
-    suspend fun drop(kind: String, id: String) { val pnr = if (kind == "ticket") read("ticket", id, Ticket.serializer())?.pnr else null; items.drop(kind, id); if (pnr != null) remember { it.copy(gone = (it.gone + Pass.mark(pnr)).distinct().takeLast(60)) }; if (kind == "ticket") scope.launch { Planner.look(app) } }
+    suspend fun drop(kind: String, id: String) { if (kind == "ticket") return dropTicket(id); items.drop(kind, id) }
+    /** Waits for its turn, because a message or a PNR check that is just being written down would bring the ticket back. */
+    private suspend fun dropTicket(id: String) { ticketLock.withLock { val pnr = read("ticket", id, Ticket.serializer())?.pnr; items.drop("ticket", id); if (pnr != null) remember { it.copy(gone = (it.gone + Pass.faint(pnr)).distinct().takeLast(60)) } }; scope.launch { Planner.look(app) } }
+    /** Papers that no ticket and no document knows any more, left behind when the app was stopped in the middle of something. */
+    suspend fun tidy() { runCatching { val known = (items.all("ticket") + items.all("paper")).joinToString(" ") { it.id + it.json }; withContext(Dispatchers.IO) { Vault.stray(app, known) } } }
     suspend fun set(f: (Settings) -> Settings) = setLock.withLock { val n = f(settings.value); settings.value = n; Lang.tamil = n.tamil; write("set", "settings", Settings.serializer(), n) }
     suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
     suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }

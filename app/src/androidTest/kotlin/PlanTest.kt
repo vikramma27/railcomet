@@ -57,6 +57,18 @@ class PlanTest : Phone() {
         Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("12637", "Pandian Express", "MS", "MDU", schDep = Made.ist(1300).toString(), platform = "7", platformConfirmed = true)))); wait { Repo.board("MS") }; clock(21, 5); stand(egmore); look(); val b = said("You are at Chennai Egmore"); assertEquals("one reminder about leaving, never two", n, b); assertTrue(big(b), "Platform 7 announced" in big(b)!!)
         main { ui.now = Repo.now() }; see("You are here", "Where my coach stops"); shot("plan-there"); fine("right station"); tap("Where my coach stops"); until("the platform") { Nav.page.p == P.PLATFORM && Nav.page.a == "MS" }
     }
+    /** Tambaram or Egmore can be on the way home. Whoever only passed by still has to hear when to leave. */
+    @Test fun passingTheStationOnTheWayHome() {
+        stand(egmore); ready(); clock(19, 0); look(); val n = said("You are at Chennai Egmore"); stand(guindy); clock(20, 12); look(); assertEquals(n, said("Time to leave for Chennai Egmore")); open(); go(P.PLAN, "n1"); see("Leave now"); not("You are here")
+    }
+    /** While notifications are off nothing counts as said, and it is heard once they are on. */
+    @Test fun notificationsSwitchedOnInTime() {
+        val was = Notify.may; try { Notify.may = { false }; stand(guindy); ready(); clock(20, 12); look(); assertEquals(0, notes().size); assertTrue(Planner.unsaid); assertTrue(Repo.memory.value.told.keys.none { it.endsWith("GO") }); Notify.may = was; look(); said("Time to leave for Chennai Egmore"); assertFalse(Planner.unsaid) } finally { Notify.may = was }
+    }
+    /** What others report about a late train is told beside the timetable, never in place of it. */
+    @Test fun aReportedDelay() {
+        stand(guindy); ready(); clock(20, 57); Fake.lives = mapOf("12637" to Made.live("12637", 60, null, null, -Fake.skew, "not_started")); wait { Repo.live("12637", LocalDate.parse(Made.DAY)) }; until("the report") { Planner.journeys().single { it.train.no == "12637" }.late == 60 }; look(); val n = said("Time to leave for Chennai Egmore"); assertTrue(big(n), "leaves at 21:40. It is reported 1 h late, so perhaps around 22:40." in big(n)!!); open(); go(P.PLAN, "n1"); find("reported 1 h late"); shot("plan-late"); fine("a late train")
+    }
     @Test fun aCancelledTrainCallsNobodyToTheStation() {
         stand(guindy); ready(); clock(20, 12); look(); val n = said("Time to leave"); Fake.events = listOf(Made.event(Kind.CANCELLED, "12637")); wait { Repo.sync() }; until("the reminder to go away") { notes().none { it.id == n } }; until("the notice itself") { notes().any { title(it.id)?.contains("cancelled") == true } }
         open(); main { ui.card = null }; go(P.PLAN, outing); see("Stay home", "Do not go to the station", "Find another train"); shot("plan-off"); fine("cancelled")
@@ -66,7 +78,7 @@ class PlanTest : Phone() {
     }
     @Test fun theChartIsLookedUpOnlyWithAYes() {
         val k = night.copy(riders = listOf(Rider("A KUMAR", "41", "GNWL/12", "GNWL/12")), cls = "SL"); stand(guindy); Fake.pnr = Pnr("12637", "Pandian Express", Made.DAY, "MS", "MDU", "SL", true, listOf(PnrRider("GNWL/12", "CNF", "S5", "42"))); ready(k); clock(17, 40); look(); said("The chart for Pandian Express should be ready"); assertTrue("not without its owner's word", Fake.asked.none { it.startsWith("/v1/pnr") })
-        wait { Repo.set { it.copy(chart = true) }; Repo.remember { it.copy(told = emptyMap()) } }; look(); val n = said("The chart for Pandian Express is ready"); assertEquals("Your coach is S5. Tap to see your berth on the ticket.", big(n)); look(); assertEquals("asked once", 1, Fake.asked.count { it.startsWith("/v1/pnr") }); assertEquals("42", Repo.tickets.value.single().riders[0].berth)
+        wait { Repo.set { it.copy(chart = true, quiet = Quiet(true, 17 * 60, 19 * 60)) }; Repo.remember { it.copy(told = emptyMap()) } }; look(); val n = said("The chart for Pandian Express is ready"); assertEquals("it wakes nobody", Notify.HUSH, notes().first { it.id == n }.notification.channelId); assertEquals("Your coach is S5. Tap to see your berth on the ticket.", big(n)); look(); assertEquals("asked once", 1, Fake.asked.count { it.startsWith("/v1/pnr") }); assertEquals("42", Repo.tickets.value.single().riders[0].berth)
     }
 
     // ---- The page

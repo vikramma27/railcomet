@@ -16,6 +16,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import io.github.vikramma27.railcomet.data.*
 import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Importer
+import androidx.test.uiautomator.By
 import io.github.vikramma27.railcomet.ui.*
 import org.junit.After
 import org.junit.Assert.*
@@ -57,7 +58,7 @@ class BringTest : Phone() {
         find("Find them in my messages"); tap("Find them in my messages"); told("Nothing new")
     }
     /** Phones that let the app sleep may hold a message back. The next look finds it. */
-    @Test fun aMessageThePhoneKeptBack() { wait { Auto.inbox(ctx) }; old("VM-IRCTCi", booking("4512345661"), 0); open(); until("the ticket, without anybody asking") { "4512345661" in pnrs() }; until("it is said") { ui.say?.contains("1 ticket added") == true || Repo.memory.value.smsAt != null }; old("VM-IRCTCi", "PNR 4512345661 ticket cancelled. Amt 180 will be refunded within 3-4 days.-IRCTC", 0); assertEquals(1, wait { Auto.inbox(ctx) }!!.changed); until("the cancellation") { Repo.tickets.value.single().cancelled } }
+    @Test fun aMessageThePhoneKeptBack() { wait { Auto.inbox(ctx) }; old("VM-IRCTCi", booking("4512345661"), 0); open(); told("1 ticket added from your messages"); old("VM-IRCTCi", "PNR 4512345661 ticket cancelled. Amt 180 will be refunded within 3-4 days.-IRCTC", 0); assertEquals(1, wait { Auto.inbox(ctx) }!!.changed); until("the cancellation") { Repo.tickets.value.single().cancelled } }
     @Test fun aPhoneWithoutSuchMessages() { old("+919876543210", booking("4512345661"), 1); open(); go(P.TICKETS); find("Find them in my messages"); tap("Find them in my messages"); told("no booking messages from the railway"); assertTrue(Repo.tickets.value.isEmpty()) }
 
     // ---- Words from anywhere
@@ -77,7 +78,33 @@ class BringTest : Phone() {
         assertTrue("but never changes a ticket that is here", wait { Importer.text(s.replace("D4 42", "D4 99"), "share") } is Importer.Result.Failed); assertEquals(listOf("D4 42"), wait { Repo.withTickets { it } }.single().seats()); assertTrue(sent.all.none { it.dataString?.contains("example") == true })
     }
 
+    /** A friend on the same train sends a whole booking. It is theirs, whatever the owner has typed in about the same train. */
+    @Test fun aFriendsBookingIsAnotherTicket() {
+        wait { Repo.saveTicket(Made.TICKET.copy(id = "mine", pnr = null, from_ = "typed", riders = listOf(Rider("ME", "40", "CNF", "CNF", "D4", "42")))); Auto.ticket(booking("4512345661", seat = "D7 12"), true) }; until("both") { Repo.tickets.value.size == 2 }
+        val k = wait { Repo.withTickets { it } }; assertEquals("the owner's ticket is as it was", listOf(null, listOf("D4 42"), "typed"), k.single { it.id == "mine" }.let { listOf(it.pnr, it.seats(), it.from_) }); assertEquals("forwarded", k.single { it.pnr == "4512345661" }.from_)
+        wait { Auto.ticket(booking("4512345662")) }; until("the railway's own message about it") { Repo.tickets.value.firstOrNull { it.id == "mine" }?.pnr == "4512345662" }; assertEquals(2, Repo.tickets.value.size)
+        open(); main { ui.open = true }; go(P.TICKET, k.single { it.pnr == "4512345661" }.id); find("from a private number"); Fake.pnr = Pnr("12635", "Vaigai Express", "2027-01-05", "MS", "MDU", "2S", false, listOf(PnrRider("CNF", "CNF", "D7", "12"))); find("Check the PNR now"); tap("Check the PNR now"); until("the check") { Repo.tickets.value.first { it.pnr == "4512345661" }.checkedAt != null }; up(); not("from a private number")
+    }
+    /** Android hands over once more what the app was opened with when it comes back from the list of recent apps. */
+    @Test fun nothingIsAddedTwiceFromTheRecentApps() {
+        val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, booking("4512345661")); open(); act.startActivity(Intent(i)); until("the ticket") { pnrs() == setOf("4512345661") }; wait { Repo.drop("ticket", Repo.tickets.value.single().id) }; until("it is gone") { Repo.tickets.value.isEmpty() }
+        wait { act.handle(Intent(i).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)) }; assertTrue(wait { Repo.withTickets { it } }.isEmpty())
+    }
+    /** Another train has other times. What stood on the ticket about the old one goes. */
+    @Test fun aCorrectedTrainNumber() {
+        wait { Made.ALL.forEach { Repo.keepTrain(it) }; Repo.saveTicket(Made.TICKET.copy(id = "t9", pnr = null, train = "12635", trainName = "Vaigai Express", dep = "13:20", arr = "21:10")) }; open(); main { ui.open = true }; go(P.TICKET, "t9"); tap("Change the details"); until("the form") { Nav.page.p == P.EDIT }; not("could not read everything")
+        val field = By.clazz("android.widget.EditText").text("12635"); until("the number") { dev.findObject(field) != null }; dev.findObject(field).text = "12637"; until("the name of the other train") { words().any { "Pandian Express" in it } }; tap("Save the ticket"); until("it is saved") { Repo.tickets.value.single().train == "12637" }; assertEquals(listOf("Pandian Express", null, null), Repo.tickets.value.single().let { listOf(it.trainName, it.dep, it.arr) })
+    }
+
     // ---- Files
+    /** Two scans in a row: each has its own form, and a form that is left takes its paper along. */
+    @Test fun twoPapersThatCannotBeRead() {
+        fun vault() = File(ctx.filesDir, "vault").list().orEmpty().filter { it.startsWith("pdf-") }.toSet()
+        fun scan(n: String) = wait { Importer.file(ctx, Uri.fromFile(pdf(n, listOf(listOf("Scan $n"))))) } as Importer.Result.Fill
+        open(); main { ui.open = true }; val had = vault(); val a = scan("a.pdf"); main { act.imported(a) }; until("the first form") { Nav.page.a == a.draft.id }; see("No booking could be read"); val b = scan("b.pdf"); main { act.imported(b) }; until("the second form") { Nav.page.a == b.draft.id }; until("the first paper is gone") { vault() == had + b.draft.pdf!! }
+        shot("bring-scan"); fine("a paper that cannot be read"); find("This is not a ticket"); tap("This is not a ticket"); until("it is among the documents") { Repo.papers.value.any { it.id == b.draft.pdf } }; assertTrue("and still there", b.draft.pdf!! in vault())
+        val c = scan("c.pdf"); main { act.imported(c) }; until("the third form") { Nav.page.a == c.draft.id }; calm(); dev.pressBack(); until("nothing is left behind") { c.draft.pdf!! !in vault() }
+    }
     @Test fun severalTicketsInOnePdf() {
         val f = pdf("two.pdf", listOf(slip("4512345661", "05-Jan-2027", 42), slip("4512345662", "09-Jan-2027", 43))); val r = wait { Importer.file(ctx, Uri.fromFile(f)) }; assertEquals("$r", 2, (r as Importer.Result.Many).count); until("both") { pnrs() == setOf("4512345661", "4512345662") }; val (a, b) = Repo.tickets.value.sortedBy { it.pnr }; assertEquals("2027-01-05" to "2027-01-09", a.date to b.date); assertEquals(listOf("D4 42") to listOf("D4 43"), a.seats() to b.seats())
         assertNotEquals("each has its own paper", a.pdf, b.pdf); assertNotNull(Vault.load(ctx, a.pdf!!)); assertNotNull(Vault.load(ctx, b.pdf!!)); f.delete()

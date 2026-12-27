@@ -45,7 +45,10 @@ object Notify {
     }
     fun allowed(c: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     fun open(c: Context, where: String, code: Int = where.hashCode()): PendingIntent = PendingIntent.getActivity(c, code, Intent(c, MainActivity::class.java).setAction("open").putExtra("go", where).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    @SuppressLint("MissingPermission") fun post(c: Context, id: Int, n: Notification) { if (allowed(c)) c.getSystemService(NotificationManager::class.java).notify(id, n) }
+    /** Tells whether it could be shown at all. */
+    @SuppressLint("MissingPermission") fun post(c: Context, id: Int, n: Notification): Boolean { val m = c.getSystemService(NotificationManager::class.java); if (!may(c)) return false; m.notify(id, n); return true }
+    /** Whether anything can be shown just now. The phone tests put their own answer here. */
+    @Volatile var may: (Context) -> Boolean = { c -> allowed(c) && c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }
     fun cancel(c: Context, id: Int) = c.getSystemService(NotificationManager::class.java).cancel(id)
     fun base(c: Context, ch: String) = NotificationCompat.Builder(c, ch).setSmallIcon(R.drawable.ic_comet).setColor(0xffffbe3d.toInt())
 

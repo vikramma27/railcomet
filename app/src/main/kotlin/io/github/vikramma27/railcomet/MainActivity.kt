@@ -48,7 +48,7 @@ class MainActivity : FragmentActivity() {
     var stage by mutableStateOf<Stage?>(null); private set
     var dir by mutableStateOf<Director?>(null); private set
     private var granted: (() -> Unit)? = null; private var picked: ((Uri) -> Unit)? = null; private var made: ((Uri) -> Unit)? = null
-    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { val f = granted; granted = null; f?.invoke(); post(); ui.redraw() }
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { val f = granted; granted = null; f?.invoke(); post(); ui.redraw(); lifecycleScope.launch { Repo.ready.await(); Planner.look(this@MainActivity) } }
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) picked?.invoke(u); picked = null }
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> if (u != null) made?.invoke(u); made = null }
 
@@ -59,18 +59,20 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch { Repo.ready.await(); build(); if (saved == null) handle(intent) }
         lifecycleScope.launch { RingService.ringing.collect { r -> val on = r != null; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) } else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { ui.now = Repo.now(); delay(15_000) } } }
-        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable() } } else Stuck() }
+        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable(); Repo.tidy() } } else Stuck() }
     }
     private fun build() {
         val font = ResourcesCompat.getFont(this, if (Lang.tamil) R.font.anek_tamil else R.font.anek_latin)!!
         val s = runCatching { Stage(this, Repo.net, font, ui.still) }.getOrNull() ?: return; s.onFail = { stage = null; dir = null; ui.toast(t("This phone cannot draw the 3D map. Everything else works.", "இந்த மொபைலில் 3D வரைபடம் இயங்கவில்லை. மற்ற அனைத்தும் இயங்கும்.")) }
         s.onBuzz = { p -> if (!ui.still) runCatching { getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(p, -1)) } }; stage = s; val d = Director(ui, s); dir = d; s.clock(d.clockMin(), true); if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) s.resume()
     }
-    override fun onResume() { super.onResume(); stage?.resume(); if (::ui.isInitialized) ui.resumed(); if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
+    override fun onResume() { super.onResume(); stage?.resume(); if (::ui.isInitialized) ui.resumed(); if (Planner.unsaid && Notify.may(this)) lifecycleScope.launch { Planner.look(this@MainActivity) }; if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
     override fun onPause() { stage?.pause(); ui.paused(); if (away != null) left = true; super.onPause() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); lifecycleScope.launch { Repo.ready.await(); handle(i) } }
 
-    private suspend fun handle(i: Intent) {
+    internal suspend fun handle(i: Intent) {
+        // Opened from the list of recent apps, Android hands over once more what the app was first opened with. That was done then: a deleted ticket would come back, and a corrected one would lose its correction.
+        if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         i.getStringExtra("go")?.let { i.removeExtra("go"); ui.follow(it); return }
         if (i.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_VIEW)) {
             runCatching { val g = Importer.shared(i); i.action = null; imported(Importer.take(this, g) ?: return) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "a shared item could not be kept", it); ui.fail(Repo.trouble(it)) }
@@ -78,9 +80,9 @@ class MainActivity : FragmentActivity() {
     }
     fun imported(r: Importer.Result) = when (r) {
         is Importer.Result.Added -> { ui.toast(if (r.merged) t("This ticket was already here. It is up to date now.", "இந்த டிக்கெட் ஏற்கனவே உள்ளது. புதுப்பிக்கப்பட்டது.") else t("Ticket added", "டிக்கெட் சேர்க்கப்பட்டது")); go(P.TICKET, r.id) }
-        is Importer.Result.Many -> { ui.toast(listOfNotNull(t("${r.count} tickets are here now.", "${r.count} டிக்கெட்டுகள் சேர்க்கப்பட்டன."), if (r.short > 0) t("${r.short} still need something filled in.", "${r.short} டிக்கெட்டில் சில விவரங்கள் இல்லை.") else null, if (r.past > 0) t("Journeys that are over were left out.", "முடிந்த பயணங்கள் சேர்க்கப்படவில்லை.") else null).joinToString(" ")); go(P.TICKETS) }
+        is Importer.Result.Many -> { ui.toast(listOfNotNull(if (r.count == 1) t("1 ticket is here now.", "1 டிக்கெட் சேர்க்கப்பட்டது.") else t("${r.count} tickets are here now.", "${r.count} டிக்கெட்டுகள் சேர்க்கப்பட்டன."), if (r.short > 0) t("${r.short} still need something filled in.", "${r.short} டிக்கெட்டில் சில விவரங்கள் இல்லை.") else null, if (r.past > 0) t("Journeys that are over were left out.", "முடிந்த பயணங்கள் சேர்க்கப்படவில்லை.") else null, if (r.left > 0) t("${r.left} more could not be taken: something is missing there, or they are here already, and the words carry a strange link.", "மேலும் ${r.left} சேர்க்கப்படவில்லை: விவரம் குறைவு அல்லது ஏற்கனவே உள்ளவை; உரையில் அறியாத இணைப்பும் உள்ளது.") else null).joinToString(" ")); go(P.TICKETS) }
         is Importer.Result.Kept -> { ui.toast(t("Kept in Documents, encrypted. A ticket can be read from a PDF or a message, not from a picture.", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது. PDF அல்லது செய்தியிலிருந்து மட்டுமே டிக்கெட்டைப் படிக்க முடியும்.")); go(P.PAPERS) }
-        is Importer.Result.Fill -> { ui.draft = r.draft; if (r.draft.pnr != null) go(P.EDIT, r.draft.id) else go(P.EDIT) }
+        is Importer.Result.Fill -> { ui.draft = r.draft; go(P.EDIT, r.draft.id) }
         is Importer.Result.Failed -> ui.toast(r.say)
     }
 
