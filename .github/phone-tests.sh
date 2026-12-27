@@ -50,6 +50,8 @@ case "${PART:-look}" in
     grep -q "asked to continue: 0" $OUT/alarms-after-restart.txt && { echo "PROBLEM: nobody asked whether to follow the train again"; adb shell dumpsys notification --noredact | grep -A3 "pkg=$PKG" | head -30; BAD=1; }
     adb shell dumpsys alarm | grep -qF "walarm*:ahead" || { echo "PROBLEM: the reminders before a journey were not set again after the restart"; BAD=1; }
     grep -q "$PKG" $OUT/alarms-after-restart.txt || { echo "PROBLEM: no alarm after the restart, before anyone opened the app"; BAD=1; }
+    # The special train nobody has looked at lies in the list again, without a sound.
+    adb shell dumpsys notification --noredact | tr -d '\r' | awk "/NotificationRecord\(/{p=/pkg=$PKG /} p" | grep -E "NotificationRecord\(|android.text|android.title" > $OUT/list-after-restart.txt; grep -q "06041" $OUT/list-after-restart.txt || { echo "PROBLEM: the unseen special train is gone after the restart"; cat $OUT/list-after-restart.txt | cut -c1-200; BAD=1; }; grep "NotificationRecord" $OUT/list-after-restart.txt | grep -q "channel=special" && { echo "PROBLEM: it rang again because of the restart"; BAD=1; }
     run after $P.AfterRestart
     # The same with a PIN. Until it is typed, nothing the app has saved can be read, and the alarm must ring all the same.
     run before-pin $P.BeforeRestart

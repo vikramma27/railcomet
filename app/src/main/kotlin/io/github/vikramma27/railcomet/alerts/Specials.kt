@@ -88,7 +88,8 @@ object Specials {
     private fun show(c: Context, x: Calling, l: List<Alert>, s: Special.Say?): Boolean {
         if (!Notify.may(c)) return false; val a = Special.first(l); val w = words(l, s); val inside = loud(s) && Notify.inside(c, a); if (loud(s)) Notify.cancel(c, id(x))
         // The whole screen is for the owner's own way and only for the railway's own word. While somebody uses the phone, Android makes a card at the top of it.
-        val full = loud(s) && !inside && x.mine && (!x.loose) && s != Special.Say.BOOKING && Repo.settings.value.fill
+        // Nothing may cover the alarm that wakes somebody before their station.
+        val full = loud(s) && !inside && x.mine && (!x.loose) && s != Special.Say.BOOKING && Repo.settings.value.fill && io.github.vikramma27.railcomet.trip.RingService.ringing.value == null
         return Notify.post(c, id(x), build(c, id(x), a.key, w, s, inside || !loud(s), full, instant(a.eventAt), a, l))
     }
     private fun build(c: Context, id: Int, key: String, w: Words, s: Special.Say?, quiet: Boolean, full: Boolean, at: Instant?, a: Alert?, l: List<Alert>): Notification {

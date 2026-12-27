@@ -77,6 +77,11 @@ Every situation in the product document has a designed state and a test. Tests e
 | Notifications are switched off, or turned down | The page "Will alerts reach me?" says so, and what was missed is told as soon as they are on | `refusedNotificationsAreMadeUpFor`, `aMutedKindOfAlertIsSaid` (phone) |
 | The phone wakes up before it has a connection | Asks again after a moment, and then as soon as there is one | `closed-test.sh` (phone) |
 | The phone's maker stops apps in the background | The page "Will alerts reach me?" says for how many hours it did, and opens the right setting | `aPhoneThatStoppedTheAppIsNamed` (phone) |
+| A second special train between the same two places | Another number, another day, or the same office a day later: told as a new train. The same train from another office is not told twice | `anotherTrainBetweenTheSamePlacesIsNews` |
+| One train under a headline, without "has notified" | Its number, day and way are read | `aSingleTrainUnderAHeadlineKeepsItsNumber` |
+| The phone is switched on at night after missing a reminder | It waits for the morning. Only a booking that opens at night rings | `switchedOnAtNightItWaitsForTheMorning`, `closed-test.sh` |
+| It comes while the alarm before a station rings | It never covers the alarm page. The card waits in the list | `Specials.show` |
+| The phone restarts before anybody has looked | The announcement is put back into the list, without a sound | `restart` part (phone) |
 
 ### When the server fails
 
