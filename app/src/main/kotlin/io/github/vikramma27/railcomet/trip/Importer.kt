@@ -13,6 +13,7 @@ import io.github.vikramma27.railcomet.data.Vault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import railcomet.core.*
 import java.time.Instant
 import java.util.UUID
@@ -46,6 +47,7 @@ object Importer {
 class AddonReceiver : android.content.BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val text = i.getStringExtra("text")?.take(20_000) ?: return; val kind = i.getStringExtra("kind"); val done = goAsync()
-        Repo.scope.launch { try { Repo.ready.await(); if (kind == "sms") { val x = TicketReader(Repo.stations).read(text, "sms", Instant.now()); if (x != null) Importer.text(text, "sms") } else if (kind == "x") Repo.post(text, Instant.ofEpochMilli(i.getLongExtra("at", System.currentTimeMillis()))) } finally { done.finish() } }
+        val job = Repo.scope.launch { Repo.ready.await(); if (kind == "sms") { val x = TicketReader(Repo.stations).read(text, "sms", Instant.now()); if (x != null) Importer.text(text, "sms") } else if (kind == "x") Repo.post(text, Instant.ofEpochMilli(i.getLongExtra("at", System.currentTimeMillis()))) }
+        Repo.scope.launch { withTimeoutOrNull(9_000) { job.join() }; done.finish() }
     }
 }

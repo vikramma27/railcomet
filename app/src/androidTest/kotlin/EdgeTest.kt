@@ -55,6 +55,12 @@ class EdgeTest : Phone() {
         val job = Repo.scope.launch { Repo.sync("push") }; until("the question about the train") { Fake.asked.any { it.startsWith("/v1/schedule/${x.no}") } }; job.cancel(); Fake.hold = null; wait { job.join() }
         assertEquals("not told yet", 0, notes().size); assertNull("so not marked as read", Repo.memory.value.cursor); wait { Repo.sync() }; until("the alert") { notes().size == 1 }; assertEquals("9", Repo.memory.value.cursor)
     }
+    /** A post reaches the app only once, so it must survive the app being stopped while it looks up the train. */
+    @Test fun aPostSurvivesTheAppBeingStopped() {
+        val x = unknown("16005"); Fake.trains = Made.ALL + x; Fake.hold = "/v1/schedule/${x.no}"; val from = Repo.stations["MS"]!!.name
+        val job = Repo.scope.launch { Repo.post("Train No.${x.no} $from - ${x.name} scheduled to leave $from at 20.00 hrs on 04.01.2027 is fully cancelled.", Instant.now().minusSeconds(120)) }
+        until("the question about the train") { Fake.asked.any { it.startsWith("/v1/schedule/${x.no}") } }; job.cancel(); Fake.hold = null; wait { job.join() }; assertEquals("not told yet", 0, notes().size); wait { Repo.sync() }; until("the alert") { notes().size == 1 }
+    }
     @Test fun aNoticeWaitsForItsTrainWhenTheLineDrops() {
         val x = unknown("16003"); Fake.trains = Made.ALL + x; Fake.hold = "/v1/schedule/${x.no}"
         val job = Repo.scope.launch { Repo.post("Train No.${x.no} ${Repo.stations["MS"]!!.name} - ${x.name} scheduled to leave ${Repo.stations["MS"]!!.name} at 20.00 hrs on 04.01.2027 is fully cancelled.", Instant.now().minusSeconds(120)) }

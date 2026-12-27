@@ -248,15 +248,15 @@ object Repo {
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
     }
-    /** A public post of Southern Railway's General Manager, handed over by the add-on. Read with the same strict rules as a press notice. */
-    suspend fun post(text: String, at: Instant) { val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()); ready.await(); syncLock.withLock { weigh(e) } }
+    /** A public post of Southern Railway's General Manager, handed over by the add-on. Read with the same strict rules as a press notice. It comes only once, so it is written down before anything else. */
+    suspend fun post(text: String, at: Instant) { ready.await(); val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()); e.forEach { put("later", it.id, RailEvent.serializer(), it) }; syncLock.withLock { weigh(emptyList()) } }
     suspend fun readAll() { for (a in alerts.value.filter { !it.read }) items.get("alert", a.key)?.let { i -> items.put(i.copy(json = J.encodeToString(Alert.serializer(), a.copy(read = true)))) } }
     /** News comes straight to the phone and is always marked unconfirmed. */
     suspend fun fetchNews(force: Boolean = false) {
         if (!settings.value.news || !online.value) return; val last = instant(memory.value.newsAt); if (!force && last != null && Instant.now().epochSecond - last.epochSecond < 1500) return
         val got = Papers.fetch() ?: return; remember { it.copy(newsAt = Instant.now().toString()) }; val had = news.value; val add = ArrayList<NewsItem>()
-        for (n in got) { if (had.any { it.id == n.id } || (had + add).any { News.same(it.title, n.title) }) continue; if (News.isLocal(n.title)) { add += n; put("news", n.id, NewsItem.serializer(), n) } }
-        val week = Instant.now().minusSeconds(3 * 86_400); take(add.filter { News.isSpecial(it.title) && (instant(it.at) ?: Instant.EPOCH).isAfter(week) }.map { News.event(it) }); items.older("news", System.currentTimeMillis() - 21L * 86_400_000)
+        for (n in got) { if (had.any { it.id == n.id } || (had + add).any { News.same(it.title, n.title) }) continue; if (News.isLocal(n.title)) add += n }
+        val week = Instant.now().minusSeconds(3 * 86_400); take(add.filter { News.isSpecial(it.title) && (instant(it.at) ?: Instant.EPOCH).isAfter(week) }.map { News.event(it) }); for (n in add) put("news", n.id, NewsItem.serializer(), n); items.older("news", System.currentTimeMillis() - 21L * 86_400_000)
     }
 
     // ---- Watched trains, checked from the phone within the free allowance
