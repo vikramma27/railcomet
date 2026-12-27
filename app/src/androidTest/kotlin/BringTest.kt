@@ -85,6 +85,12 @@ class BringTest : Phone() {
         wait { Auto.ticket(booking("4512345662")) }; until("the railway's own message about it") { Repo.tickets.value.firstOrNull { it.id == "mine" }?.pnr == "4512345662" }; assertEquals(2, Repo.tickets.value.size)
         open(); main { ui.open = true }; go(P.TICKET, k.single { it.pnr == "4512345661" }.id); find("from a private number"); Fake.pnr = Pnr("12635", "Vaigai Express", "2027-01-05", "MS", "MDU", "2S", false, listOf(PnrRider("CNF", "CNF", "D7", "12"))); find("Check the PNR now"); tap("Check the PNR now"); until("the check") { Repo.tickets.value.first { it.pnr == "4512345661" }.checkedAt != null }; up(); not("from a private number")
     }
+    /** A message counts as read only when its ticket is safe. */
+    @Test fun aMessageIsReadAgainWhenItsTicketCouldNotBeSaved() {
+        val s = booking("4512345661"); Repo.disk = { throw android.database.sqlite.SQLiteFullException("database or disk is full (code 13 SQLITE_FULL)") }
+        try { runCatching { wait { Auto.ticket(s) } } } finally { Repo.disk = {} }
+        assertTrue(wait { Repo.withTickets { it } }.isEmpty()); assertTrue(Repo.memory.value.heard.isEmpty()); wait { Auto.ticket(s) }; assertEquals(listOf("4512345661"), wait { Repo.withTickets { it } }.map { it.pnr }); assertEquals(1, Repo.memory.value.heard.size)
+    }
     /** Android hands over once more what the app was opened with when it comes back from the list of recent apps. */
     @Test fun nothingIsAddedTwiceFromTheRecentApps() {
         val i = Intent(ctx, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, booking("4512345661")); open(); act.startActivity(Intent(i)); until("the ticket") { pnrs() == setOf("4512345661") }; wait { Repo.drop("ticket", Repo.tickets.value.single().id) }; until("it is gone") { Repo.tickets.value.isEmpty() }
