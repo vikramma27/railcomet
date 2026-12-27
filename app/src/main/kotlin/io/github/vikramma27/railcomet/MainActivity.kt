@@ -39,8 +39,11 @@ import io.github.vikramma27.railcomet.trip.PostListener
 import io.github.vikramma27.railcomet.trip.RingService
 import io.github.vikramma27.railcomet.trip.TripService
 import io.github.vikramma27.railcomet.ui.*
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import railcomet.core.Lang
 import railcomet.core.t
 
@@ -53,11 +56,16 @@ class MainActivity : FragmentActivity() {
     private val open = registerForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) picked?.invoke(u); picked = null }
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> if (u != null) made?.invoke(u); made = null }
 
+    /** Whether what the app was opened with has been dealt with. Android can rebuild this screen while the app is still starting, and a shared ticket must not get lost on the way. */
+    private var took = false
+    companion object { /** Lets a phone test rebuild the screen before the app has finished starting. */ @Volatile internal var holdForTests: CompletableDeferred<Unit>? = null }
+    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); out.putBoolean("took", took) }
+
     override fun onCreate(saved: Bundle?) {
         super.onCreate(null); (application as App).begin(); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; ui = Ui(this)
         // Tickets do not appear in the list of recent apps or in screen recordings.
         if (!BuildConfig.DEBUG) lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { val on = ui.open && Nav.page.p in setOf(P.TICKETS, P.TICKET, P.PAPERS, P.EDIT); if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); delay(250) } } }
-        lifecycleScope.launch { Repo.ready.await(); build(); if (saved == null) handle(intent) }
+        took = saved?.getBoolean("took") == true; lifecycleScope.launch { Repo.ready.await(); holdForTests?.await(); build(); if (!took) { took = true; handle(intent) } }
         lifecycleScope.launch { RingService.ringing.collect { r -> val on = r != null; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) } else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { ui.now = Repo.now(); delay(15_000) } } }
         setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable(); Repo.tidy() } } else Stuck() }
@@ -76,7 +84,8 @@ class MainActivity : FragmentActivity() {
         if (i.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         i.getStringExtra("go")?.let { i.removeExtra("go"); ui.follow(it); return }
         if (i.action in setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE, Intent.ACTION_VIEW)) {
-            runCatching { val g = Importer.shared(i); i.action = null; imported(Importer.take(this, g) ?: return) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "a shared item could not be kept", it); ui.fail(Repo.trouble(it)) }
+            // Once begun it is finished, also when this screen goes away meanwhile.
+            runCatching { val g = Importer.shared(i); i.action = null; withContext(NonCancellable) { Importer.take(this@MainActivity, g)?.let(::imported) } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "a shared item could not be kept", it); ui.fail(Repo.trouble(it)) }
         }
     }
     fun imported(r: Importer.Result) = when (r) {
