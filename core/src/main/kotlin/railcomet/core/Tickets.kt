@@ -217,7 +217,7 @@ class TicketReader(private val stations: StationIndex) {
         /** A message of the railway has its own train right behind the PNR. */
         private val TIED = Regex("(?i)^[^0-9]{0,20}(?:\\d{10}|\\d{3}-\\d{7})(?:\\W{0,4}TRN|, ?Train)\\b"); /** Ends of station names that look like a code: "MADURAI JN - MDU". */ private val SHORT = setOf("JN", "RD", "EXP", "TOWN", "CITY", "CANT", "PNR")
         private val DATED = Regex("(?i)(?<!\\d)\\d{1,2}-$MON-20\\d{2}|\\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? \\d{1,2} [A-Z][a-z]{2}\\b"); private val CODED = Regex("\\(([A-Z]{2,5})\\)|\\b([A-Z]{2,5})\\s*(?:-|to)\\s*([A-Z]{2,5})\\b")
-        private val SIGNED = Regex("([A-Za-z][A-Za-z .]{2,40}?)\\s*-\\s*([A-Z]{2,5})(?![A-Za-z])"); private val CODEFIRST = Regex("\\b([A-Z]{2,5})\\s*-\\s*([A-Za-z][A-Za-z .]{2,40})")
+        private val SIGNED = Regex("([A-Za-z][A-Za-z .]{2,40}?)\\s*-\\s*([A-Z]{2,5})(?![A-Za-z])"); private val CODEFIRST = Regex("\\b([A-Z]{2,5})\\s*-\\s*(?=([A-Za-z][A-Za-z .]{2,40}))")
         /** On the ticket itself the number stands below its heading, apart from it. */
         private val SLIP = Regex("(?i)\\bPNR\\b[^0-9]{0,60}([1-9]\\d{9})(?!\\d)")
         private val SURE = Regex("(?i)\\b(?:CNF|Confirmed)\\b\\s*[-:,(|]{0,2}\\s*(?:Coach\\s*:?\\s*)?$PLACE")
