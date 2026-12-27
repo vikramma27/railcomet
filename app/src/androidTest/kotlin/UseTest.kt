@@ -125,6 +125,13 @@ class UseTest : Phone() {
         ask("Chennai Central to Avadi"); see("(MAS)", "(MASS)"); tap("(MAS)"); opened(P.ROUTE, "MAS"); find("Mangaluru Central Express"); find("Local trains"); shot("use-central"); tap("Local trains"); opened(P.ROUTE, "MASS"); find("Chennai Central Suburban - Avadi EMU")
         go(P.LOCAL, "metro"); find("The metro publishes no open timetable"); find("Open the metro's site"); tap("Open the metro's site"); hands("the metro's site") { "chennaimetrorail.org" in it.dataString!! }; go(P.LOCAL, "metro", "blue"); find("Airport")
     }
+    /** A page can change while a finger still pulls the old one. The panel must not wait for that finger, or the keyboard covers what was found. */
+    @Test fun aPageThatChangesUnderTheFinger() {
+        open(); go(P.TRAIN, "12635", Made.DAY); val t = android.os.SystemClock.uptimeMillis(); val x = dev.displayWidth * .5f; val h = dev.displayHeight
+        fun touch(a: Int, y: Float) { val e = android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), a, x, y, 0); e.source = android.view.InputDevice.SOURCE_TOUCHSCREEN; ins.uiAutomation.injectInputEvent(e, true); e.recycle() }
+        for (still in listOf(false, true)) { Ui.quietForTests = still; go(P.TRAIN, "12635", Made.DAY); touch(android.view.MotionEvent.ACTION_DOWN, h * .84f); for (i in 1..8) { touch(android.view.MotionEvent.ACTION_MOVE, h * (.84f - i * .02f)); Thread.sleep(16) }
+            main { Nav.go(Page(P.SEARCH)) }; Thread.sleep(900); touch(android.view.MotionEvent.ACTION_UP, h * .68f); ask("Chennai Central to Avadi"); see("(MAS)", "(MASS)"); up() }
+    }
     @Test fun stationsNearby() {
         val lm = ctx.getSystemService(LocationManager::class.java); sh("appops set ${ctx.packageName} android:mock_location allow"); runCatching { lm.removeTestProvider("gps") }; lm.addTestProvider("gps", false, false, false, false, true, true, true, 1, 1); lm.setTestProviderEnabled("gps", true)
         try { open(); go(P.NEARBY); val s = Repo.stations["TPJ"]!!; until("where the phone is", 30) { lm.setTestProviderLocation("gps", Location("gps").apply { latitude = s.lat + .004; longitude = s.lon; accuracy = 8f; time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos() }); Thread.sleep(700); act.dir?.found?.firstOrNull() == "TPJ" }; see("Tiruchchirappalli Junction", "m away"); shot("use-nearby"); tap("Directions to Tiruchchirappalli Junction"); hands("the map") { it.dataString!!.startsWith("geo:") } } finally { runCatching { lm.removeTestProvider("gps") } }

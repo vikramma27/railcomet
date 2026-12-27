@@ -37,7 +37,7 @@ Four things keep watch, and each works without the others:
 
 1. **The server itself.** Should Cloudflare's timer stand still, the next phone that asks sets off what is due.
 2. **Every phone.** Without an answer for half an hour, though the internet works, it says "Alerts are held up", and later that they run again.
-3. **GitHub**, as described below. It starts planned jobs late at times, and sometimes not at all.
+3. **GitHub**, as described below. Its own timer started nothing on the first day, so each look sets off the next one ten minutes later. The timer and every push to `main` start the row again, should it ever break.
 4. **The watch on the watch.** If GitHub has not asked for three hours, "Watch on GitHub" under **More**, **Where the facts come from** turns red on your own phones.
 
 To hear the alarm for yourself: on GitHub open **Actions**, **Uptime**, **Run workflow**, tick "Pretend", and run it. An issue and a mail arrive. Run it once more without the tick, and the issue closes.
@@ -54,7 +54,9 @@ GitHub asks the server every ten minutes whether it is working (`.github/workflo
 
 If the server ever has to move to another address, change `site/server.json`. Every installed app reads it when the old address stops answering, and connects to the new one by itself.
 
-When this repository is made private, move the watch and the website to the small public one first. Watching every ten minutes would use up a private repository's free minutes.
+When this repository is made private, move the watch and the website to the small public one first. In a private repository GitHub offers no free waiting time, so the looks there stop by themselves instead of chasing each other.
+
+To stop the watch on purpose: **Actions**, **Uptime**, the three dots, **Disable workflow**. To start it again: enable it there and press **Run workflow** once.
 
 ### Saving a new key
 
