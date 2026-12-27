@@ -84,7 +84,7 @@ object Repo {
                 remember { it.copy(fresh = false) }
             }
             watch("watch", Watch.serializer(), watches); watch("alert", Alert.serializer(), alerts); watch("ticket", Ticket.serializer(), tickets); watch("paper", Paper.serializer(), papers); watch("trip", Trip.serializer(), trips); watch("recent", Recent.serializer(), recents); watch("news", NewsItem.serializer(), news)
-            watches.value = list("watch", Watch.serializer()); alerts.value = list("alert", Alert.serializer()); tickets.value = list("ticket", Ticket.serializer()); trips.value = list("trip", Trip.serializer())
+            renew("watch", Watch.serializer(), watches); renew("alert", Alert.serializer(), alerts); renew("ticket", Ticket.serializer(), tickets); renew("trip", Trip.serializer(), trips)
             if (Db.lost) { remember { it.copy(lost = true) }; io.github.vikramma27.railcomet.alerts.Notify.lost(a) }
             link(a); ready.complete(Unit); Push.start(a)
         }
@@ -109,21 +109,24 @@ object Repo {
     private fun <T> decode(s: KSerializer<T>, json: String): T? = runCatching { J.decodeFromString(s, json) }.onFailure { Log.w("Railcomet", "a saved item could not be read") }.getOrNull()
     private suspend fun <T> write(kind: String, id: String, s: KSerializer<T>, v: T) = items.put(Item(kind, id, J.encodeToString(s, v), System.currentTimeMillis()))
     private suspend fun <T> list(kind: String, s: KSerializer<T>): List<T> = items.all(kind).mapNotNull { decode(s, it.json) }
-    private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { l -> to.value = l.mapNotNull { decode(s, it.json) }; if (kind == "trip" || kind == "watch") scope.launch { NextTrain.refresh(app) } } } }
+    private val turns = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    /** Reads a list for the screen again. Only one reading at a time, so an older one never replaces a newer one: a storm of notices does not flicker, and a station that was just changed does not come back for a moment. */
+    private suspend fun <T> renew(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) = turns.getOrPut(kind) { Mutex() }.withLock { to.value = list(kind, s) }
+    private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { renew(kind, s, to); if (kind == "trip" || kind == "watch") scope.launch { NextTrain.refresh(app) } } } }
     suspend fun <T> put(kind: String, id: String, s: KSerializer<T>, v: T) = write(kind, id, s, v)
     suspend fun drop(kind: String, id: String) = items.drop(kind, id)
     suspend fun set(f: (Settings) -> Settings) = setLock.withLock { val n = f(settings.value); settings.value = n; Lang.tamil = n.tamil; write("set", "settings", Settings.serializer(), n) }
     suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
     suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }
-    suspend fun saveTrip(t: Trip) { put("trip", t.id, Trip.serializer(), t); trips.value = list("trip", Trip.serializer()) }
+    suspend fun saveTrip(t: Trip) { put("trip", t.id, Trip.serializer(), t); renew("trip", Trip.serializer(), trips) }
     /** Straight from storage, because the list on the screen follows a moment later. */
     suspend fun trip(id: String) = read("trip", id, Trip.serializer())
     private val tripLock = Mutex()
     /** Changes a journey as it is saved at this moment. The screen, the journey service and the alarm all do this, and none may undo what another has just written. A journey that was ended stays gone. */
     suspend fun changeTrip(id: String, new: Trip? = null, f: (Trip) -> Trip): Trip? = tripLock.withLock { (read("trip", id, Trip.serializer()) ?: new)?.let(f)?.also { saveTrip(it) } }
-    suspend fun dropTrip(id: String) = tripLock.withLock { drop("trip", id); trips.value = list("trip", Trip.serializer()) }
+    suspend fun dropTrip(id: String) = tripLock.withLock { drop("trip", id); renew("trip", Trip.serializer(), trips) }
     suspend fun saveTicket(t: Ticket) = put("ticket", t.id, Ticket.serializer(), t)
-    suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); watches.value = list("watch", Watch.serializer()); scope.launch { fillBooks(); lookAgain(); sync() } }
+    suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); renew("watch", Watch.serializer(), watches); scope.launch { fillBooks(); lookAgain(); sync() } }
     private val fresh = java.util.concurrent.atomic.AtomicInteger()
     /** Everything the server still has is read once more, for a new watch or a new server. A question already on its way may not undo this. */
     suspend fun lookAgain() { fresh.incrementAndGet(); remember { it.copy(cursor = null) } }
@@ -256,7 +259,7 @@ object Repo {
     private suspend fun tell(events: List<RailEvent>) {
         if (events.isEmpty()) return; events.mapNotNull { News.original(it) }.forEach { put("news", it.id, NewsItem.serializer(), it) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
         for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); out.removeAll { it.alert.key == d.alert.key && !it.notify }; out += d }
-        alerts.value = list("alert", Alert.serializer()); val news = out.filter { it.notify }.distinctBy { it.alert.key }; val sum = eng.summary(news)
+        renew("alert", Alert.serializer(), alerts); val news = out.filter { it.notify }.distinctBy { it.alert.key }; val sum = eng.summary(news)
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
     }
