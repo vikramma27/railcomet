@@ -60,3 +60,13 @@ object Bookings {
             else -> t("These are the railway's own words. Railcomet does not know what they mean; ask 139.", "இவை ரயில்வேயின் சொற்கள். பொருள் Railcomet-க்குத் தெரியவில்லை; 139-ஐக் கேட்கவும்.") }
     }
 }
+
+/** One day of the availability list, in words. "GNWL32/WL12" means that 32 people have joined the list so far and 12 of them still wait, so only the second number counts. */
+object Room {
+    fun read(raw: String, count: Int? = null): Pair<Tone, String> {
+        val s = raw.uppercase().replace(Regex("\\s+"), " ").trim(); val now = s.substringAfterLast('/').trim().ifEmpty { s }
+        if (Regex("NOT AVAIL|DEPARTED|CANCEL|NOT RUN|CLOSED|NO ROOM|REGRET|NO MORE|CHART").containsMatchIn(s)) return Tone.BAD to when { "DEPARTED" in s -> t("The train has left", "ரயில் புறப்பட்டுவிட்டது"); "CANCEL" in s -> t("Train cancelled", "ரயில் ரத்து"); "NOT RUN" in s -> t("Does not run", "ஓடாது"); "REGRET" in s || "NO ROOM" in s || "NO MORE" in s -> t("Full, no more bookings", "நிரம்பியது, முன்பதிவு இல்லை"); "CHART" in s -> t("Chart prepared", "அட்டவணை தயார்"); else -> t("Not available", "கிடைக்காது") }
+        Regex("(?:CURR?_?)?(?:AVAILABLE|AVBL|AVL)[ _#-]*(\\d+)?#?").matchEntire(now)?.let { m -> val n = m.groupValues[1].toIntOrNull() ?: count; return if (n == 0) Tone.BAD to t("None left", "இடம் இல்லை") else Tone.OK to (n?.let { if (it == 1) t("1 seat", "1 இடம்") else t("$it seats", "$it இடங்கள்") } ?: t("Seats available", "இடம் உண்டு")) }
+        val b = Bookings.read(now); return when (b?.stand) { Stand.SHARED, Stand.WAITING -> Tone.LATE to b.title; else -> Tone.NONE to raw.trim() }
+    }
+}

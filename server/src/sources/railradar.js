@@ -125,10 +125,9 @@ export const railradar = {
         to: place(t.reservationUpto, 'reservationUpto') ?? place(c.obj(t.destination, 'destination'), 'destination'),
         class: c.str(jn.class, 'journey.class'), chart: c.bool(c.obj(d.charting, 'charting').isPrepared, 'charting.isPrepared'),
         passengers: c.arr(d.passengers, 'passengers', 12).map((x) => {
-          const n = c.optInt(x.berthNumber, 'berthNumber'), b = c.optStr(x.berthCode, 'berthCode');
           return {
             booking: c.str(x.bookingStatus, 'bookingStatus'), current: c.str(x.currentStatus, 'currentStatus'),
-            coach: c.optStr(x.coach, 'coach'), berth: [n, b].filter((v) => v !== null).join(' ') || null,
+            ...c.berth(c.optStr(x.coach, 'coach'), x.berthNumber, c.optStr(x.berthCode, 'berthCode')),
           };
         }),
       };

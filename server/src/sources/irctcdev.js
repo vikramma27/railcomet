@@ -90,11 +90,8 @@ export const irctcdev = {
         from: c.code(c.obj(d.from, 'from').code, 'from.code'), to: c.code(c.obj(d.to, 'to').code, 'to.code'), class: c.str(d.class, 'class'),
         chart: /not prepared/.test(chart) ? false : /prepared/.test(chart) ? true : null,
         passengers: c.arr(d.passengers, 'passengers', 12).map((x) => {
-          const short = /\/([A-Z]{2})$/.exec(c.optStr(x.raw, 'raw') ?? '')?.[1] ?? null;
-          return {
-            booking: null, current: c.str(x.status, 'status'), coach: c.optStr(x.coach, 'coach'),
-            berth: [c.optStr(x.seat, 'seat'), short].filter(Boolean).join(' ') || null,
-          };
+          // "raw" holds the railway's whole wording, such as RAC/S7/31/SL or WL/14/GN. The status alone would lose the place in the queue.
+          return { booking: null, current: c.optStr(x.raw, 'raw') ?? c.str(x.status, 'status'), ...c.berth(c.optStr(x.coach, 'coach'), x.seat, c.optStr(x.berth, 'berth')) };
         }),
       };
     },

@@ -94,3 +94,9 @@ export function arrival(dep, arrClock, duration, days, f) {
   need(out >= dep && out % 1440 === arrClock, f);
   return out;
 }
+/** Coach, seat number and berth word, each on its own. The railway writes 0 and -1 where nothing has been given yet, and those are never shown as a seat. */
+export const berth = (coach, no, word) => {
+  const c = String(coach ?? '').trim().toUpperCase(), n = Number(/^0*(\d{1,3})(?!\d)/.exec(String(no ?? '').trim())?.[1] ?? 0), w = String(word ?? '').trim().toUpperCase();
+  const has = /^[A-Z]{1,3}\d{0,2}$/.test(c);
+  return { coach: has ? c : null, berth: has && n > 0 ? String(n) : null, spot: has && n > 0 && /^[A-Z][A-Z ]{1,20}$/.test(w) ? w : null };
+};

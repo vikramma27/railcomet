@@ -58,7 +58,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
     val why get() = when (this) {
         NOTICES -> t("Tells you at once when your train is cancelled, late or changed.", "உங்கள் ரயில் ரத்து, தாமதம் அல்லது மாற்றம் என்றால் உடனே தெரிவிக்கும்.")
         PLACE -> t("Wakes you before your station and finds stations near you. It never leaves the phone.", "உங்கள் நிலையத்திற்கு முன் எழுப்பும்; அருகிலுள்ள நிலையங்களைக் காட்டும். மொபைலை விட்டு வெளியேறாது.")
-        SMS -> t("Turns new IRCTC messages into tickets. Others, and codes, are never read or kept.", "புதிய IRCTC செய்திகளை டிக்கெட்டாக மாற்றும். மற்றவை, OTP குறியீடுகள் படிக்கப்படாது.")
+        SMS -> t("Turns new booking messages into tickets. Others, and codes, are never read or kept.", "புதிய முன்பதிவுச் செய்திகளை டிக்கெட்டாக மாற்றும். மற்றவை, OTP குறியீடுகள் படிக்கப்படாது.")
         BATTERY -> t("Without it, Android may hold alerts back for hours.", "இது இல்லாமல் Android அறிவிப்புகளை மணிக்கணக்கில் தாமதிக்கலாம்.")
         EXACT -> t("The wake-up alarm would otherwise ring late.", "இல்லையெனில் எழுப்பும் அலாரம் தாமதமாக ஒலிக்கும்.")
         FULL -> t("Shows the wake-up alarm on the whole screen.", "எழுப்பும் அலாரத்தை முழுத்திரையில் காட்டும்.")

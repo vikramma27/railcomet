@@ -78,6 +78,7 @@ class MainActivity : FragmentActivity() {
     }
     fun imported(r: Importer.Result) = when (r) {
         is Importer.Result.Added -> { ui.toast(if (r.merged) t("This ticket was already here. It is up to date now.", "இந்த டிக்கெட் ஏற்கனவே உள்ளது. புதுப்பிக்கப்பட்டது.") else t("Ticket added", "டிக்கெட் சேர்க்கப்பட்டது")); go(P.TICKET, r.id) }
+        is Importer.Result.Many -> { ui.toast(t("${r.count} tickets are here now", "${r.count} டிக்கெட்டுகள் சேர்க்கப்பட்டன")); go(P.TICKETS) }
         is Importer.Result.Fill -> { ui.draft = r.draft; if (r.draft.pnr != null) go(P.EDIT, r.draft.id) else go(P.EDIT) }
         is Importer.Result.Failed -> ui.toast(r.say)
     }

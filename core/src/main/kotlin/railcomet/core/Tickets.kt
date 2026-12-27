@@ -24,7 +24,9 @@ import java.time.LocalDate
     /** The last message about this ticket that could not be turned into facts, word for word. */ val said: String? = null, val saidAt: String? = null,
     /** The railway wrote about a cancellation, but not whether it concerns everybody. */ val doubt: Boolean = false, /** The owner moved the boarding station. */ val moved: Boolean = false,
 ) {
-    val mine get() = riders.getOrNull(me) ?: riders.firstOrNull()
+    /** The place in the list of whoever holds this phone. */
+    val own get() = if (me in riders.indices) me else 0
+    val mine get() = riders.getOrNull(own)
     /** Your coach and seat. When you have none but somebody on the same ticket has, theirs. */
     val seat: Booked? get() = if (cancelled) null else mine?.booked?.takeIf { it.coach != null } ?: riders.firstNotNullOfOrNull { r -> r.booked?.takeIf { it.coach != null } }
     /** The seats of the others on this ticket in the same coach. */
@@ -55,7 +57,7 @@ class TicketReader(private val stations: StationIndex) {
         val s = clean(raw).replace(Regex("(?i)(Reservation\\s+Slip)\\s*\\(ERS\\)"), "$1"); val one = s.replace(Regex("\\s+"), " ").trim(); val rail = Regex("(?i)irctc|train|PNR|\\bTRN\\b|IR-CRIS").containsMatchIn(one)
         val pnr = LABEL.find(one)?.groupValues?.get(1)?.replace("-", "") ?: Regex("(?<!\\d)([1-9]\\d{9})(?!\\d)").findAll(one).filter { !CALL.containsMatchIn(one.substring(0, it.range.first)) }.map { it.value }.toList().distinct().singleOrNull().takeIf { rail } ?: return null
         val train = listOf("(?i)(?:\\bTRN|Train(?:\\s*(?:No|Number))?\\.?(?:\\s*[/&]?\\s*Name)?|गाड़ी|ரயில்)\\s*[:.\\-]*\\s*(\\d{5})\\b", "\\b(\\d{5})\\s*/\\s*[A-Z][A-Z ]{3,}", "\\((\\d{5})\\)\\s*PNR").firstNotNullOfOrNull { Regex(it).find(one)?.groupValues?.get(1) }
-        val name = train?.let { Regex("\\b$it\\s*[/\\- ]\\s*([A-Z][A-Z .]{3,30}?)(?=\\s{2,}|\\s+(?:PNR|Class|Quota|DOJ|Third|Sleeper|AC|Second|Chair|Distance)\\b|[,(\\d]|$)").find(s.replace('\n', ' '))?.groupValues?.get(1)?.trim() ?: Regex("([A-Z][A-Z ]{3,30}?)\\s*\\($it\\)\\s*PNR").find(one)?.groupValues?.get(1)?.trim() }
+        val name = train?.let { Regex("\\b$it\\s*[/\\- ]\\s*([A-Z][A-Z .]{3,30}?)(?=\\s{2,}|\\s+(?i:PNR|Class|Quota|DOJ|Third|Sleeper|AC|Second|Chair|First|Executive|Distance)\\b|[,(\\d]|$)").find(s.replace('\n', ' '))?.groupValues?.get(1)?.trim() ?: Regex("([A-Z][A-Z ]{3,30}?)\\s*\\($it\\)\\s*PNR").find(one)?.groupValues?.get(1)?.trim() }
         val chart = Regex("(?i)chart\\s+(not\\s+)?prepared").find(one)?.let { it.groupValues[1].isEmpty() }
         val book = Regex("(?i)\\b($CLASSES)\\s*,\\s*([A-Z]{1,5})\\s*(?:-|\\sto\\s)\\s*([A-Z]{1,5})\\s*,(.*)").find(one); val frm = Regex("(?i)\\bFrm\\s+([A-Z]{1,5})\\s+to\\s+([A-Z]{1,5})\\b").find(one)
         // The railway's own layouts name the stations by code, so a code is taken even when this phone has no name for it.
@@ -120,7 +122,7 @@ class TicketReader(private val stations: StationIndex) {
         return Regex("(?i)\\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? (\\d{1,2}) ([A-Z][a-z]{2})\\b").find(s)?.let { m -> val w = DayOfWeek.entries.first { it.name.startsWith(m.groupValues[1].uppercase()) }; val y = now.ist().year; listOf(y, y + 1, y - 1).mapNotNull { day(listOf(m.groupValues[2], m.groupValues[3], "$it")) }.filter { it.dayOfWeek == w }.minByOrNull { kotlin.math.abs(it.toEpochDay() - now.ist().toLocalDate().toEpochDay()) } }
     }
     private fun day(l: List<String>): LocalDate? { val (d, mo, y) = l; val mm = mo.toIntOrNull() ?: (MONTHS.indexOf(mo.lowercase()) + 1); val yy = y.filter(Char::isDigit).toInt().let { if (it < 100) 2000 + it else it }; return runCatching { LocalDate.of(yy, mm, d.toInt()) }.getOrNull() }
-    private fun time(one: String, what: String) = (Regex("(?i)\\b(?:$what)\\*?\\s*[:.\\-]*\\s*(?:\\d{1,2}[-/ ]\\w{3}[-/ ]\\d{2,4}\\s*)?(\\d{1,2}):(\\d{2})(?!\\d)").find(one) ?: (if (what == DEP) Regex("(?i)(?:new Boarding Date)\\s+\\S+\\s+(\\d{1,2}):(\\d{2})").find(one) else null))?.let { m -> val (h, k) = m.destructured; if (h.toInt() < 24 && k.toInt() < 60) "${h.padStart(2, '0')}:$k" else null }
+    private fun time(one: String, what: String) = (Regex("(?i)\\b(?:$what)\\*?\\s*[:.\\-]*\\s*(?:\\d{1,2}\\s*[-/ ]\\s*\\w{1,3}\\s*[-/ ]\\s*\\d{2,4}\\s*)?(\\d{1,2}):(\\d{2})(?!\\d)").find(one) ?: (if (what == DEP) Regex("(?i)(?:new Boarding Date)\\s+\\S+\\s+(\\d{1,2}):(\\d{2})").find(one) else null))?.let { m -> val (h, k) = m.destructured; if (h.toInt() < 24 && k.toInt() < 60) "${h.padStart(2, '0')}:$k" else null }
     private fun place(s: String) = stations[s.trim().uppercase()]?.code ?: stations.resolve(s)
 
     companion object {

@@ -18,15 +18,17 @@
   "passengers": [
    {
     "booking": null,
-    "current": "CNF",
+    "current": "CNF/S4/65/LB",
     "coach": "S4",
-    "berth": "65 LB"
+    "berth": "65",
+    "spot": "LOWER BERTH"
    },
    {
     "booking": null,
-    "current": "CNF",
+    "current": "CNF/S4/66/MB",
     "coach": "S4",
-    "berth": "66 MB"
+    "berth": "66",
+    "spot": "MIDDLE BERTH"
    }
   ]
  }

@@ -23,9 +23,13 @@ import java.time.Instant
 object Pass {
     val X = setOf("com.twitter.android", "com.twitter.android.lite")
     private val pnr = Regex("""PNR\W{0,4}(?:No\W{0,3})?\d{10}\b|PNR\W{0,4}\d{3}-\d{7}\b""", RegexOption.IGNORE_CASE); private val ten = Regex("""\b\d{10}\b""")
+    /** The names the railway sends under: IRCTC for bookings and IRSMSa for charts, with the operator's letters before and the kind of message after. "-P" is advertising. 139 is the enquiry number. */
+    private val rail = Regex("""(?:[A-Z]{2}-)?(?:IRCTC|IRSMS)[A-Z]?(?:-[STG])?|139""", RegexOption.IGNORE_CASE)
     private val secret = Regex("""\b(OTP|one.time password|verification code|password)\b""", RegexOption.IGNORE_CASE)
-    /** Booking messages come from sender names such as VM-IRCTCi. Codes and passwords are never read. */
-    fun sms(from: String?, text: String): Boolean = !secret.containsMatchIn(text) && (pnr.containsMatchIn(text) || (from.orEmpty().uppercase().let { "IRCTC" in it || "INRAIL" in it || "RAILWY" in it } && ten.containsMatchIn(text)))
+    /** A message of the railway itself about a booking. Codes and passwords are never read, and neither is anything with a strange link. */
+    fun sms(from: String?, text: String): Boolean = rail.matches(from.orEmpty().trim()) && !secret.containsMatchIn(text) && !TicketReader.trap(text) && (pnr.containsMatchIn(text) || ten.containsMatchIn(text))
+    /** A booking that somebody else passed on, such as a friend or a travel agent. It may add a ticket, marked as passed on, but never change one. */
+    fun friend(from: String?, text: String): Boolean = !rail.matches(from.orEmpty().trim()) && !from.orEmpty().trim().uppercase().endsWith("-P") && !secret.containsMatchIn(text) && !TicketReader.trap(text) && pnr.containsMatchIn(text)
     /** Only posts by the General Manager of Southern Railway, as shown by the X app. */
     fun post(pkg: String, title: String?, text: String, apps: Set<String> = X): Boolean = pkg in apps && text.length > 20 && title.orEmpty().lowercase().let { "gmsrailway" in it || "southern railway" in it || "southernrailway" in it } && !Regex("""\b(liked|followed|reposted) (you|your)\b""").containsMatchIn(text)
 }
@@ -39,7 +43,9 @@ object Auto {
     fun sms(c: Context) = c.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
     fun posts(c: Context): Boolean { val me = ComponentName(c, PostListener::class.java); return if (Build.VERSION.SDK_INT >= 27) c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(me) else Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners").orEmpty().split(':').any { ComponentName.unflattenFromString(it) == me } }
     fun has(c: Context, pkg: String) = runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
-    suspend fun ticket(text: String) { Repo.ready.await(); if (TicketReader(Repo.stations).read(text, "sms", Instant.now()) == null) return; Importer.text(text, "sms"); Repo.remember { it.copy(smsAt = Instant.now().toString()) } }
+    /** [passed] is true for a message that did not come from the railway. An unknown booking is only added when the message says everything about it. */
+    suspend fun ticket(text: String, passed: Boolean = false) { Repo.ready.await(); val l = TicketReader(Repo.stations).all(text, if (passed) "forwarded" else "sms", Instant.now()).filter { x -> val old = Repo.tickets.value.firstOrNull { it.pnr == x.pnr }; if (old != null) !passed else x.complete && !x.cancelled && !x.doubt && x.riders.isNotEmpty() }
+        if (l.isEmpty()) return; for (x in l) Importer.add(x, null, x.from_); Repo.remember { it.copy(smsAt = Instant.now().toString()) } }
     suspend fun post(text: String, at: Instant) { Repo.ready.await(); Repo.remember { it.copy(postAt = Instant.now().toString()) }; Repo.post(text, at) }
 }
 
@@ -47,8 +53,8 @@ object Auto {
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return; val m = Telephony.Sms.Intents.getMessagesFromIntent(i)?.filterNotNull().orEmpty(); if (m.isEmpty()) return
-        val text = m.joinToString("") { it.messageBody ?: "" }; if (!Pass.sms(m[0].originatingAddress, text)) return
-        val done = goAsync(); val job = Repo.scope.launch { Auto.ticket(text) }; Repo.scope.launch { withTimeoutOrNull(9_000) { job.join() }; done.finish() }
+        val text = m.joinToString("") { it.messageBody ?: "" }; val from = m[0].displayOriginatingAddress ?: m[0].originatingAddress; val own = Pass.sms(from, text); if (!own && !Pass.friend(from, text)) return
+        val done = goAsync(); val job = Repo.scope.launch { Auto.ticket(text, !own) }; Repo.scope.launch { withTimeoutOrNull(9_000) { job.join() }; done.finish() }
     }
 }
 

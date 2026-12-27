@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { berth } from '../src/check.js';
 import { DAY } from '../src/time.js';
 import { dead, fixture, json, KEYS, world } from './kit.js';
 
@@ -105,15 +106,25 @@ test('PNR, from each source, by POST only', async () => {
   const rr = world({ env: only('RAILRADAR_KEY'), replies: [['railradar', json(fixture('railradar-pnr'))]] });
   assert.deepEqual((await rr.ask('/v1/pnr', { method: 'POST', body: { pnr: '1234567890' } })).json.data, {
     trainNo: '12952', trainName: 'MUMBAI RAJDHANI', date: '2026-08-20', from: 'KOTA', to: 'MMCT', class: '3A', chart: false,
-    passengers: [{ booking: 'WL/14/GN', current: 'CNF', coach: 'B4', berth: '58 LB' }, { booking: 'WL/15/GN', current: 'WL/2', coach: null, berth: null }],
+    passengers: [{ booking: 'WL/14/GN', current: 'CNF', coach: 'B4', berth: '58', spot: 'LB' }, { booking: 'WL/15/GN', current: 'WL/2', coach: null, berth: null, spot: null }],
   });
   const ir = world({ env: only('IRCTCDEV_KEY'), replies: [['irctc.dev', json(fixture('irctcdev-pnr'))]] });
   assert.deepEqual((await ir.ask('/v1/pnr', { method: 'POST', body: { pnr: '1234567890' } })).json.data, {
     trainNo: '15726', trainName: 'ANVT NJP EXP', date: '2026-11-23', from: 'MFP', to: 'NJP', class: 'SL', chart: false,
-    passengers: [{ booking: null, current: 'CNF', coach: 'S4', berth: '65 LB' }, { booking: null, current: 'CNF', coach: 'S4', berth: '66 MB' }],
+    passengers: [{ booking: null, current: 'CNF/S4/65/LB', coach: 'S4', berth: '65', spot: 'LOWER BERTH' }, { booking: null, current: 'CNF/S4/66/MB', coach: 'S4', berth: '66', spot: 'MIDDLE BERTH' }],
   });
   assert.equal((await rr.ask('/v1/pnr?pnr=1234567890')).status, 405);
   for (const pnr of ['123', '12345678901', 1234567890, null, '12345 7890']) assert.equal((await rr.ask('/v1/pnr', { method: 'POST', body: { pnr } })).status, 400);
+});
+
+test('PNR: nothing given yet is never a seat', async () => {
+  const seat = (a) => ({ coach: a[0], berth: a[1], spot: a[2] });
+  for (const [given, want] of [[['S5', 42, 'UB'], ['S5', '42', 'UB']], [['s5', '042', 'lower berth'], ['S5', '42', 'LOWER BERTH']], [['H1', 0, null], ['H1', null, null]], [['0', 0, '-1'], [null, null, null]], [[null, null, null], [null, null, null]], [['', '', ''], [null, null, null]],
+    [['S5', '-1', 'LB'], ['S5', null, null]], [['S5', '42', '-1'], ['S5', '42', null]], [['HA1', 7, 'LB'], ['HA1', '7', 'LB']], [[null, 14, null], [null, null, null]], [['S5', 'WL 3', null], ['S5', null, null]]]) assert.deepEqual(berth(...given), seat(want), JSON.stringify(given));
+  const one = (x) => { const f = structuredClone(fixture('irctcdev-pnr')); f.data.data ? (f.data.data.passengers = [x]) : (f.data.passengers = [x]); return f; };
+  const now = async (x) => { const w = world({ env: only('IRCTCDEV_KEY'), replies: [['irctc.dev', json(one(x))]] }); return (await w.ask('/v1/pnr', { method: 'POST', body: { pnr: '1234567890' } })).json.data.passengers[0]; };
+  assert.deepEqual(await now({ number: 1, status: 'RAC', coach: null, seat: null, berth: null, raw: 'RAC/12/GN' }), { booking: null, current: 'RAC/12/GN', coach: null, berth: null, spot: null });
+  assert.deepEqual(await now({ number: 1, status: 'WL', raw: '' }), { booking: null, current: 'WL', coach: null, berth: null, spot: null });
 });
 
 test('seats', async () => {

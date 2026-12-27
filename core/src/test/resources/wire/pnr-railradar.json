@@ -20,13 +20,15 @@
     "booking": "WL/14/GN",
     "current": "CNF",
     "coach": "B4",
-    "berth": "58 LB"
+    "berth": "58",
+    "spot": "LB"
    },
    {
     "booking": "WL/15/GN",
     "current": "WL/2",
     "coach": null,
-    "berth": null
+    "berth": null,
+    "spot": null
    }
   ]
  }
