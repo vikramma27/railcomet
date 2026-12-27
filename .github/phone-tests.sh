@@ -24,6 +24,7 @@ adb logcat -G 8M; adb logcat -c
 # look-1 and look-2 are the two halves of one set of tests, shared out by Android itself. The longest set is cut in three.
 case "${PART:-look}" in use-*) SHARD="-e numShards 3 -e shardIndex $((${PART#use-}-1))" ;; *-1) SHARD="-e numShards 2 -e shardIndex 0" ;; *-2) SHARD="-e numShards 2 -e shardIndex 1" ;; esac
 case "${PART:-look}" in
+  special) run announce $P.AnnounceTest; source .github/closed-test.sh ;;
   look*) run look $P.LookTest ;;
   edge*) run edge $P.EdgeTest ;;
   odd*) run odd $P.OddTest ;;

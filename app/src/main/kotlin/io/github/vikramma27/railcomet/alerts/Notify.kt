@@ -27,15 +27,19 @@ import java.time.Instant
 
 /** Every notification the app shows, and every reason one might not get through. */
 object Notify {
-    const val URGENT = "urgent"; const val LATE = "late"; const val NEWS = "news"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"; const val AHEAD = "ahead"; const val GO = "go"
-    private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13
+    const val URGENT = "urgent"; const val LATE = "late"; /** Special trains have a sound and a look of their own. */ const val NEWS = "special"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"; const val AHEAD = "ahead"; const val GO = "go"
+    private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13; const val STILL = 15; private const val NOTED = 18
+    /** The same rhythm as wheels over the joints of a track. */
+    private val WHEELS = longArrayOf(0, 70, 60, 70, 260, 70, 60, 70, 260, 70, 60, 240)
 
     fun channels(c: Context) {
         val m = c.getSystemService(NotificationManager::class.java); val none = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+        // Up to version 1.0.3 special trains came like any other message. Whoever had silenced them keeps them silenced.
+        val was = m.getNotificationChannel("news"); val off = was?.importance == NotificationManager.IMPORTANCE_NONE; if (was != null) m.deleteNotificationChannel("news")
         m.createNotificationChannels(listOf(
             NotificationChannel(URGENT, t("Cancelled, diverted, rescheduled", "ரத்து, வேறு பாதை, நேர மாற்றம்"), NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) },
             NotificationChannel(LATE, t("Late trains and platforms", "தாமதம் மற்றும் நடைமேடை"), NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(NEWS, t("New special trains", "புதிய சிறப்பு ரயில்கள்"), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(NEWS, t("New special trains", "புதிய சிறப்பு ரயில்கள்"), if (off) NotificationManager.IMPORTANCE_NONE else NotificationManager.IMPORTANCE_HIGH).apply { description = t("With their own sound, their own picture, and the whole locked screen for your own routes", "தனி ஒலி, தனிப் படம், உங்கள் பாதைகளுக்குப் பூட்டுத் திரை முழுவதும்"); setSound(horn(c), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); enableVibration(true); vibrationPattern = WHEELS; enableLights(true); lightColor = 0xffffbe3d.toInt(); lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
             NotificationChannel(GO, t("Time to leave, wrong station", "புறப்படும் நேரம், தவறான நிலையம்"), NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) },
             NotificationChannel(AHEAD, t("Reminders before a journey", "பயணத்துக்கு முன் நினைவூட்டல்கள்"), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(HUSH, t("Quiet hours", "அமைதி நேரம்"), NotificationManager.IMPORTANCE_LOW),
@@ -43,6 +47,8 @@ object Notify {
             NotificationChannel(ALARM, t("Wake-up alarm", "எழுப்பும் அலாரம்"), NotificationManager.IMPORTANCE_HIGH).apply { setBypassDnd(true); setSound(null, none); lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
             NotificationChannel(CARE, t("App needs attention", "கவனம் தேவை"), NotificationManager.IMPORTANCE_DEFAULT)))
     }
+    /** By its name, because the number of a file may change with every version of the app, and Android keeps what it was told first. */
+    private fun horn(c: Context) = android.net.Uri.parse("android.resource://${c.packageName}/raw/${c.resources.getResourceEntryName(R.raw.special)}")
     fun allowed(c: Context) = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(c, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     fun open(c: Context, where: String, code: Int = where.hashCode()): PendingIntent = PendingIntent.getActivity(c, code, Intent(c, MainActivity::class.java).setAction("open").putExtra("go", where).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     /** Tells whether it could be shown at all. */
@@ -57,9 +63,11 @@ object Notify {
     private val handler by lazy { android.os.Handler(android.os.Looper.getMainLooper()) }
     /** What a notification would have sounded and felt like, by the same rules: the channel's own choice, the phone's silent switch and Do Not Disturb. */
     private fun chime(c: Context, id: String) { val m = c.getSystemService(NotificationManager::class.java); val k = m.getNotificationChannel(id) ?: return; if (!allowed(c) || !m.areNotificationsEnabled() || k.importance < NotificationManager.IMPORTANCE_DEFAULT || m.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL) return; val mode = c.getSystemService(AudioManager::class.java).ringerMode
-        if (mode == AudioManager.RINGER_MODE_NORMAL) runCatching { k.sound?.let { s -> RingtoneManager.getRingtone(c, s)?.apply { k.audioAttributes?.let { audioAttributes = it }; play() } } }; if (mode != AudioManager.RINGER_MODE_SILENT && (k.shouldVibrate() || mode == AudioManager.RINGER_MODE_VIBRATE)) runCatching { c.getSystemService(android.os.Vibrator::class.java).vibrate(android.os.VibrationEffect.createWaveform(longArrayOf(0, 180, 120, 180), -1)) } }
-    private fun channel(d: Decision) = if (!d.sound) HUSH else if (d.alert.kind == Kind.SPECIAL) NEWS else if (d.alert.kind.urgent && !d.alert.loose) URGENT else LATE
+        if (mode == AudioManager.RINGER_MODE_NORMAL) runCatching { k.sound?.let { s -> RingtoneManager.getRingtone(c, s)?.apply { k.audioAttributes?.let { audioAttributes = it }; play() } } }; if (mode != AudioManager.RINGER_MODE_SILENT && (k.shouldVibrate() || mode == AudioManager.RINGER_MODE_VIBRATE)) runCatching { c.getSystemService(android.os.Vibrator::class.java).vibrate(android.os.VibrationEffect.createWaveform(if (id == NEWS) WHEELS else longArrayOf(0, 180, 120, 180), -1)) } }
+    private fun channel(d: Decision) = if (!d.sound) HUSH else if (d.alert.kind.urgent && !d.alert.loose) URGENT else LATE
     private fun inside(c: Context, d: Decision): Boolean { val u = here ?: return false; if (d.notify) handler.post { u.card = d.alert; if (d.sound) chime(c, channel(d)) }; return true }
+    /** The same for a special train. */
+    internal fun inside(c: Context, a: Alert): Boolean { val u = here ?: return false; handler.post { u.card = a; chime(c, NEWS) }; return true }
 
     private fun build(c: Context, d: Decision, quiet: Boolean): Notification {
         val a = d.alert; val now = Repo.now(); val at = instant(a.eventAt); val src = Age.source(a.source, at, now)
@@ -84,15 +92,22 @@ object Notify {
     private fun again() = t("Railcomet had to start empty. Your tickets, journeys and watches are not on this phone any more. Restore your backup file in More, or add them again.", "Railcomet காலியாகத் தொடங்கியது. உங்கள் டிக்கெட்டுகள், பயணங்கள், கவனிப்புகள் இந்த மொபைலில் இல்லை. 'மேலும்' பகுதியில் காப்புக் கோப்பை மீட்டெடுக்கவும், அல்லது மீண்டும் சேர்க்கவும்.")
     /** May happen in the night while the app is closed, and without a server no alert would ever come, so this cannot wait for the owner to look. */
     fun lost(c: Context) = care(c, again(), gone())
+    /** A short word that something was done, gone again after a few seconds. */
+    fun noted(c: Context, title: String, text: String) = post(c, NOTED, base(c, HUSH).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setTimeoutAfter(15_000).setAutoCancel(true).build())
+    /** The server has been silent for long, or is back. Whoever relies on alerts must know that none can come; nobody has to be woken for it. */
+    fun pulse(c: Context, say: Watchman.Say, p: Pulse) { if (say == Watchman.Say.NOTHING) return; val down = say == Watchman.Say.DOWN; val (title, text) = if (down) Watchman.title() to Watchman.words(p) else Watchman.back()
+        post(c, STILL, base(c, if (down && !Ahead.asleep(Repo.now(), Repo.settings.value.quiet)) CARE else HUSH).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(!down).setTimeoutAfter(if (down) 0 else 6 * 3_600_000L).build()) }
     fun care(c: Context, text: String, title: String = t("Railcomet needs a look", "Railcomet கவனம் தேவை")) = post(c, HEALTH, base(c, CARE).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
 
     /** Do Not Disturb can silence alarms too: always in total silence, and otherwise when alarms are not among its exceptions. */
     fun silenced(c: Context): Boolean { val m = c.getSystemService(NotificationManager::class.java); val f = m.currentInterruptionFilter; return f == NotificationManager.INTERRUPTION_FILTER_NONE || (Build.VERSION.SDK_INT >= 30 && f == NotificationManager.INTERRUPTION_FILTER_PRIORITY && runCatching { m.consolidatedNotificationPolicy.let { it.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS == 0 } }.getOrDefault(false)) }
     /** The first kind of alert somebody has switched off in the phone's settings. */
     fun muted(c: Context): String? = c.getSystemService(NotificationManager::class.java).let { m -> listOf(URGENT, ALARM, GO, LATE, AHEAD, NEWS).firstOrNull { m.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE } }
+    /** Special trains were turned down in the phone's settings: they come, but do not show themselves over other apps. */
+    fun dulled(c: Context): String? = NEWS.takeIf { id -> c.getSystemService(NotificationManager::class.java).getNotificationChannel(id)?.importance.let { it != null && it > NotificationManager.IMPORTANCE_NONE && it < NotificationManager.IMPORTANCE_HIGH } }
     /** How much room is left for the app's data. The phone tests answer for a full phone. */
     @Volatile var room: (Context) -> Long = { it.filesDir.usableSpace }
-    enum class Fix { NOTIFICATIONS, CHANNEL, SILENCE, STORAGE, BATTERY, EXACT, FULLSCREEN, LINK, CLOCK, UNUSED, SEEN, NONE }
+    enum class Fix { NOTIFICATIONS, CHANNEL, DULL, START, SILENCE, STORAGE, BATTERY, EXACT, FULLSCREEN, LINK, CLOCK, UNUSED, SEEN, NONE }
     data class Problem(val title: String, val say: String, val fix: Fix, val grave: Boolean = true)
     /** What could keep an alert or an alarm from arriving, worst first. Shown in the app, because a notification could not say it. */
     fun problems(c: Context): List<Problem> {
@@ -100,6 +115,7 @@ object Notify {
         if (Db.lost || mem.lost) out += Problem(gone(), again(), Fix.SEEN)
         if (!allowed(c) || !m.areNotificationsEnabled()) out += Problem(t("Notifications are off", "அறிவிப்புகள் அணைக்கப்பட்டுள்ளன"), t("No alert can reach you until you allow them.", "அனுமதிக்கும் வரை எந்த அறிவிப்பும் வராது."), Fix.NOTIFICATIONS)
         else for (id in listOf(URGENT, ALARM, GO, LATE, AHEAD, NEWS)) if (m.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) out += Problem(t("\"${m.getNotificationChannel(id).name}\" is muted", "\"${m.getNotificationChannel(id).name}\" அமைதியாக உள்ளது"), t("These alerts will not show.", "இந்த அறிவிப்புகள் தெரியாது."), Fix.CHANNEL, id == URGENT || id == ALARM)
+        if (allowed(c) && dulled(c) != null) out += Problem(t("New special trains come quietly", "புதிய சிறப்பு ரயில் அறிவிப்பு அமைதியாக வரும்"), t("They were turned down in the phone's settings, so they do not show themselves over other apps and are easy to miss.", "மொபைல் அமைப்பில் குறைக்கப்பட்டுள்ளது; மற்ற ஆப்களின் மேல் தெரியாது, கவனிக்காமல் போகலாம்."), Fix.DULL, false)
         if (silenced(c)) out += Problem(t("Do Not Disturb silences alarms", "தொந்தரவு செய்யாதே அலாரத்தை அமைதியாக்குகிறது"), t("The wake-up alarm would make no sound. Allow alarms in the phone's Do Not Disturb settings, or switch it off before you sleep.", "எழுப்பும் அலாரம் ஒலிக்காது. மொபைலின் 'தொந்தரவு செய்யாதே' அமைப்பில் அலாரங்களை அனுமதிக்கவும், அல்லது தூங்கும் முன் அணைக்கவும்."), Fix.SILENCE, Repo.trips.value.any { it.on && !it.rang })
         if (Repo.full.value || runCatching { room(c) }.getOrDefault(Long.MAX_VALUE) < 30L * 1024 * 1024) out += Problem(t("The phone's storage is full", "மொபைலின் சேமிப்பிடம் நிரம்பிவிட்டது"), t("New alerts, tickets and journeys cannot be saved until you free some space.", "இடத்தைக் காலிசெய்யும் வரை புதிய அறிவிப்புகள், டிக்கெட்டுகள், பயணங்களைச் சேமிக்க முடியாது."), Fix.STORAGE)
         if (Build.VERSION.SDK_INT in 31..32 && !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) out += Problem(t("Exact alarms are not allowed", "துல்லிய அலாரம் அனுமதிக்கப்படவில்லை"), t("The wake-up alarm could ring late.", "எழுப்பும் அலாரம் தாமதமாக ஒலிக்கலாம்."), Fix.EXACT)
@@ -107,7 +123,9 @@ object Notify {
         if (!c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)) out += Problem(t("The battery saver can delay alerts", "பேட்டரி சேமிப்பு அறிவிப்புகளைத் தாமதிக்கலாம்"), brand(), Fix.BATTERY, false)
         if (Build.VERSION.SDK_INT >= 30 && !c.packageManager.isAutoRevokeWhitelisted) out += Problem(t("Android may switch this app off", "Android இந்த ஆப்பை நிறுத்தக்கூடும்"), t("If you do not open Railcomet for a few months, Android takes its permissions away and stops its alerts. Tap here and switch off the setting for unused apps.", "சில மாதங்கள் Railcomet-ஐத் திறக்காவிட்டால், Android அதன் அனுமதிகளை நீக்கி அறிவிப்புகளை நிறுத்தும். இங்கே தட்டி, பயன்படுத்தாத ஆப்களுக்கான அமைப்பை அணைக்கவும்."), Fix.UNUSED, false)
         if (s.server == null || s.token == null) Repo.shut()?.let { out += Problem(t("Not connected", "இணைக்கப்படவில்லை"), it.say, Fix.LINK) }
+        else if (mem.pulse.told) out += Problem(Watchman.title(), Watchman.words(mem.pulse), Fix.NONE)
         else instant(mem.contact)?.let { val h = (Instant.now().epochSecond - it.epochSecond) / 3600; if (h >= 6) out += Problem(t("No word from the server for $h hours", "$h மணி நேரமாக சர்வரிடமிருந்து தகவல் இல்லை"), mem.say ?: t("New alerts may be missing.", "புதிய அறிவிப்புகள் விடுபட்டிருக்கலாம்."), Fix.NONE) }
+        mem.cut?.let { out += Problem(t("This phone kept Railcomet from working for $it hours", "இந்த மொபைல் $it மணி நேரம் Railcomet-ஐ இயங்க விடவில்லை"), t("Alerts from that time came late. ", "அந்த நேரத்து அறிவிப்புகள் தாமதமாக வந்தன. ") + brand(), Fix.START) }
         mem.skew?.let { out += Problem(t("This phone's clock is wrong", "இந்த மொபைலின் நேரம் தவறு"), t("It is ${kotlin.math.abs(it) / 60} min off. Railcomet uses the server's clock instead.", "${kotlin.math.abs(it) / 60} நிமிட வேறுபாடு. Railcomet சர்வரின் நேரத்தைப் பயன்படுத்துகிறது."), Fix.CLOCK, false) }
         // A new timetable gives many trains another number. The old one goes on being watched for nothing.
         for (no in Repo.watched().filter { !it.muted }.mapNotNull { it.train }.distinct()) if (no in mem.unknown) out += Problem(t("No service knows train $no any more", "ரயில் $no பற்றி எந்தச் சேவைக்கும் தெரியவில்லை"), t("Its number may have changed with a new timetable. Look for the train by its two stations, and watch the number you find there.", "புதிய அட்டவணையில் எண் மாறியிருக்கலாம். இரு நிலையங்களைக் கொண்டு ரயிலைத் தேடி, அங்கு காணும் எண்ணைக் கவனிக்கவும்."), Fix.NONE, false)

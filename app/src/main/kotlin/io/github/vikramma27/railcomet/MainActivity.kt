@@ -27,6 +27,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.vikramma27.railcomet.alerts.Notify
+import io.github.vikramma27.railcomet.alerts.Specials
 import io.github.vikramma27.railcomet.data.Paper
 import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.data.Trip
@@ -66,7 +67,7 @@ class MainActivity : FragmentActivity() {
         val s = runCatching { Stage(this, Repo.net, font, ui.still) }.getOrNull() ?: return; s.onFail = { stage = null; dir = null; ui.toast(t("This phone cannot draw the 3D map. Everything else works.", "இந்த மொபைலில் 3D வரைபடம் இயங்கவில்லை. மற்ற அனைத்தும் இயங்கும்.")) }
         s.onBuzz = { p -> if (!ui.still) runCatching { getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(p, -1)) } }; stage = s; val d = Director(ui, s); dir = d; s.clock(d.clockMin(), true); if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) s.resume()
     }
-    override fun onResume() { super.onResume(); stage?.resume(); if (::ui.isInitialized) ui.resumed(); if (Planner.unsaid && Notify.may(this)) lifecycleScope.launch { Planner.look(this@MainActivity) }; if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
+    override fun onResume() { super.onResume(); stage?.resume(); if (::ui.isInitialized) ui.resumed(); if (Planner.unsaid && Notify.may(this)) lifecycleScope.launch { Planner.look(this@MainActivity) }; if (Specials.unsaid && Notify.may(this)) lifecycleScope.launch { Specials.look(this@MainActivity) }; if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
     override fun onPause() { stage?.pause(); ui.paused(); if (away != null) left = true; super.onPause() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); lifecycleScope.launch { Repo.ready.await(); handle(i) } }
 
@@ -98,7 +99,8 @@ class MainActivity : FragmentActivity() {
     @SuppressLint("BatteryLife") fun fix(f: Notify.Fix) {
         val me = Uri.parse("package:$packageName"); val app = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me); val i = when (f) {
             Notify.Fix.NOTIFICATIONS -> { if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) || !asked)) { asked = true; need(listOf(Manifest.permission.POST_NOTIFICATIONS)) {}; return }; Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName) }
-            Notify.Fix.CHANNEL -> { val c = Notify.muted(this) ?: Notify.URGENT; Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, c) }
+            Notify.Fix.START -> { ui.run { Repo.remember { it.copy(cut = null) } }; return if (Need.AUTOSTART.fits(this)) Need.AUTOSTART.open(this) else if (!Need.BATTERY.have(this)) Need.BATTERY.open(this) else details() }
+            Notify.Fix.CHANNEL, Notify.Fix.DULL -> { val c = (if (f == Notify.Fix.DULL) Notify.dulled(this) else Notify.muted(this)) ?: Notify.URGENT; Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, c) }
             Notify.Fix.SILENCE -> Intent("android.settings.ZEN_MODE_SETTINGS"); Notify.Fix.STORAGE -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
             Notify.Fix.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me); Notify.Fix.EXACT -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me) else app; Notify.Fix.FULLSCREEN -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me) else app; Notify.Fix.CLOCK -> Intent(Settings.ACTION_DATE_SETTINGS); Notify.Fix.UNUSED -> if (Build.VERSION.SDK_INT >= 30) Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, me) else app; else -> return }
         runCatching { startActivity(i) }.onFailure { runCatching { startActivity(if (f == Notify.Fix.SILENCE) Intent(Settings.ACTION_SOUND_SETTINGS) else app) } }

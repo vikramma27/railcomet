@@ -202,6 +202,8 @@ object Ahead {
         val a = o.reach; if (a != null && !f.alarm && !o.stuck && (a.epochSecond - o.due.epochSecond) >= 2 * 3600 && a.ist().hour.let { it >= 21 || it < 8 }) out += Cue(Tell.WAKE, o.leaves.plusSeconds(600), minOf(o.leaves.plusSeconds(3 * 3600), a.minusSeconds(3600)))
         return out
     }
+    /** That moment, or the end of the quiet hours it falls into. */
+    fun wake(at: Instant, q: Quiet) = quietEnd(at, q)
     private fun quietEnd(at: Instant, q: Quiet): Instant { val z = at.ist(); val m = z.hour * 60 + z.minute; if (!q.on || !Matcher.within(m, q.from, q.to)) return at; return at.plusSeconds(Math.floorMod(q.to - m, 1440) * 60L) }
     fun asleep(now: Instant, q: Quiet) = quietEnd(now, q).isAfter(now)
     /** Its owner has said that they are on their way. */

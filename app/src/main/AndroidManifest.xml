@@ -54,6 +54,9 @@
         <service android:name=".alerts.PushService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter></service>
         <receiver android:name=".trip.AlarmReceiver" android:exported="false" />
         <receiver android:name=".alerts.MuteReceiver" android:exported="false" />
+        <receiver android:name=".alerts.SpecialReceiver" android:exported="false" />
+        <!-- A new special train on the owner's own way, over the locked screen. -->
+        <activity android:name=".alerts.SpecialActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="" android:screenOrientation="userPortrait" tools:ignore="DiscouragedApi,LockedOrientationActivity" />
         <receiver android:name=".alerts.BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /><action android:name="android.intent.action.TIME_SET" /><action android:name="android.intent.action.TIMEZONE_CHANGED" /><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" /></intent-filter></receiver>
         <!-- Only Android itself can send these two anything. -->
         <receiver android:name=".trip.SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS"><intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter></receiver>

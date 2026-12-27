@@ -26,7 +26,12 @@ class AfterLockedRing {
 }
 /** Android lets an app turn one of its own channels down, but never up again, so this comes last. */
 class MutedTest : Phone() {
-    @Test fun aMutedKindOfAlertIsSaid() { nm.createNotificationChannel(android.app.NotificationChannel(Notify.LATE, nm.getNotificationChannel(Notify.LATE).name, android.app.NotificationManager.IMPORTANCE_NONE)); assertEquals(Notify.LATE, Notify.muted(ctx)); val p = Notify.problems(ctx).single { it.fix == Notify.Fix.CHANNEL }; assertTrue(p.title, "muted" in p.title); assertFalse("less grave than a muted alarm", p.grave); open(false); go(P.CHECKS); find("is muted"); shot("odd-muted") }
+    @Test fun aMutedKindOfAlertIsSaid() { nm.createNotificationChannel(android.app.NotificationChannel(Notify.LATE, nm.getNotificationChannel(Notify.LATE).name, android.app.NotificationManager.IMPORTANCE_NONE)); assertEquals(Notify.LATE, Notify.muted(ctx)); val p = Notify.problems(ctx).single { it.fix == Notify.Fix.CHANNEL }; assertTrue(p.title, "muted" in p.title); assertFalse("less grave than a muted alarm", p.grave)
+        nm.createNotificationChannel(android.app.NotificationChannel(Notify.NEWS, nm.getNotificationChannel(Notify.NEWS).name, android.app.NotificationManager.IMPORTANCE_DEFAULT)); assertEquals(Notify.NEWS, Notify.dulled(ctx)); assertEquals("New special trains come quietly", Notify.problems(ctx).single { it.fix == Notify.Fix.DULL }.title); open(false); go(P.CHECKS); find("is muted"); shot("odd-muted") }
+}
+/** Leaves the app the way it lies on a phone: connected, watching its routes, and closed. The script then does the rest from outside. */
+class BeforeClosed : Phone() {
+    @Test fun leaveItConnectedAndClosed() = wait { Repo.saveWatch(Watch("w-up", WatchType.ROUTE, from = "MDU", to = "MS")); Repo.saveWatch(Watch("w-special", WatchType.SPECIALS)); Repo.set { it.copy(server = "http://127.0.0.1:8099", token = "a-made-up-password-for-tests") }; Repo.remember { Memory(fresh = false, cursor = "0", contact = java.time.Instant.now().toString(), newsAt = java.time.Instant.now().toString()) } }
 }
 class AfterRestart {
     private val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext

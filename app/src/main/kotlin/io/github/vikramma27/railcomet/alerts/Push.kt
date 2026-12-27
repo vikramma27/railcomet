@@ -74,14 +74,16 @@ class PushService : FirebaseMessagingService() {
         // Firebase holds the phone awake for about 20 seconds. On a slow line the work goes on after that for as long as Android lets it.
         val job = Repo.scope.launch { Repo.ready.await(); Repo.remember { it.copy(push = Instant.now().toString()) }; if (m.data["type"] == "test") { Repo.remember { it.copy(testAt = Instant.now().toString()) }; Notify.test(this@PushService) } else {
             // Phones that listen together would all ask at the very same moment. A few seconds apart is kinder to the server.
-            if (m.from?.startsWith("/topics/") == true) kotlinx.coroutines.delay(kotlin.random.Random.nextLong(3500)); Repo.sync("push") } }; runBlocking { withTimeoutOrNull(17_000) { job.join() } }
+            if (m.from?.startsWith("/topics/") == true) kotlinx.coroutines.delay(kotlin.random.Random.nextLong(3500))
+            // On a phone that has just woken up the line is sometimes not there yet. The word is not lost: it is asked for again as soon as there is one.
+            val r = Repo.sync("push"); if (r is No && r.kind in setOf("offline", "down", "bad_data")) { kotlinx.coroutines.delay(2500); if (Repo.sync("push") is No) Work.whenBack(this@PushService, 0) } } }; runBlocking { withTimeoutOrNull(17_000) { job.join() } }
     }
 }
 
 /** The safety net: looks every quarter of an hour or so even if no message arrived. */
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        Repo.ready.await(); runCatching { Auto.inbox(applicationContext) }; if (!Repo.online.value) { Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; whenBack(applicationContext, 0); return Result.success() }
+        Repo.ready.await(); Repo.beat(); runCatching { Auto.inbox(applicationContext) }; runCatching { Specials.look(applicationContext) }; if (!Repo.online.value) { Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; whenBack(applicationContext, 0); return Result.success() }
         runCatching { Repo.fetchTimetable() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; health(applicationContext); return Result.success()
     }
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
@@ -92,7 +94,7 @@ class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
             Repo.remember { it.copy(care = today) }; Notify.care(c, bad.joinToString(". ") { "${it.name}: ${io.github.vikramma27.railcomet.ui.remark(it) ?: ""}" })
         }
         /** Looks once more as soon as there is a connection, even if Android has closed the app by then. */
-        private fun whenBack(c: Context, min: Long) { WorkManager.getInstance(c).enqueueUniqueWork("back", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<Work>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInitialDelay(min, TimeUnit.MINUTES).build()) }
+        fun whenBack(c: Context, min: Long) { WorkManager.getInstance(c).enqueueUniqueWork("back", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<Work>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInitialDelay(min, TimeUnit.MINUTES).build()) }
     }
 }
 
@@ -104,6 +106,6 @@ class MuteReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) return
-        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Planner.look(c); Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
+        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Specials.look(c); Planner.look(c); Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
     }
 }

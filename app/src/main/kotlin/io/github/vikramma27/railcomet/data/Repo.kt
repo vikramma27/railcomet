@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.util.Log
 import io.github.vikramma27.railcomet.alerts.Notify
 import io.github.vikramma27.railcomet.alerts.Push
+import io.github.vikramma27.railcomet.alerts.Specials
 import io.github.vikramma27.railcomet.widget.NextTrain
 import io.github.vikramma27.railcomet.trip.Journeys
 import io.github.vikramma27.railcomet.trip.Pass
@@ -41,6 +42,7 @@ import java.util.UUID
     val alarmKm: Double = 30.0, val alarmMin: Int = 25, val towers: Boolean = true, val server: String? = null, val token: String? = null, val phone: String = UUID.randomUUID().toString(),
     /** Reminders before a journey, and how many minutes before the train its owner wants to be at the station. */ val ahead: Boolean = true, val early: Int = 30, /** The way they like to go there. */ val by: By? = null, /** Where they usually set off. */ val home: Spotted? = null,
     /** Whether the phone's place may be sent to measure the traffic, and whether the PNR may be checked by itself once the chart is out. Null until its owner has been asked. */ val traffic: Boolean? = null, val chart: Boolean? = null,
+    /** Whether a new special train on their own way may fill the locked screen. */ val fill: Boolean = true,
 )
 /** What the app remembers about its own work. */
 @Serializable data class Memory(
@@ -55,6 +57,7 @@ import java.util.UUID
     /** What the reminders have said already, and where the phone last was. Neither is part of a backup. */ val told: Map<String, String> = emptyMap(), val spot: Spotted? = null,
     /** What has been packed for a journey, by its name and the thing. */ val packed: Set<String> = emptySet(),
     /** Up to when the railway's messages were looked through, and the marks of those that were read and of deleted tickets. A mark cannot be turned back into what it stands for. */ val smsTo: String? = null, val heard: List<String> = emptyList(), val gone: List<String> = emptyList(),
+    /** How the server has been answering this phone. */ val pulse: Pulse = Pulse(), /** When the app last looked by itself, and for how many hours the phone kept it from doing so. */ val beat: String? = null, val cut: Long? = null,
 )
 @Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false,
     /** When [delay] was true. */ val delayAt: String? = null, /** The owner put the alarm off until then. */ val hold: String? = null, /** What the alarm went by when it rang. */ val rungBy: Guide? = null)
@@ -149,6 +152,13 @@ object Repo {
     private val homeless = java.util.concurrent.ConcurrentHashMap<String, Alert>()
     private suspend fun keepAlert(a: Alert) { if (write("alert", a.key, Alert.serializer(), a)) homeless.remove(a.key) else homeless[a.key] = a }
     private suspend fun <T> list(kind: String, s: KSerializer<T>): List<T> = items.all(kind).mapNotNull { decode(s, it.json) }
+    /** Straight from storage, and what found no room there. */
+    suspend fun savedAlerts(): List<Alert> = list("alert", Alert.serializer()).filter { it.key !in homeless } + homeless.values
+    private val unkept = java.util.concurrent.ConcurrentHashMap<String, Calling>()
+    /** New special trains that nobody has looked at yet. */
+    suspend fun callings(): List<Calling> = list("calling", Calling.serializer()).filter { it.keys.first() !in unkept } + unkept.values
+    suspend fun keepCalling(x: Calling) { val id = x.keys.first(); if (write("calling", id, Calling.serializer(), x)) unkept.remove(id) else unkept[id] = x }
+    suspend fun dropCalling(x: Calling) { unkept.remove(x.keys.first()); items.drop("calling", x.keys.first()) }
     private val turns = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     /** Reads a list for the screen again. Only one reading at a time, so an older one never replaces a newer one: a storm of notices does not flicker, and a station that was just changed does not come back for a moment. */
     private suspend fun <T> renew(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) = turns.getOrPut(kind) { Mutex() }.withLock { to.value = list(kind, s) }
@@ -410,9 +420,16 @@ object Repo {
             val round = fresh.get(); var c = memory.value.cursor; var last: Got<EventPage>; var rounds = 0; val all = ArrayList<RailEvent>()
             do { last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events.flatMap { notices.read(it) }; c = p.cursor; remember { it.copy(contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
             // Marked as read only after the alerts are out. If Android stops the app before that, the same notices come again.
-            weigh(all) { remember { if (fresh.get() == round) it.copy(cursor = c) else it } }; last
+            weigh(all) { remember { if (fresh.get() == round) it.copy(cursor = c) else it } }; pulse(last); last
         } } finally { busy.value = false }
     }
+    /** The phone watches the server too. What says nothing about the server, such as no internet or a wrong date, changes nothing. */
+    private suspend fun pulse(r: Got<EventPage>) {
+        val f = when (r) { is Ok -> Watchman.judge(r.kept.data.looked, r.kept.data.posts, r.server ?: now()); is No -> when (r.kind) { "quota" -> Fault.SPENT; "offline", "down", "bad_data" -> if (online.value && Join.internet()) Fault.SILENT else return; else -> return } }
+        val had = memory.value.pulse; val (p, say) = Watchman.next(had, f, now()); if (p != had) remember { it.copy(pulse = p) }; Notify.pulse(app, say, p)
+    }
+    /** The quarter-hourly look notes that it ran. When it could not for half a day although the phone was on, the phone had stopped the app. */
+    suspend fun beat() { val m = memory.value; val now = Instant.now(); val h = instant(m.beat)?.let { minOf(now.epochSecond - it.epochSecond, android.os.SystemClock.elapsedRealtime() / 1000) / 3600 } ?: 0; remember { it.copy(beat = now.toString(), cut = if (h >= 8) h else it.cut) } }
     /** Raises alerts. A notice about a train whose stops could not be asked for just now is kept, and tried again next time. */
     private suspend fun weigh(new: List<RailEvent>, done: suspend () -> Unit = {}) {
         val kept = list("later", RailEvent.serializer()); val all = (new + kept).distinctBy { it.id }; val missing = needTrains(all)
@@ -433,11 +450,11 @@ object Repo {
             // An alert can lose some of its days to a newer word, or all of them.
             for (k in d.gone) { known.remove(k)?.let { off += it.notif }; homeless.remove(k); items.drop("alert", k); out.removeAll { it.alert.key == k } }; for (a in d.rest) { known[a.key] = a; keepAlert(a); redo += a.key; val i = out.indexOfFirst { it.alert.key == a.key }; if (i >= 0) out[i] = out[i].copy(alert = a) }; if (d.fresh) redo += d.alert.key
             known[d.alert.key] = d.alert; keepAlert(d.alert); val was = out.firstOrNull { it.alert.key == d.alert.key }; if (was != null) out -= was; out += if (was == null) d else d.copy(notify = d.notify || was.notify, sound = d.sound || was.sound) }
-        renew("alert", Alert.serializer(), alerts); val news = out.filter { it.notify }; val sum = eng.summary(news)
+        renew("alert", Alert.serializer(), alerts); val (special, news) = out.filter { it.notify }.partition { it.alert.kind == Kind.SPECIAL }; val sum = eng.summary(news)
         off -= known.values.map { it.notif }.toSet(); off.forEach { Notify.cancel(app, it) }
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
         // What is still on the lock screen must not go on saying something that is no longer true.
-        val said = news.map { it.alert.key }.toSet(); for (k in redo) if (k !in said) known[k]?.let { Notify.again(app, it) }
+        Specials.hear(app, special.map { it.alert }); Specials.know(app, out.filter { !it.notify && it.alert.kind == Kind.SPECIAL }.map { it.alert }); val said = (news + special).map { it.alert.key }.toSet(); val (sp, rest) = redo.filter { it !in said }.partition { known[it]?.kind == Kind.SPECIAL }; if (sp.isNotEmpty()) Specials.redo(app, sp); for (k in rest) known[k]?.let { Notify.again(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
         // A train that is cancelled or leaves later changes when to set off.
         if (known.values.any { a -> tickets.value.any { it.train == a.train } }) scope.launch { Planner.look(app) }

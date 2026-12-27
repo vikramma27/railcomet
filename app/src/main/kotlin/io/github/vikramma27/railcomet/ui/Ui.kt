@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import io.github.vikramma27.railcomet.MainActivity
 import io.github.vikramma27.railcomet.alerts.Notify
+import io.github.vikramma27.railcomet.alerts.Specials
 import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Importer
@@ -136,7 +137,7 @@ class Ui(val act: MainActivity) {
     }
     /** An unread alert gets its full-screen moment once. After that it opens as a plain page. */
     fun show(a: Alert) {
-        act.dir?.pulse(a); val page = Page(P.ALERT, a.key); if (a.read || a.kind == Kind.NOTICE) return Nav.go(page); run { Repo.put("alert", a.key, Alert.serializer(), a.copy(read = true)) }; if (a.loose) return Nav.go(page)
+        act.dir?.pulse(a); val page = Page(P.ALERT, a.key); if (a.kind == Kind.SPECIAL) run { Specials.seen(act, a.key) }; if (a.read || a.kind == Kind.NOTICE) return Nav.go(page); run { Repo.put("alert", a.key, Alert.serializer(), a.copy(read = true)) }; if (a.loose) return Nav.go(page)
         val kind = when (toneOf(a.kind)) { Tone.BAD -> "cancel"; Tone.LATE -> "late"; else -> "special" }; val src = Age.source(a.source, instant(a.eventAt), Repo.now()); val wordy = a.kind in setOf(Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED); val head = if (a.train == null || wordy) a.title else a.name ?: a.train!!
         val word = when (a.kind) { Kind.CANCELLED -> t("Cancelled", "ரத்து"); Kind.PARTLY -> t("Cut short", "பகுதி ரத்து"); Kind.DELAYED -> t("${a.delayMin} min late", "${a.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> t("New time", "புதிய நேரம்"); Kind.DIVERTED -> t("Diverted", "மாற்றுப் பாதை"); Kind.REGULATED -> t("Held up", "நிறுத்தம்"); Kind.SPECIAL -> t("New special", "புதிய சிறப்பு ரயில்"); Kind.RESTORED -> t("Running again", "மீண்டும் ஓடும்"); Kind.PLATFORM -> t("Platform ${a.newTime}", "நடைமேடை ${a.newTime}"); Kind.BLOCK -> t("Line work", "பாதைப் பணி"); Kind.NOTICE -> t("Notice", "அறிவிப்பு") }
         moment = Moment(kind, a.train, word, head, if (a.train == null) "" else if (wordy) a.body.substringBefore(". ") else a.body, src, when (kind) { "cancel" -> 0xff6a5b; "late" -> 0xffb02e; else -> 0xa9d6ff }, page)

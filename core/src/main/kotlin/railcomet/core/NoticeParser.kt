@@ -41,7 +41,7 @@ class NoticeParser(private val stations: StationIndex) {
         if (e.parsed || e.kind != Kind.NOTICE || e.source.label == Label.THIRD_PARTY || e.original.isBlank()) return listOf(e)
         val pub = instant(e.publishedAt); val got = instant(e.fetchedAt) ?: return listOf(e); val all = parse(e.original, e.source, pub, got); val sure = all.filter { it.parsed }
         val out = if (sure.isNotEmpty()) { if (sure.size == all.size && sure.none { it.kind == Kind.BLOCK }) sure else sure + e } else special(e, pub, got) + e
-        val done = out.mapNotNull { it.trainNo }.toSet(); return out + numbers(e.original).filter { it !in done }.map { no -> event(Kind.NOTICE, no, null, emptyList(), e.original, e.source, pub, got, text = News.about(e.original, no)).copy(id = id(e.id, no, "named")) }
+        val opens = if (out.any { it.kind == Kind.SPECIAL }) opening(e.original, pub) else null; val done = out.mapNotNull { it.trainNo }.toSet(); return out.map { if (it.kind == Kind.SPECIAL) it.copy(opens = opens) else it } + numbers(e.original).filter { it !in done }.map { no -> event(Kind.NOTICE, no, null, emptyList(), e.original, e.source, pub, got, text = News.about(e.original, no)).copy(id = id(e.id, no, "named")) }
     }
     /** "New Year special trains between A and B!" with the numbers only in a picture is still news worth an alert. In Tamil the number must be there, and the numbers of special trains begin with 0. */
     private fun special(e: RailEvent, pub: Instant?, got: Instant): List<RailEvent> {
@@ -177,6 +177,24 @@ class NoticeParser(private val stations: StationIndex) {
         } }
         private fun clock(h: String, m: String, half: String): Int? { var a = h.toInt(); val b = m.toInt(); val p = half.lowercase(); if (p.startsWith("p") && a < 12) a += 12; if (p.startsWith("a") && a == 12) a = 0; return if (a in 0..23 && b in 0..59) a * 60 + b else null }
         private fun minutes(m: MatchResult?): Int? { if (m == null) return null; val g = m.groupValues; val v = if (g[4].isNotEmpty()) g[4].toInt() else g[1].toInt() * 60 + (g[2].toIntOrNull() ?: 0) + (g[3].toIntOrNull() ?: 0); return v.takeIf { it in 1..2880 } }
+
+        private const val MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+        private const val ADAY = "\\d{1,2}[./-]\\d{1,2}[./-](?:20)?\\d{2}|\\d{1,2}\\s+$MONTH(?:\\s*,?\\s*20\\d{2})?|\\b(?:today|tomorrow)\\b"; private const val ACLOCK = "\\b\\d{1,2}[.:]\\d{2}(?![./-]?\\d)\\s*(?:hrs|hours|am|pm|a\\.m\\.|p\\.m\\.)?|\\b\\d{1,2}\\s*(?:am|pm|a\\.m\\.|p\\.m\\.)"
+        /** Only what says when, right after "booking opens". The first other word ends it. */
+        private val WHEN = Regex("(?i)^(?:[\\s,:()@-]|$ADAY|$ACLOCK|\\b(?:on|from|at|by|the|hrs|hours|ist|with\\s+effect\\s+from|w\\.?e\\.?f|$WEEKDAY)\\b\\.?)*"); private val ONDAY = Regex("(?i)$ADAY"); private val ATCLOCK = Regex("(?i)\\b(\\d{1,2})(?:[.:](\\d{2})(?![./-]?\\d))?\\s*(hrs|hours|am|pm|a\\.m\\.|p\\.m\\.)?")
+        private val TA_MONTHS = listOf("ஜன", "பிப்", "மார்", "ஏப்", "மே", "ஜூன்", "ஜூலை", "ஆக", "செப்", "அக்", "நவ", "டிச"); private val TA_DAY = Regex("(${TA_MONTHS.joinToString("|")})\\p{L}*\\p{M}*\\.?\\s*(\\d{1,2})(?!\\d)")
+        /** When booking for a special train opens. A time, only a day, "now", or null when the notice does not say it beyond doubt. */
+        fun opening(raw: String, published: Instant?): String? {
+            fun on(day: LocalDate?, min: Int?): String? { if (day == null || published == null) return null; val p = published.ist().toLocalDate(); if (day.isBefore(p.minusDays(3)) || day.isAfter(p.plusDays(130))) return null; return if (min == null) day.toString() else day.atStartOfDay(IST).plusMinutes(min.toLong()).toOffsetDateTime().toString() }
+            raw.lineSequence().firstOrNull { "முன்பதிவு" in it && TA_DAY.containsMatchIn(it) }?.let { l ->
+                val d = TA_DAY.findAll(l).map { it.groupValues[1] to it.groupValues[2].toInt() }.distinct().toList().singleOrNull() ?: return null; val p = published?.ist()?.toLocalDate() ?: return null
+                val at = Regex("(காலை|மாலை|இரவு|மதியம்)?\\s*(\\d{1,2}):(\\d{2})").findAll(l).toList(); val c = at.singleOrNull()?.let { m -> clock(m.groupValues[2], m.groupValues[3], if (m.groupValues[2].toInt() < 12 && m.groupValues[1] in listOf("மாலை", "இரவு")) "pm" else "") }
+                val day = (0..1).firstNotNullOfOrNull { y -> runCatching { LocalDate.of(p.year + y, TA_MONTHS.indexOf(d.first) + 1, d.second) }.getOrNull()?.takeIf { !it.isBefore(p.minusDays(3)) } }; return on(day, c) }
+            val s = tidy(raw); val m = OPENS.find(s) ?: return null; val said = WHEN.find(s.substring(m.range.last + 1))?.value.orEmpty(); val p = published?.ist()?.toLocalDate()
+            val l = ONDAY.findAll(said).map { it.value.lowercase() }.toList(); if (l.isEmpty()) return if (Regex("(?i)\\b(?:now|already|is|are)\\s+open$").containsMatchIn(m.value)) Special.NOW else null
+            val day = l.map { d -> when (d) { "today" -> p; "tomorrow" -> p?.plusDays(1); else -> dates(d, published)?.singleOrNull()?.let { LocalDate.parse(it) } } }.distinct().singleOrNull() ?: return null
+            val c = ATCLOCK.findAll(ONDAY.replace(said, " ; ")).mapNotNull { g -> if (g.groupValues[2].isEmpty() && g.groupValues[3].lowercase().let { it.isEmpty() || it.startsWith("h") }) null else clock(g.groupValues[1], g.groupValues[2].ifEmpty { "0" }, g.groupValues[3]) }.distinct().toList(); return on(day, c.singleOrNull())
+        }
 
         /** [at]: where it stands in the text. */
         private class Group(val days: MutableList<Int>, var month: Int?, var year: Int?, val upTo: Boolean, val at: Int)
