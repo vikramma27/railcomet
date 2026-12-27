@@ -2,11 +2,13 @@
 import { callSource, SourceError, unusable } from './call.js';
 import { BadData } from './check.js';
 import { cursorNow, essence, remembered, takeIn, takeNotices, takePosts, tidy } from './events.js';
+import { forget } from './installs.js';
 import { owe, pay } from './push.js';
 import { indianrailapi, irctcdev, railradar, srpress, xembed, xposts } from './sources/index.js';
 import { granted } from './sources/srpress.js';
-import { ACCOUNTS } from './sources/xposts.js';
+import { due } from './sources/xposts.js';
 import { DAY, istMinute, MINUTE } from './time.js';
+import { beat } from './up.js';
 
 export const CRONS = {
   list: '*/15 * * * *',
@@ -29,14 +31,14 @@ export async function sweep(ctx, source) {
     let json;
     try { json = JSON.parse(text); } catch { throw new BadData('json'); }
     return { hash, list: source.sweep.read(json, ctx.now()) };
-  }, { user: false, raw: true, timeout: 25_000 });
+  }, { user: false, raw: true, timeout: ctx.within ? ctx.within + 4000 : 25_000 });
   if (!found) {
     await ctx.db.prepare('UPDATE lists SET updated_at = ?2 WHERE source = ?1').bind(source.id, ctx.now()).run();
     return { news: 0, more: false, same: true };
   }
   const out = await takeIn(ctx, source, found.list, found.hash);
   if (out.news) {
-    await owe(ctx.db, out.news);
+    await owe(ctx, out.news, out.loud);
     if (size < BIG) await pay(ctx, () => cursorNow(ctx.db));
   }
   return out;
@@ -53,7 +55,7 @@ export async function pressReleases(ctx) {
   }, { user: false, page: true });
   if (!page) return { news: 0 };
   const out = await takeNotices(ctx, srpress, page, headers);
-  if (out.news) await owe(ctx.db, out.news);
+  if (out.news) await owe(ctx, out.news, true);
   return out;
 }
 
@@ -62,7 +64,7 @@ async function newestPosts(ctx, account, was) {
   const posts = [];
   let cursor = null, top = was.newest ?? 0;
   for (let page = 0; page < 3; page++) {
-    const got = await callSource(ctx, xposts, xposts.posts.ask(account, was.newest, cursor), (_, json) => xposts.posts.read(json), { user: false, timeout: 15_000 });
+    const got = await callSource(ctx, xposts, xposts.posts.ask(account, was.newest, cursor), (_, json) => xposts.posts.read(json), { user: false, timeout: 22_000 });
     if (!got) break; // nothing newer
     posts.push(...got.posts);
     top = Math.max(top, got.top);
@@ -72,31 +74,40 @@ async function newestPosts(ctx, account, was) {
   return { posts, newest: Math.min(top, ctx.now()) || null, via: xposts.id };
 }
 
-/** Southern Railway's posts every five minutes, and each division's every fifteen. */
+/** The newest posts of every account whose turn it is: Southern Railway's own every five minutes. */
 export async function railwayPosts(ctx) {
-  const fx = !unusable(ctx.env, xposts), page = !unusable(ctx.env, xembed);
+  let fx = !unusable(ctx.env, xposts), page = !unusable(ctx.env, xembed);
   if (!fx && !page) return null;
   const { results } = await ctx.db.prepare('SELECT * FROM x_accounts').all();
   const known = new Map(results.map((r) => [r.id, r]));
-  const [main, ...divisions] = ACCOUNTS, turn = Math.floor(ctx.now() / (5 * MINUTE)) * 2;
-  const read = [];
-  for (const account of [main, divisions[turn % divisions.length], divisions[(turn + 1) % divisions.length]]) {
+  const come = [];
+  const list = due(ctx.now(), new Map(results.map((r) => [r.id, r.last_ok ?? 0])));
+  const one = async (account) => {
     const was = known.get(account.x) ?? {};
     let got = null;
     // About one answer in four fails there, mostly at random, so a second question right away usually helps.
-    for (let go = 0; fx && !got && go < 2; go++) await calmly(newestPosts(ctx, account, was).then((r) => { got = r; }));
+    for (let go = 0; fx && !got && go < 2; go++) await calmly(newestPosts(ctx, account, was).then((r) => { got = r; }), () => { fx = false; });
     if (!got && page && account.embed) {
       await calmly(callSource(ctx, xembed, xembed.posts.ask(was.handle ?? account.handle), (html) => xembed.posts.read(html), { user: false, page: true }).then((r) => {
         // The backup may leave posts out, so it never moves the mark up to which everything is known.
         // A page with nothing from the last ten days is one of X's old copies, not a quiet account.
         if (r?.posts.some((p) => p.at > ctx.now() - 10 * DAY)) got = { posts: r.posts, newest: was.newest ?? null, via: xembed.id };
-      }));
+      }), () => { page = false; });
     }
-    if (got) read.push({ account, was, ...got });
+    if (got) come.push({ account, was, ...got });
+  };
+  if (!ctx.within) for (const account of list) await one(account);
+  else {
+    // In a hurry, four are read side by side, and what has not come in time waits for its next turn.
+    let timer, over = false;
+    const time = new Promise((r) => { timer = setTimeout(r, ctx.within); });
+    const four = [0, 1, 2, 3].map(async () => { while (!over && list.length) await one(list.shift()); });
+    await Promise.race([Promise.all(four), time]).finally(() => { over = true; clearTimeout(timer); });
   }
+  const read = [...come]; // an answer that comes later than this must not count as read
   if (!read.length) return { news: 0 };
   const out = await takePosts(ctx, read);
-  if (out.news) await owe(ctx.db, out.news);
+  if (out.news) await owe(ctx, out.news, out.loud);
   return out;
 }
 
@@ -115,8 +126,40 @@ const listDue = (ctx) => {
   return m >= 4 * 60 && m <= 22 * 60 && m % gap === 0;
 };
 
-/** A source failing is normal and already noted in its health. Anything else is our fault. */
-const calmly = (work) => work.catch((e) => { if (!(e instanceof SourceError)) throw e; });
+/** The cancelled list has missed two of its turns. */
+const listLate = (ctx, last) => {
+  const m = istMinute(ctx.now());
+  return !unusable(ctx.env, irctcdev) && m >= 5 * 60 && m <= 22 * 60 && ctx.now() - (last ?? 0) > 40 * MINUTE;
+};
+/** Whether Cloudflare's timer has missed a turn. */
+const roundLate = (ctx, beaten) => ctx.now() - (beaten ?? 0) > 9 * MINUTE;
+export const overdue = (ctx, beaten, list) => roundLate(ctx, beaten) || listLate(ctx, list);
+/**
+ * Cloudflare's timer can stand still. The next phone or watch that asks for anything then sets off what is due: one job
+ * at a time and never two within four minutes, however many ask. Once the answer has left, Cloudflare gives such work
+ * 30 seconds and then drops it, so it has to be done well before that, whatever a slow source does.
+ */
+export async function catchUp({ within = 14_000, ...rest }, beaten, list) {
+  const ctx = { ...rest, within }, now = ctx.now(), was = await ctx.db.prepare("SELECT value, expires_at AS till FROM kv WHERE key = 'round'").first();
+  if (was?.till > now) return null;
+  // The round for posts goes first. If it was the last one tried and is still due, the list gets its turn.
+  const job = listLate(ctx, list) && !(roundLate(ctx, beaten) && was?.value !== 'tick') ? 'list' : 'tick';
+  const mine = await ctx.db.prepare(`INSERT INTO kv(key, value, expires_at) VALUES ('round', ?1, ?2)
+    ON CONFLICT(key) DO UPDATE SET value = ?1, expires_at = ?2 WHERE expires_at <= ?3 RETURNING key`).bind(job, now + 4 * MINUTE, now).first();
+  if (!mine) return null;
+  if (job === 'list') await calmly(sweep(ctx, irctcdev)); else await round(ctx);
+  return job;
+}
+
+/** A source failing is normal and already noted in its health. Anything else is our fault. `rests`: called when it is not to be asked for a while. */
+const calmly = (work, rests) => work.catch((e) => { if (!(e instanceof SourceError)) throw e; if (e.resting) rests?.(); });
+
+async function round(ctx) {
+  await calmly(pressReleases(ctx));
+  await railwayPosts(ctx);
+  await pay(ctx, () => cursorNow(ctx.db));
+  await beat(ctx); // last, so that it proves the whole round went through
+}
 
 export async function onClock(ctx, cron) {
   if (cron === CRONS.list) {
@@ -124,11 +167,7 @@ export async function onClock(ctx, cron) {
   } else if (cron === CRONS.hour) {
     const hour = Math.floor(istMinute(ctx.now()) / 60);
     if (SWEEPS.includes(hour)) await calmly(sweep(ctx, railradar));
-    else if (hour === 2) await tidy(ctx.db, ctx.now());
+    else if (hour === 2) { await tidy(ctx.db, ctx.now()); await forget(ctx.db, ctx.now()); }
     else if (hour === 3) await calmly(keyCheck(ctx));
-  } else if (cron === CRONS.tick) {
-    await calmly(pressReleases(ctx));
-    await railwayPosts(ctx);
-    await pay(ctx, () => cursorNow(ctx.db));
-  }
+  } else if (cron === CRONS.tick) await round(ctx);
 }

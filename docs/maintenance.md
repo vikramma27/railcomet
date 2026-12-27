@@ -12,6 +12,8 @@ Most of it runs by itself. This page says what to do when something changes.
 | Live train facts | Free allowances of RailRadar, RailCore, irctc.dev and IndianRailAPI | ₹0 |
 | Railway posts on X | FxTwitter's free public service, no account | ₹0 |
 | Code, tests, installers, web page | GitHub Free | ₹0 |
+| Live traffic (optional) | TomTom, free plan without a card | ₹0 |
+| Weather at the station | Open-Meteo, free for private use | ₹0 |
 | Map, stations, typeface | Open licences | ₹0 |
 | **Total** | | **₹0** |
 
@@ -27,7 +29,34 @@ Open **More**, **Where the facts come from** in the app. Each source shows its s
 | Needs you | The service rejected your key | Make a new key on that service's site and save it (next section) |
 | Not answering | The service is down or its answers changed shape | Wait a day. If it stays, the code needs a change |
 | Railway posts: not answering | FxTwitter often fails for a few minutes. The server keeps trying and catches up | Nothing. If it lasts days, use the X app's notifications as in the setup guide |
-| No word from your server | The phone cannot reach your server | Check the internet, then <https://www.cloudflarestatus.com> |
+| No word from the server | The phone cannot reach the server | Check the internet, then <https://www.cloudflarestatus.com> |
+
+### The server needs a look
+
+Four things keep watch, and each works without the others:
+
+1. **The server itself.** Should Cloudflare's timer stand still, the next phone that asks sets off what is due.
+2. **Every phone.** Without an answer for half an hour, though the internet works, it says "Alerts are held up", and later that they run again.
+3. **GitHub**, as described below. Its own timer started nothing on the first day, so each look sets off the next one ten minutes later. The timer and every push to `main` start the row again, should it ever break.
+4. **The watch on the watch.** If GitHub has not asked for three hours, "Watch on GitHub" under **More**, **Where the facts come from** turns red on your own phones.
+
+To hear the alarm for yourself: on GitHub open **Actions**, **Uptime**, **Run workflow**, tick "Pretend", and run it. An issue and a mail arrive. Run it once more without the tick, and the issue closes.
+
+GitHub asks the server every ten minutes whether it is working (`.github/workflows/uptime.yml`). It asks three times before it calls anything down. Then it opens an issue with the title "The server needs a look", and GitHub sends you a mail. The issue closes by itself when everything works again. The website shows the same state above its three steps.
+
+| The issue names | What it means | What to do |
+|---|---|---|
+| clock | The server's own timer has not run for a quarter of an hour | Look at <https://www.cloudflarestatus.com>. If all is well there, deploy again: `npx wrangler deploy` in `server` |
+| posts | No answer about @GMSRailway for two hours | Usually passes by itself. If it lasts a day, FxTwitter has changed or closed |
+| cancelled | The list of cancelled trains is three hours old | Look at irctc.dev under "Things that run out" |
+| push | Google does not take messages any more | Check the Firebase key, then save it again as below |
+| no part at all | The server does not answer | Free plans stop at 100,000 requests a day and start again at 05:30 IST |
+
+If the server ever has to move to another address, change `site/server.json`. Every installed app reads it when the old address stops answering, and connects to the new one by itself.
+
+When this repository is made private, move the watch and the website to the small public one first. In a private repository GitHub offers no free waiting time, so the looks there stop by themselves instead of chasing each other.
+
+To stop the watch on purpose: **Actions**, **Uptime**, the three dots, **Disable workflow**. To start it again: enable it there and press **Run workflow** once.
 
 ### Saving a new key
 
@@ -43,9 +72,19 @@ Paste keys only into that window. It keeps them encrypted, and only your Windows
 powershell -ExecutionPolicy Bypass -File "setup\push-keys.ps1"
 ```
 
+### Live traffic
+
+The app works out when to leave by itself. With a TomTom key on the server it uses measured traffic instead, for whoever allows it:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "setup\add-traffic.ps1"
+```
+
+The key of Nearly There works here too. TomTom's free plan counts 20,000 ways a month for one key, and Railcomet's server stops at 10,000. To switch it off, set `SOURCE_TOMTOM = "off"` in `server/wrangler.toml` and deploy.
+
 ### Things that run out
 
-- **irctc.dev** gave 10,000 credits once, not every month. At one check every 15 minutes in the daytime they last about four months. After that, country-wide cancellation lists come only from RailRadar, about 8 times a day.
+- **irctc.dev** gave 10,000 credits once, not every month. At one check every 15 minutes in the daytime the automatic checks use them for about three months. After that, country-wide cancellation lists come only from RailRadar, about 8 times a day. The last 1,500 credits are kept for PNR, seat and fare questions, because no other free service answers PNR and seats. When those are gone too, the app leads to the official PNR page and to 139.
 - **IndianRailAPI** showed "Valid until 12/27/2026". The server checks the key once a day and tells you if it stops.
 - **RailRadar and RailCore** give 500 checks a month each.
 
@@ -72,6 +111,6 @@ Google will ask that every Android app comes from a verified developer. It start
 ## If you want to stop
 
 1. In the app: **More**, **Your server**, **Disconnect this phone**. Then uninstall it.
-2. In Cloudflare: delete the Worker and the database named `railcomet`. Leave `private-relay`; it is yours and has nothing to do with this.
+2. In Cloudflare: delete the Worker and the database named `railcomet`. Leave every other Worker there alone; it has nothing to do with this.
 3. In Firebase: delete the project named Railcomet.
 4. Delete your keys on each service's site.

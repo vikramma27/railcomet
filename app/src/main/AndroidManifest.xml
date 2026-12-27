@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Asked for by itself, and only used in the hours before a train on a saved ticket. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -12,18 +14,23 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Hands a time to the phone's own clock app. The owner sees it there and saves it. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Asked for only when the owner switches on tickets from booking messages. The app never reads messages that are already on the phone. -->
+    <!-- Asked for only when the owner wants tickets from booking messages. Of the messages already on the phone, only those sent under the railway's own names are asked for. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-feature android:glEsVersion="0x00030000" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <queries>
         <package android:name="com.digilocker.android" />
         <package android:name="com.twitter.android" />
+        <package android:name="cris.org.in.prs.ima" />
+        <package android:name="org.cris.aikyam" />
         <package android:name="io.github.vikramma27.railcomet.addon" />
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="https" /></intent>
         <intent><action android:name="android.intent.action.VIEW" /><data android:scheme="geo" /></intent>
@@ -34,13 +41,22 @@
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="userPortrait" android:windowSoftInputMode="adjustNothing" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|layoutDirection|navigation" tools:ignore="DiscouragedApi,LockedOrientationActivity">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /><data android:mimeType="application/pdf" /><data android:mimeType="image/*" /></intent-filter>
-            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="railcomet" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.SEND_MULTIPLE" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="application/pdf" /><data android:mimeType="image/*" /></intent-filter>
+            <intent-filter android:label="@string/add"><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="content" android:mimeType="application/pdf" /></intent-filter>
         </activity>
+        <!-- "Add to Railcomet" in the menu over selected words, in any app. -->
+        <activity android:name=".AddActivity" android:exported="true" android:label="@string/add" android:theme="@android:style/Theme.NoDisplay" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity=""><intent-filter><action android:name="android.intent.action.PROCESS_TEXT" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter></activity>
         <service android:name=".trip.TripService" android:exported="false" android:foregroundServiceType="location" />
-        <service android:name=".trip.RingService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <!-- These three also work before the phone is unlocked after a restart. They know a time and nothing else then. -->
+        <activity android:name=".trip.WakeActivity" android:exported="false" android:directBootAware="true" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="" />
+        <service android:name=".trip.RingService" android:exported="false" android:directBootAware="true" android:foregroundServiceType="mediaPlayback" />
+        <receiver android:name=".trip.EarlyReceiver" android:exported="false" android:directBootAware="true"><intent-filter><action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" /></intent-filter></receiver>
         <service android:name=".alerts.PushService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter></service>
         <receiver android:name=".trip.AlarmReceiver" android:exported="false" />
         <receiver android:name=".alerts.MuteReceiver" android:exported="false" />
+        <receiver android:name=".alerts.SpecialReceiver" android:exported="false" />
+        <!-- A new special train on the owner's own way, over the locked screen. -->
+        <activity android:name=".alerts.SpecialActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="" android:screenOrientation="userPortrait" tools:ignore="DiscouragedApi,LockedOrientationActivity" />
         <receiver android:name=".alerts.BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /><action android:name="android.intent.action.TIME_SET" /><action android:name="android.intent.action.TIMEZONE_CHANGED" /><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" /></intent-filter></receiver>
         <!-- Only Android itself can send these two anything. -->
         <receiver android:name=".trip.SmsReceiver" android:exported="true" android:permission="android.permission.BROADCAST_SMS"><intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter></receiver>
@@ -50,6 +66,7 @@
             <meta-data android:name="android.service.notification.default_filter_types" android:value="alerting|conversations|silent" />
         </service>
         <receiver android:name=".widget.NextTrainReceiver" android:exported="true" android:label="@string/app_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/next_train" /></receiver>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true"><meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared" /></provider>
         <!-- Firebase is set up from the owner's server, so nothing starts by itself. -->
         <provider android:name="com.google.firebase.provider.FirebaseInitProvider" android:authorities="${applicationId}.firebaseinitprovider" tools:node="remove" />
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />

@@ -1,0 +1,23 @@
+name: Phone masts
+# Makes the list of phone masts near the railway lines. Runs by hand, or when its own recipe changes.
+on:
+  push: { paths: ['data/build_masts.py', '.github/workflows/masts.yml'] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  masts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Fetch Mozilla's last export and keep India's masts near the lines
+        # In the public domain, and kept by the Internet Archive since Mozilla closed its service in 2024.
+        # OpenCelliD's open copies hold no masts for India, and its own downloads need an account.
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-all-errors -C - -o mls.gz https://archive.org/download/MLS_Full_Cell_Export_Final/MLS-full-cell-export-final.csv.gz
+          echo "7e70756d5f9337479f42611a93a8b0a2  mls.gz" | md5sum -c -
+          zcat mls.gz | LC_ALL=C grep -aE '^[A-Z]+,40[45],' | python3 data/build_masts.py masts.bin near.csv
+          gzip -9 near.csv
+      - uses: actions/upload-artifact@v7.0.2
+        with: { name: masts, path: "masts.bin\nnear.csv.gz", retention-days: 14 }

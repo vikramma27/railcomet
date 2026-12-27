@@ -1,0 +1,33 @@
+{
+ "ok": true,
+ "serverTime": "2026-12-27T10:00:00+05:30",
+ "source": {
+  "id": "railcore",
+  "name": "RailCore",
+  "label": "third_party"
+ },
+ "fetchedAt": "2026-12-27T10:00:00+05:30",
+ "data": {
+  "trainNo": "12656",
+  "coaches": [
+   "ENG",
+   "S3",
+   "S4",
+   "S5"
+  ],
+  "confirmed": false,
+  "turns": [
+   "BRC"
+  ],
+  "second": {
+   "name": "RailRadar",
+   "coaches": [
+    "ENG",
+    "S5",
+    "S4",
+    "S3"
+   ],
+   "order": "reversed"
+  }
+ }
+}

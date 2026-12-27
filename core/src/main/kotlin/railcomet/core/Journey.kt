@@ -17,6 +17,25 @@ class Route(val pts: List<DoubleArray>, val stops: List<Pair<String, Double>>) {
     val cum = DoubleArray(pts.size).also { for (i in 1 until pts.size) it[i] = it[i - 1] + Geo.km(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) }
     val length get() = cum.lastOrNull() ?: 0.0
     fun km(code: String) = stops.firstOrNull { it.first == code }?.second
+    /** How far the line turns at a stop, in degrees: near 0 where it runs straight on, near 180 where a train has to go back the way it came. Null when the map cannot tell. */
+    fun bend(code: String): Double? {
+        val k = km(code) ?: return null; if (k < .8 || k > length - .8) return null; val a = at(k - .8); val b = at(k); val c = at(k + .8); val s = cos(b[0] * Math.PI / 180)
+        val x = (b[1] - a[1]) * s; val y = b[0] - a[0]; val u = (c[1] - b[1]) * s; val v = c[0] - b[0]; val n = kotlin.math.hypot(x, y) * kotlin.math.hypot(u, v); return if (n < 1e-12) null else Math.toDegrees(kotlin.math.acos(((x * u + y * v) / n).coerceIn(-1.0, 1.0)))
+    }
+    /** Where a stop of [x] lies. One that is not on the map is placed between its neighbours by the timetable, and never taken for the end of the line. */
+    fun km(x: Train, code: String): Double? {
+        km(code)?.let { return it }; val i = x.index(code); if (i < 0) return null; val me = x.stops[i]
+        val p = x.stops.take(i).lastOrNull { km(it.c) != null }; val n = x.stops.drop(i + 1).firstOrNull { km(it.c) != null }
+        /** How far apart two stops are: by the printed distance, or else by time at 60 km/h. */
+        fun far(a: Stop, b: Stop): Double? = if (a.km != null && b.km != null) b.km - a.km else a.at?.let { s -> b.arr?.let { (it - s).toDouble() } }
+        val a = p?.let { km(it.c)!! }; val b = n?.let { km(it.c)!! }
+        return when {
+            a != null && b != null -> { val u = far(p, me); val v = far(me, n); if (u == null || v == null || u + v <= 0) (a + b) / 2 else a + (b - a) * (u / (u + v)).coerceIn(0.0, 1.0) }
+            a != null -> far(p, me)?.let { a + it.coerceAtLeast(0.0) }
+            b != null -> far(me, n)?.let { (b - it).coerceAtLeast(0.0) }
+            else -> null
+        }
+    }
     fun at(km: Double): DoubleArray {
         val k = km.coerceIn(0.0, length); var i = cum.binarySearch(k).let { if (it < 0) -it - 2 else it }.coerceIn(0, maxOf(0, pts.size - 2))
         if (pts.size < 2) return pts.first(); val s = cum[i + 1] - cum[i]; val f = if (s <= 0) 0.0 else (k - cum[i]) / s
@@ -84,22 +103,33 @@ class Network(net: Net, private val stations: StationIndex) {
 }
 
 @Serializable enum class Guide { GPS, TOWER, TIMETABLE }
-data class Fix(val lat: Double, val lon: Double, val accuracy: Double, val at: Instant, val speed: Double? = null, val guide: Guide = Guide.GPS)
+data class Fix(val lat: Double, val lon: Double, val accuracy: Double, val at: Instant, val speed: Double? = null, val guide: Guide = Guide.GPS, /** False when it rests on one mast that somebody else has placed, perhaps years ago. */ val sure: Boolean = true)
 /** What the journey screen and the alarm know right now. */
 data class Where(val km: Double, val guide: Guide, val at: Instant, val speed: Double?, val offRoute: Boolean, val warn: String? = null)
 
 /** Follows a train along its route from GPS, then phone masts, then the timetable, and rejects jumps. */
-class Tracker(val route: Route, private val train: Train, private val start: Instant, var delayMin: Int = 0) {
+class Tracker(val route: Route, private val train: Train, private val start: Instant, var delayMin: Int = 0, /** When that lateness was true. Null when nobody knows. */ private var heard: Instant? = null) {
+    /** Trains make up time. The older a delay is, the less of it the alarm counts on: a quarter of the time that has passed. */
+    fun trusted(at: Instant): Int = heard?.let { h -> if (delayMin <= 0) delayMin else (delayMin - ((at.epochSecond - h.epochSecond) / 240).coerceAtLeast(0)).toInt().coerceAtLeast(0) } ?: delayMin
     var gps: Where? = null; private set
     var tower: Where? = null; private set
     private var off = 0; var offRoute = false; private set
     var rejected = 0; private set
+    private var doubt: Where? = null; private var agree = 0
+    /** One mast alone may be listed in the wrong place. Masts met one after another that fit a moving train are believed. Returns whether [km] is one of them. */
+    private fun fits(km: Double, f: Fix, need: Int): Boolean {
+        val d = doubt; val step = d?.let { km - it.km }; if (step != null && abs(step) < .3) return false
+        // The train only goes forward along its route; the few kilometres back are the size of a mast's reach.
+        agree = if (d != null && step!! > -8 && step <= 180 * (f.at.epochSecond - d.at.epochSecond) / 3600.0 + 8) agree + 1 else 1; doubt = Where(km, f.guide, f.at, null, false); return agree >= need
+    }
 
     fun add(f: Fix): Boolean {
         val last = listOfNotNull(gps, tower).maxByOrNull { it.at }
         if (last != null && f.at.isBefore(last.at)) return false
         // The longer the silence, the further along the line the train may be by now.
         val s = route.snap(f.lat, f.lon, last?.km?.takeIf { !offRoute }, 80.0 + (last?.let { (f.at.epochSecond - it.at.epochSecond) / 3600.0 * 180 } ?: 0.0))
+            // A mast far from where another mast put the train may still be the one that is right.
+            .let { if (f.guide == Guide.TOWER && last?.guide == Guide.TOWER && it.off > 12) route.snap(f.lat, f.lon) else it }
         if (f.guide == Guide.GPS) {
             if (f.accuracy > 1500) return false
             if (s.off > maxOf(2.5, f.accuracy / 1000 * 2)) { off++; if (off >= 3) offRoute = true; return false }
@@ -108,14 +138,14 @@ class Tracker(val route: Route, private val train: Train, private val start: Ins
         if (last != null) {
             val h = (f.at.epochSecond - last.at.epochSecond) / 3600.0; val slack = if (f.guide == Guide.TOWER) 8.0 else if (last.guide == Guide.TOWER) 15.0 else 1.5
             // No train here goes 180 km/h, so a bigger step is a wrong mast or a bad fix.
-            if (abs(s.km - last.km) > 180 * h + slack) { rejected++; if (f.guide == Guide.TOWER || rejected < 4) return false }
-        }
-        rejected = 0
+            if (abs(s.km - last.km) > 180 * h + slack) { rejected++; if (if (f.guide == Guide.TOWER) last.guide == Guide.GPS || !fits(s.km, f, 4) else rejected < 4) return false }
+        } else if (!f.sure && !fits(s.km, f, 2)) return false
+        rejected = 0; doubt = null; agree = 0
         val w = Where(s.km, f.guide, f.at, f.speed, false); if (f.guide == Guide.GPS) gps = w else tower = w
         observe(w); return true
     }
     /** A real position corrects the delay, so the timetable stays a good fallback. */
-    private fun observe(w: Where) { val m = minuteAt(w.km) ?: return; val now = (w.at.epochSecond - start.epochSecond) / 60.0; val d = (now - m).toInt(); if (d in -30..1440) delayMin = d }
+    private fun observe(w: Where) { val m = minuteAt(w.km) ?: return; val now = (w.at.epochSecond - start.epochSecond) / 60.0; val d = (now - m).toInt(); if (d in -30..1440) { delayMin = d; heard = w.at } }
 
     private val marks: List<Pair<Double, Double>> = train.stops.mapNotNull { s -> val k = route.km(s.c); if (k == null) null else listOfNotNull(s.arr?.let { k to it.toDouble() }, s.at?.takeIf { it != s.arr }?.let { k to it.toDouble() }) }.flatten()
     /** Scheduled minute (from the starting day's midnight) at a distance along the route. */
@@ -130,11 +160,16 @@ class Tracker(val route: Route, private val train: Train, private val start: Ins
         if (g != null && at.epochSecond - g.at.epochSecond <= 120) return g.copy(km = if (at == g.at) g.km else ahead(g), offRoute = offRoute, warn = warn)
         if (c != null && at.epochSecond - c.at.epochSecond <= 420) return c.copy(km = ahead(c), offRoute = offRoute, warn = warn)
         val last = listOfNotNull(g, c).maxByOrNull { it.at }
-        val min = (at.epochSecond - start.epochSecond) / 60.0 - delayMin
+        val min = (at.epochSecond - start.epochSecond) / 60.0 - trusted(at)
         val km = maxOf(kmAt(min), last?.km ?: 0.0)
         return Where(km, Guide.TIMETABLE, last?.at ?: at, null, offRoute, warn ?: t("No signal. Using the timetable, so the alarm rings early.", "சிக்னல் இல்லை. அட்டவணையைப் பயன்படுத்துவதால் அலாரம் முன்கூட்டியே ஒலிக்கும்."))
     }
     fun eta(code: String): Instant? = train.stop(code)?.arr?.let { start.plusSeconds((it + delayMin) * 60L) }
+    /** The earliest the alarm has to reckon with. */
+    fun soonest(code: String, at: Instant): Instant? = train.stop(code)?.arr?.let { start.plusSeconds((it + trusted(at)) * 60L) }
+    fun kmOf(code: String) = route.km(train, code)
+    /** When the train is due at a stop, in minutes from the starting day's midnight. */
+    fun due(code: String): Double? = train.stop(code)?.arr?.toDouble() ?: route.km(code)?.let { minuteAt(it) }
 }
 
 @Serializable data class AlarmPlan(val stop: String, val km: Double = 30.0, val minutes: Int = 25, val on: Boolean = true)
@@ -143,9 +178,9 @@ data class AlarmCheck(val ring: Boolean, val kmLeft: Double, val minLeft: Double
 /** Rings at the chosen distance or the chosen time before the stop, whichever comes first, and earlier when it is less sure. */
 object WakeRule {
     fun check(tr: Tracker, plan: AlarmPlan, now: Instant): AlarmCheck {
-        val w = tr.now(now); val end = tr.route.km(plan.stop) ?: tr.route.length; val left = (end - w.km).coerceAtLeast(0.0)
-        val eta = tr.eta(plan.stop); val byClock = eta?.let { (it.epochSecond - now.epochSecond) / 60.0 }
-        val byRoad = tr.minuteAt(end)?.let { e -> tr.minuteAt(w.km)?.let { e - it } }
+        val w = tr.now(now); val end = tr.kmOf(plan.stop) ?: tr.route.length; val left = (end - w.km).coerceAtLeast(0.0)
+        val eta = tr.soonest(plan.stop, now); val byClock = eta?.let { (it.epochSecond - now.epochSecond) / 60.0 }
+        val byRoad = (tr.due(plan.stop) ?: tr.minuteAt(end))?.let { e -> tr.minuteAt(w.km)?.let { e - it } }
         val speed = w.speed?.takeIf { it > 5 }?.let { left / (it * 3.6) * 60 }
         val min = when (w.guide) { Guide.GPS -> listOfNotNull(byRoad, speed).minOrNull(); Guide.TOWER -> listOfNotNull(byRoad, byClock).minOrNull(); Guide.TIMETABLE -> byClock } ?: Double.MAX_VALUE
         // Phone masts can be a few km out. The clock alone can be worse, so it gets a bigger margin.
@@ -156,6 +191,13 @@ object WakeRule {
         val spare = minOf(min - plan.minutes - extraMin, (left - plan.km - extraKm) / 130 * 60)
         return AlarmCheck(ring, left, min, w.guide, why, if (spare > 60) 300 else if (spare > 20) 120 else 30)
     }
+    /** When the timetable alone would ring: [lead] minutes before the stop, with a delay that is trusted less the older it gets. */
+    fun byClock(due: Instant, delayMin: Int, heard: Instant?, lead: Int): Instant {
+        val x = due.plusSeconds((delayMin - lead) * 60L); if (heard == null || delayMin <= 0 || !x.isAfter(heard)) return x
+        return maxOf(Instant.ofEpochSecond((4 * x.epochSecond + heard.epochSecond) / 5), due.minusSeconds(lead * 60L))
+    }
+    /** For how many minutes the alarm may be put off, or null when the stop is too near for that. */
+    fun later(minLeft: Double): Int? = minOf(10, (minLeft - 5).toInt()).takeIf { it >= 3 }
 }
 
 /** Phone masts: which ones this phone has met before, and where. Unknown masts are ignored. */
@@ -173,14 +215,21 @@ object Masts {
         if (heard.isEmpty()) return null
         val mid = heard.minByOrNull { m -> heard.sumOf { Geo.km(m.lat, m.lon, it.lat, it.lon) } }!!; val ok = heard.filter { Geo.km(mid.lat, mid.lon, it.lat, it.lon) < 30 }
         val w = ok.map { 1 / maxOf(500.0, it.range) }; val s = w.sum()
-        return Fix(ok.indices.sumOf { ok[it].lat * w[it] } / s, ok.indices.sumOf { ok[it].lon * w[it] } / s, ok.minOf { it.range }, at, null, Guide.TOWER)
+        return Fix(ok.indices.sumOf { ok[it].lat * w[it] } / s, ok.indices.sumOf { ok[it].lon * w[it] } / s, ok.minOf { it.range }, at, null, Guide.TOWER, ok.size > 1 || ok[0].src == "own")
     }
-    /** Tells whether a mast is within about 10 to 20 km of a railway line. */
-    fun near(lines: List<Edge>): (Mast) -> Boolean {
-        fun box(lat: Double, lon: Double) = Math.floor(lat * 10).toInt() * 10_000 + Math.floor(lon * 10).toInt()
-        val boxes = HashSet<Int>(); for (e in lines) for (p in e.pts) for (i in -1..1) for (j in -1..1) boxes += box(p[0], p[1]) + i * 10_000 + j
-        return { box(it.lat, it.lon) in boxes }
+}
+/** The masts near the app's railway lines, made once by data/build_masts.py and shipped inside the app. 13 bytes each, sorted, so one is found in a few steps. */
+class MastBook(private val b: ByteArray) {
+    val size = if (b.size < 10 || b.copyOf(6).toString(Charsets.US_ASCII) != "MASTS1") 0 else num(6, 4).toInt().coerceIn(0, (b.size - 10) / ROW)
+    private fun num(at: Int, n: Int): Long { var v = 0L; for (i in 0 until n) v = (v shl 8) or (b[at + i].toLong() and 0xff); return v }
+    fun find(id: String): Mast? {
+        val k = mark(site(id)); var lo = 0; var hi = size - 1
+        while (lo <= hi) { val m = (lo + hi) ushr 1; val at = 10 + m * ROW; val v = num(at, 6); if (v < k) lo = m + 1 else if (v > k) hi = m - 1 else return Mast(id, num(at + 6, 3) * 60.0 / STEP, 60 + num(at + 9, 3) * 60.0 / STEP, 1, num(at + 12, 1) * 250.0, "mozilla") }
+        return null
     }
-    /** A line of an OpenCelliD export: radio,mcc,net,area,cell,unit,lon,lat,range,samples,changeable,created,updated,averageSignal */
-    fun openCellId(line: String): Mast? { val f = line.split(','); if (f.size < 10) return null; val lon = f[6].toDoubleOrNull() ?: return null; val lat = f[7].toDoubleOrNull() ?: return null; if (lat !in 6.0..38.0 || lon !in 68.0..98.0) return null; return Mast(key(f[0], f[1].toIntOrNull() ?: return null, f[2].toIntOrNull() ?: return null, f[3].toIntOrNull() ?: return null, f[4].toLongOrNull() ?: return null), lat, lon, f[9].toIntOrNull() ?: 1, f[8].toDoubleOrNull()?.coerceIn(500.0, 35000.0) ?: 5000.0, "OpenCelliD") }
+    companion object { private const val ROW = 13; private const val STEP = (1 shl 24).toDouble()
+        /** On 4G the first part of a cell's number names the mast, and the list knows the mast rather than each of its cells. */
+        fun site(id: String): String { val f = id.split('-'); return if (f.size == 5 && f[0] == "LTE") "LTE-${f[1]}-${f[2]}-${(f[4].toLongOrNull() ?: 0) shr 8}" else id }
+        /** FNV-1a, the low 48 bits: the same few lines in Kotlin and in Python. */
+        fun mark(id: String): Long { var h = -0x340d631b7bdddcdbL; for (c in id.toByteArray()) h = (h xor (c.toLong() and 0xff)) * 0x100000001b3L; return h and 0xffffffffffffL } }
 }

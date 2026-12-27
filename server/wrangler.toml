@@ -30,6 +30,12 @@ crons = [
 # Southern Railway press releases. Nothing is requested unless this is exactly "granted".
 SR_PERMISSION = "no"
 
+# The printed timetable may only be passed on with the Railway Board's written permission. Until this is exactly
+# "granted", only the owner's own phones get it. Everybody else's app asks the live services for times.
+TAG_PERMISSION = "no"
+# Until this day, the first five phones that prove they run the genuine app become the owner's.
+OWNER_UNTIL = "2027-01-31"
+
 # "off" switches a source off completely.
 SOURCE_RAILRADAR = "on"
 SOURCE_RAILCORE = "on"
@@ -40,6 +46,9 @@ SOURCE_SRPRESS = "on"
 # Posts by Southern Railway and its divisions on X: through FxTwitter, and X's own page as a backup.
 SOURCE_XPOSTS = "on"
 SOURCE_XEMBED = "on"
+# How long the way to the station takes with live traffic, and whether it will rain.
+SOURCE_TOMTOM = "on"
+SOURCE_OPENMETEO = "on"
 
 # The day of the month each monthly allowance starts again (1 to 31): the sign-up day,
 # if the service counts from there.

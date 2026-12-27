@@ -120,6 +120,53 @@
     "lastError": null,
     "lastErrorAt": null,
     "quota": null
+   },
+   {
+    "id": "tomtom",
+    "name": "TomTom",
+    "label": "third_party",
+    "state": "stale",
+    "message": "The key is saved but has not been used yet",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": {
+     "period": "month",
+     "used": 0,
+     "limit": 10000,
+     "resetAt": "2027-01-01T00:00:00+05:30",
+     "today": 0,
+     "todayLimit": 700
+    }
+   },
+   {
+    "id": "open-meteo",
+    "name": "Open-Meteo",
+    "label": "third_party",
+    "state": "stale",
+    "message": "Not asked yet",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": {
+     "period": "day",
+     "used": 0,
+     "limit": 2000,
+     "resetAt": "2026-12-28T00:00:00+05:30",
+     "today": 0,
+     "todayLimit": 2000
+    }
+   },
+   {
+    "id": "watch",
+    "name": "Watch on GitHub",
+    "label": "third_party",
+    "state": "stale",
+    "message": "Has not looked at this server yet",
+    "lastSuccess": null,
+    "lastError": null,
+    "lastErrorAt": null,
+    "quota": null
    }
   ],
   "push": {

@@ -14,7 +14,7 @@ class StatusTest {
     @Test fun aReportForAnotherDayIsIgnored() { val s = Status.of(DAYTRAIN, day.plusDays(1), live("running", 5, 1110), t(1112)); assertEquals(Phase.WAIT, s.phase); assertNull(s.said) }
     @Test fun cancelledAndArrived() { assertEquals(Tone.BAD, Status.of(DAYTRAIN, day, live("cancelled", null, 700, null, null), t(702)).tone); assertEquals(Phase.OFF, Status.of(DAYTRAIN, day, null, t(702), true).phase); assertEquals(Phase.DONE, Status.of(DAYTRAIN, day, live("arrived", 3, 1275, "MDU", null), t(1300)).phase); assertEquals("Should have arrived", Status.of(DAYTRAIN, day, null, t(1300)).word) }
     @Test fun overnightRunBelongsToItsStartingDay() { assertEquals(day, Status.run(NIGHT, t(1600))); assertEquals(day.plusDays(1), Status.run(NIGHT, t(1770 + 130))); assertEquals(LocalDate.of(2027, 1, 9), Status.run(WEEKLY, t(600))) }
-    @Test fun lateTrainsBecomeEvents() { val e = LiveEvents.of(live("running", 25, 1130))!!; assertEquals(Kind.DELAYED, e.kind); assertEquals(25, e.delayMin); assertNull(LiveEvents.of(live("running", 0, 1130))); assertNull("no word is not a delay", LiveEvents.of(live("unknown", null, 1130)))
+    @Test fun lateTrainsBecomeEvents() { val e = LiveEvents.of(live("running", 25, 1130))!!; assertEquals(Kind.DELAYED, e.kind); assertEquals(25, e.delayMin); assertEquals("on time is known too, so that an old delay goes away", 0, LiveEvents.of(live("running", 0, 1130))!!.delayMin); assertNull("no word is not a delay", LiveEvents.of(live("unknown", null, 1130)))
         val b = LiveEvents.of(Kept(Board("TPJ", listOf(BoardRow("12637", "Pandian", schDep = "2027-01-05T02:35:00+05:30", delayMin = 30), BoardRow("99999", null, schDep = "2027-01-05T02:35:00+05:30", delayMin = 30))), RR, t(1500).toString()), TT); assertEquals(listOf("2027-01-04"), b.single().dates) }
     @Test fun news() {
         assertTrue(News.isSpecial("Southern Railway to operate special trains between Tambaram and Tiruchi for New Year")); assertFalse(News.isSpecial("Special trains announced in Bihar")); assertFalse(News.isSpecial("Chennai special train cancelled")); assertFalse(News.isSpecial("Madurai station gets a new lift"))
@@ -28,7 +28,7 @@ class StatusTest {
     @Test fun unreadOfficialNoticesKeepTheirWords() {
         fun e(text: String, label: Label, parsed: Boolean = false) = RailEvent("x", Kind.NOTICE, null, original = text, source = Source("gmsr-x", "GM Southern Railway on X", label), fetchedAt = "2026-12-27T04:00:00Z", parsed = parsed)
         val n = News.original(e("ரயில் எண் 12635 ரத்து", Label.OFFICIAL))!!; assertTrue(n.official); assertEquals("ரயில் எண் 12635 ரத்து", n.title)
-        assertNull(News.original(e("Happy to flag off the cleanliness drive today", Label.OFFICIAL))); assertNull(News.original(e("Train 12635 cancelled", Label.UNCONFIRMED))); assertNull(News.original(e("Train 12635 cancelled", Label.OFFICIAL, true)))
+        assertNull(News.original(e("Happy to flag off the cleanliness drive today", Label.OFFICIAL))); assertFalse(News.original(e("Train 12635 cancelled", Label.UNCONFIRMED))!!.official); assertNull(News.original(e("Train 12635 cancelled", Label.THIRD_PARTY))); assertNull(News.original(e("Train 12635 cancelled", Label.OFFICIAL, true)))
     }
     @Test fun theSamePostTwiceIsShownOnce() {
         fun n(id: String, s: String, at: String, by: String = "Chennai Division on X", off: Boolean = true) = NewsItem(id, s, by, "https://x.com/DrmChennai/status/$id", at, off)

@@ -26,6 +26,7 @@ export const railcore = {
   notFound: ['NOT_FOUND', 'TRAIN_NOT_FOUND', 'STATION_NOT_FOUND', 'COACH_POSITION_NOT_FOUND', 'NO_TRAINS_FOUND', 'TRAIN_NOT_RUNNING', 'CLASS_NOT_AVAILABLE', 'QUOTA_NOT_AVAILABLE'],
   final: ['TRAIN_NOT_RUNNING'],
   notInPlan: ['PLAN_ENDPOINT_DISABLED', 'SCOPE_MISSING'],
+  keyDead: ['PLAN_INACTIVE', 'IP_NOT_ALLOWED'],
   spent: (h) => (h.get('x-railcore-ratelimit-day-remaining') === '0' ? 'day' : 'minute'),
   left(h) {
     const n = (k) => { const v = h.get(k); return v !== null && /^\d+$/.test(v) ? Number(v) : undefined; };
@@ -56,7 +57,7 @@ export const railcore = {
           schDep: c.optInstant(s.scheduled_departure, 'stations.scheduled_departure'),
           expArr: c.optInstant(s.eta, 'stations.eta'), expDep: c.optInstant(s.etd, 'stations.etd'),
           delayMin: c.optInt(s.delay_departure_minutes, 'stations.delay_departure_minutes') ?? c.optInt(s.delay_arrival_minutes, 'stations.delay_arrival_minutes'),
-          platform: c.optStr(s.platform_number, 'stations.platform_number'), platformConfirmed: false,
+          platform: c.platform(s.platform_number), platformConfirmed: false,
           done: c.bool(s.has_departed, 'stations.has_departed') || (s.stop_type === 'DESTINATION' && c.bool(s.has_arrived, 'stations.has_arrived')),
         })),
       };
@@ -77,7 +78,8 @@ export const railcore = {
           schArr: c.optInstant(t.scheduled_arrival, 'trains.scheduled_arrival'), schDep: c.optInstant(t.scheduled_departure, 'trains.scheduled_departure'),
           expArr: c.optInstant(t.estimated_arrival, 'trains.estimated_arrival'), expDep: c.optInstant(t.estimated_departure, 'trains.estimated_departure'),
           delayMin: c.optInt(t.departure_delay_minutes, 'trains.departure_delay_minutes') ?? c.optInt(t.arrival_delay_minutes, 'trains.arrival_delay_minutes'),
-          platform: c.optStr(t.platform_number, 'trains.platform_number'), platformConfirmed: t.platform_basis === 'announced',
+          // "announced": the station's live board names it. "expected": the running report does. "usual": only the timetable does.
+          ...c.track(t.status === 'CANCELLED' ? null : t.platform_number, t.platform_basis === 'announced', t.platform_basis === 'usual'),
           state: RUN[c.str(t.status, 'trains.status')] ?? 'unknown',
         })),
       };
@@ -91,12 +93,13 @@ export const railcore = {
       const d = data(j);
       c.same(d.train_number, p.train, 'train_number');
       const list = c.arr(d.coach_position, 'coach_position', 60);
-      c.need(list.length > 0, 'coach_position');
       return {
         trainNo: p.train,
-        coaches: [...list].sort((a, b) => c.int(a.position_from_engine, 'position_from_engine') - c.int(b.position_from_engine, 'position_from_engine'))
-          .map((x) => c.str(x.coach_name, 'coach_name')),
+        coaches: c.rake([...list].sort((a, b) => c.int(a.position_from_engine, 'position_from_engine') - c.int(b.position_from_engine, 'position_from_engine'))
+          .map((x) => x.coach_name), 'coach_position'),
         confirmed: false,
+        // Where the engine changes ends. The list is the order from the train's first station to there.
+        turns: c.arr(d.reversal_stations ?? [], 'reversal_stations', 20).map((s) => c.code(s.station_code, 'reversal_stations.station_code')),
       };
     },
   },
@@ -130,7 +133,7 @@ export const railcore = {
         stops: c.unroll(stops.map((s) => ({
           c: c.code(s.station_code, 'stops.station_code'),
           a: c.optTime(s.arrival_time, 'stops.arrival_time'), d: c.optTime(s.departure_time, 'stops.departure_time'),
-          day: c.int(s.day, 'stops.day'), km: c.optNum(s.distance_km, 'stops.distance_km'),
+          day: c.int(s.day, 'stops.day'), km: c.optNum(s.distance_km, 'stops.distance_km'), p: c.platform(s.platform_number),
         })), 'stops'),
       };
     },

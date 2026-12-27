@@ -25,7 +25,7 @@ class ScenePath(route: Route) {
     }
     val len get() = s.last()
     fun at(k: Double): Float { if (k <= 0 || km.size < 2) return 0f; if (k >= km.last()) return len; var i = 1; while (i < km.lastIndex && km[i] < k) i++; val w = km[i] - km[i - 1]; return if (w <= 0) s[i] else mix(s[i - 1], s[i], ((k - km[i - 1]) / w).toFloat()) }
-    fun pos(d0: Float): FloatArray { val d = cl(d0, 0f, len); var i = 1; while (i < s.lastIndex && s[i] < d) i++; if (s.size < 2) return floatArrayOf(x[0], z[0]); val w = s[i] - s[i - 1]; val f = if (w <= 0f) 0f else (d - s[i - 1]) / w; return floatArrayOf(mix(x[i - 1], x[i], f), mix(z[i - 1], z[i], f)) }
+    fun pos(d0: Float): FloatArray { if (s.size < 2) return floatArrayOf(x[0], z[0]); val d = cl(d0, 0f, len); val q = java.util.Arrays.binarySearch(s, d); val i = (if (q >= 0) q else -q - 1).coerceIn(1, s.lastIndex); val w = s[i] - s[i - 1]; val f = if (w <= 0f) 0f else (d - s[i - 1]) / w; return floatArrayOf(mix(x[i - 1], x[i], f), mix(z[i - 1], z[i], f)) }
     /** Which way the line runs here, in degrees, for a camera that looks along it. */
     fun heading(d: Float): Float { val a = pos(min(d + .25f, len)); val b = pos(max(d - .25f, 0f)); return Math.toDegrees(atan2((a[0] - b[0]).toDouble(), -(a[1] - b[1]).toDouble())).toFloat() }
     internal val points by lazy { FloatArray(x.size * 3) { val i = it / 3; when (it % 3) { 0 -> x[i]; 1 -> ground(x[i], z[i], .012f); else -> z[i] } } }
@@ -42,7 +42,7 @@ internal fun ribbon(lines: List<Pair<FloatArray, FloatArray>>): Mesh {
     return Mesh(d, intArrayOf(3, 3, 3, 2), ix)
 }
 
-data class Comet(val id: String, val path: ScenePath, val km: Double, val color: Long, val main: Boolean = false, val star: Boolean = false, val ghost: Boolean = false, val broken: Boolean = false, val dead: Boolean = false, val noHead: Boolean = false, val cut: Pair<Double, Double>? = null)
+data class Comet(val id: String, val path: ScenePath, val km: Double, val color: Long, val main: Boolean = false, val star: Boolean = false, val ghost: Boolean = false, val broken: Boolean = false, val dead: Boolean = false, val noHead: Boolean = false, /** Somebody's way to the station. Its light never becomes a train. */ val foot: Boolean = false, val cut: Pair<Double, Double>? = null)
 data class Look(val lat: Double, val lon: Double, val dist: Float, val pitch: Float, val head: Float, val cy: Float, val speed: Float = 1.9f)
 data class Pillar(val lat: Double, val lon: Double, val color: Long, val h: Float = .8f)
 data class Dome(val lat: Double, val lon: Double, val km: Double, val color: Long)
@@ -54,17 +54,19 @@ internal class MapScene(private val ctx: Context, net: Network) {
     var day = 0f; var dusk = 1f; private var sun = floatArrayOf(-1f, .05f, -.2f); private var dayTo = 0f; private var duskTo = 1f; private var sunTo = sun.copyOf()
     private var x = 0f; private var z = 0f; private var dist = 26f; private var pitch = 40f; private var head = -10f; private var cy = .33f; private var goal = Look(9.2, 79.3, 26f, 40f, -10f, .33f)
     private var orbit = 0f; private var shake = 0f; var alarm = 0f; private set; private var alarmTo = 0f; private var aCol = rgb(0xff3b2f)
-    val cam = Camera(34f, .02f, 90f); private val m = FloatArray(16); private val mvp = FloatArray(16)
+    /** How far the panel is lowered, how near two fingers have brought the map, and whether anything is still on its way. */
+    var openTo = 0f; private var openK = 0f; var zoomTo = 1f; private var zoom = 1f; var moving = true; private set; private var seenDist = 26f; private var fallTo: Look? = null; private var fallT = 0f
+    val cam = Camera(34f, .02f, 90f); private val test = Camera(34f, .02f, 90f); private val m = FloatArray(16); private val mvp = FloatArray(16)
     var buzz: (LongArray) -> Unit = {}
 
-    private val pGround = Program(Sh.GV, Sh.GF); private val pSky = Program(Sh.SV, Sh.SF); private val pLine = Program(Sh.LV, Sh.LF); private val pHead = Program(Sh.HV, Sh.HF); private val pRing = Program(Sh.QV, Sh.RINGF); private val pPillar = Program(Sh.QV, Sh.PILLARF); private val pEmber = Program(Sh.EV, Sh.EF); private val pDome = Program(Sh.DV, Sh.DF); private val pCloud = Program(Sh.OV, Sh.OF)
+    private val pGround = Program(Sh.GV, Sh.GF); private val pSky = Program(Sh.SV, Sh.SF); private val pLine = Program(Sh.LV, Sh.LF); private val pHead = Program(Sh.HV, Sh.HF); private val pRing = Program(Sh.QV, Sh.RINGF); private val pPillar = Program(Sh.QV, Sh.PILLARF); private val pEmber = Program(Sh.EV, Sh.EF); private val pDome = Program(Sh.DV, Sh.DF); private val pCloud = Program(Sh.OV, Sh.OF); private val pBox = Program(Sh.BV, Sh.BF); private val pFlat = Program(Sh.QV, Sh.FLATF)
     private val quad = Mesh(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f), intArrayOf(2), intArrayOf(0, 1, 2, 2, 1, 3)); private val land = groundMesh(); private val sky = sphere(60f, 48, 32, false); private val half = sphere(1f, 48, 20, true)
     private val netLines = ribbon(net.edges.filter { it.pts.size > 1 }.map { e -> val p = FloatArray(e.pts.size * 3); val s = FloatArray(e.pts.size); e.pts.forEachIndexed { i, q -> val a = mapX(q[1]); val b = mapZ(q[0]); p[i * 3] = a; p[i * 3 + 1] = ground(a, b, .012f); p[i * 3 + 2] = b; if (i > 0) s[i] = s[i - 1] + hypot(a - p[i * 3 - 3], b - p[i * 3 - 1]) }; p to s })
-    private val dot = Mesh(floatArrayOf(0f, 0f, 0f), intArrayOf(3), null, GL_POINTS, true)
+    private val box = cube(); private val dot = Mesh(floatArrayOf(0f, 0f, 0f), intArrayOf(3), null, GL_POINTS, true)
     private var maps = IntArray(2); private var mapGen = -1
 
     private inner class Track(var o: Comet) {
-        val mesh = ribbon(listOf(o.path.points to o.path.s)); var a = 0f; var s = o.path.at(o.km); var rr = 99f; var size = 1f; var c = rgb(o.color); var to = c; var brk = 0f; var gh = 0f; var gone = false; var hide = false; var run = -1f; var rc = -1f
+        val mesh = ribbon(listOf(o.path.points to o.path.s)); var a = 0f; var s = o.path.at(o.km); var rr = 99f; var size = 1f; var c = rgb(o.color); var to = c; var brk = 0f; var gh = 0f; var gone = false; var hide = false; var glow = false; var run = -1f; var rc = -1f; var car = 0f
     }
     private var tracks = ArrayList<Track>(); private val paths = HashMap<ScenePath, Unit>()
     private interface Fx { val main: Boolean; fun step(dt: Float): Boolean; fun draw() {}; fun end() {} }
@@ -79,7 +81,30 @@ internal class MapScene(private val ctx: Context, net: Network) {
         dayTo = ss(.1f, .42f, el); duskTo = ss(-.34f, 0f, el) * (1 - dayTo); val az = if (f < .5f) 1f else -1f; sunTo = floatArrayOf(az * max(.15f, 1 - max(el, 0f) * .75f), max(el, .03f), -.42f)
         if (now) { day = dayTo; dusk = duskTo; sun = sunTo.copyOf() }
     }
-    fun look(l: Look, now: Boolean = false) { goal = l; if (now) { x = mapX(l.lon); z = mapZ(l.lat); dist = l.dist; pitch = l.pitch; head = l.head; cy = l.cy } }
+    fun look(l: Look, now: Boolean = false) { goal = l; if (now) from(l) }
+    /** Puts the camera somewhere without changing where it is going. */
+    fun from(l: Look) { x = mapX(l.lon); z = mapZ(l.lat); dist = l.dist; pitch = l.pitch; head = l.head; cy = l.cy }
+    fun pose(l: Look) { goal = l; from(l) }
+    val far get() = max(16f, seenDist * 1.4f)
+    fun far(l: Look) = hypot(mapX(l.lon) - x, mapZ(l.lat) - z) > .6f || dist > 3f
+    fun settleHere() { zoomTo = 1f }
+    /** With [turns], the direction is chosen from which the camera can come nearest. */
+    fun fit(l: Look, pts: List<DoubleArray>, hi: Float, lo: Float, turns: List<Float>? = null) = look(turns?.map { fitted(l.copy(head = it), pts, hi, lo) }?.minByOrNull { it.dist } ?: fitted(l, pts, hi, lo))
+    private fun fitted(l: Look, pts: List<DoubleArray>, hi: Float, lo: Float): Look {
+        if (W < 2 || H < 2 || lo - hi < 90) return l; var g = l.copy(cy = cl((hi + lo) / 2 / H, .2f, .5f)); val a = mapX(l.lon); val b = mapZ(l.lat)
+        for (i in 0 until 30) { aim(test, a, b, g.dist, g.head, g.pitch, g.cy, 0f); if (pts.all { q -> val u = mapX(q[1]); val v = mapZ(q[0]); test.project(u, ground(u, v, .012f), v)?.let { val sx = (it[0] * .5f + .5f) * W; val sy = (.5f - it[1] * .5f) * H; sx in 24f..W - 24 && sy in hi + 24..lo - 24 } == true }) break; g = g.copy(dist = g.dist * 1.08f) }
+        return g
+    }
+    fun light(lat: Double, lon: Double, color: Long, big: Float) = ring(mapX(lon), mapZ(lat), rgb(color), big, .9f)
+    /** A new report: the comet goes to its new place and a ring runs out from it. */
+    fun landed(id: String) { if (still) return; val t = tracks.firstOrNull { it.o.id == id && !it.gone } ?: return; val p = t.o.path.pos(t.o.path.at(t.o.km)); ring(p[0], p[1], t.to, 1.4f, .9f) }
+    /** The first look on the day of a journey: from high above down to the train, then back to the whole state. Any touch ends it. */
+    fun fall(l: Look) { if (!still) { fallTo = l; fallT = 0f } }
+    fun touched() { fallTo = null }
+    private fun aim(c: Camera, x: Float, z: Float, ds: Float, head: Float, pitch: Float, cy: Float, sway: Float) {
+        val hd = Math.toRadians((head + orbit + sin(clock * .11f) * 3.2f * sway).toDouble()); val pt = Math.toRadians((pitch + sin(clock * .17f) * .5f * sway).toDouble()); val y = ground(x, z)
+        c.set(floatArrayOf(x - (sin(hd) * cos(pt)).toFloat() * ds, y + sin(pt).toFloat() * ds, z + (cos(hd) * cos(pt)).toFloat() * ds), floatArrayOf(x, y, z), W, H, shake * sin(clock * 71) * 7, (.5f - cy) * H + shake * cos(clock * 57) * 7, shake * sin(clock * 63) * .012f)
+    }
     fun spin(d: Float) { orbit = cl(orbit + d, -38f, 38f) }
     fun alarm(v: Float, c: Long?) { alarmTo = v; if (c != null) aCol = rgb(c) }
     fun setTrains(list: List<Comet>) {
@@ -120,6 +145,10 @@ internal class MapScene(private val ctx: Context, net: Network) {
                     if (!h) { t.size = 1 + ss(.5f, 1.05f, f) * 2.6f + sin(f * 34) * .16f * f; if (f > 1.1f) { h = true; val (px, pz) = t.o.path.pos(t.s).let { it[0] to it[1] }; ring(px, pz, base, 1.5f, 1.9f); ring(px, pz, rgb(0xffb089), .7f, 1.1f); embers(px, pz, base); shake = 1f; buzz(longArrayOf(0, 90, 50, 160)); hit() } }
                     else { t.size = mix(t.size, .34f, ease(dt, 6f)); t.rr = (f - 1.1f) * 1.5f; if (f > 4) { t.rr = 99f; t.size = .34f; return true } }
                     return false } } }
+            // The way that has been travelled glows once, from its start to its end.
+            "done" -> { hit(); fxs += object : Fx { override val main = true; var f = 0f
+                override fun end() { t.run = -1f; t.glow = false }
+                override fun step(dt: Float): Boolean { f += dt; t.glow = true; t.run = ss(0f, 1.8f, f) * t.o.path.len; if (f > 2.1f) { end(); return true }; return false } } }
             "late" -> fxs += object : Fx { override val main = true; var f = 0f; var n = 0
                 override fun end() { t.size = 1f; if (n == 0) { n = 1; hit() } }
                 override fun step(dt: Float): Boolean { f += dt; t.size = 1 + .35f * abs(sin(f * 3)); if (f > .55f + n * .5f && n < 3) { val p = t.o.path.pos(t.s); ring(p[0], p[1], base, .55f + n * .3f, 1.5f); if (n == 0) { buzz(longArrayOf(0, 70)); hit() }; n++ }; if (f > 3.2f) { t.size = 1f; return true }; return false } }
@@ -138,17 +167,18 @@ internal class MapScene(private val ctx: Context, net: Network) {
     }
 
     fun step(dt: Float) {
-        clock += if (still) 0f else dt; val k = if (still) 1f else ease(dt, goal.speed); val kl = if (still) 1f else ease(dt, 1.6f); val gx = mapX(goal.lon); val gz = mapZ(goal.lat)
+        clock += if (still) 0f else dt; val goal = fallTo?.let { fallT += dt; if (fallT > 3.4f) { fallTo = null; null } else it } ?: this.goal; val k = if (still) 1f else ease(dt, goal.speed); val kl = if (still) 1f else ease(dt, 1.6f); val gx = mapX(goal.lon); val gz = mapZ(goal.lat)
         x = mix(x, gx, k); z = mix(z, gz, k); dist = mix(dist, goal.dist, k); pitch = mix(pitch, goal.pitch, k); cy = mix(cy, goal.cy, k); head += (((goal.head - head + 540) % 360 + 360) % 360 - 180) * k
-        day = mix(day, dayTo, kl); dusk = mix(dusk, duskTo, kl); for (i in 0..2) sun[i] = mix(sun[i], sunTo[i], kl); alarm = mix(alarm, alarmTo, ease(dt, 3.2f)); shake *= exp(-dt * 4); orbit *= exp(-dt * .5f)
-        val moving = fxs.toList(); fxs.removeAll(moving.filter { it.step(dt) }.toSet())
+        day = mix(day, dayTo, kl); dusk = mix(dusk, duskTo, kl); for (i in 0..2) sun[i] = mix(sun[i], sunTo[i], kl); alarm = mix(alarm, alarmTo, ease(dt, if (alarmTo < alarm) 5.5f else 3.2f)); openK = mix(openK, openTo, if (still) 1f else ease(dt, 14f)); zoom = mix(zoom, zoomTo, if (still) 1f else ease(dt, 12f)); shake *= exp(-dt * 4); orbit *= exp(-dt * .5f)
+        val live = fxs.toList(); fxs.removeAll(live.filter { it.step(dt) }.toSet())
         tracks.removeAll { t -> val o = t.o; t.a = mix(t.a, if (t.gone) 0f else 1f, ease(dt, 4f)); if (t.gone && t.a < .02f) { t.mesh.free(); return@removeAll true }
             val g = o.path.at(o.km); t.s = if (t.run >= 0) t.run else if (abs(t.s - g) > .5f) g else mix(t.s, g, ease(dt, 2f)); t.c = mix(t.c, t.to, ease(dt, 4f)); t.brk = mix(t.brk, if (o.broken) 1f else 0f, ease(dt, 5f)); t.gh = mix(t.gh, if (o.ghost) 1f else 0f, ease(dt, 5f)); false }
         posts.removeAll { it.k = mix(it.k, if (it.gone) 0f else 1f, ease(dt, 5f)); it.gone && it.k < .02f }
         domeK = mix(domeK, if (domeOn) 1f else 0f, ease(dt, 4f)); domeR = mix(domeR, if (domeOn) ((dome?.km ?: 0.0) / 111).toFloat() else 0f, ease(dt, 3f))
         beams.removeAll { it.k = mix(it.k, if (it.gone) 0f else 1f, ease(dt, 5f)); if (it.gone && it.k < .02f) { it.mesh.free(); true } else false }
-        val sway = if (still) 0f else 1f; val hd = Math.toRadians((head + orbit + sin(clock * .11f) * 3.2f * sway).toDouble()); val pt = Math.toRadians((pitch + sin(clock * .17f) * .5f * sway).toDouble()); val ds = dist + hypot(gx - x, gz - z) * .55f; val y = ground(x, z)
-        cam.set(floatArrayOf(x - (sin(hd) * cos(pt)).toFloat() * ds, y + sin(pt).toFloat() * ds, z + (cos(hd) * cos(pt)).toFloat() * ds), floatArrayOf(x, y, z), W, H, shake * sin(clock * 71) * 7, (.5f - cy) * H + shake * cos(clock * 57) * 7, shake * sin(clock * 63) * .012f)
+        moving = fxs.isNotEmpty() || fallTo != null || hypot(gx - x, gz - z) > .003f * dist || abs(goal.dist - dist) > .004f * dist || abs(goal.pitch - pitch) > .15f || abs(goal.cy - cy) > .002f || abs(alarm - alarmTo) > .01f || abs(openK - openTo) > .002f || abs(zoom - zoomTo) > .002f || abs(day - dayTo) > .004f || shake > .01f || abs(orbit) > .2f || posts.any { it.k < .98f } || tracks.any { it.a < .98f || abs(it.s - it.o.path.at(it.o.km)) > .002f }
+        val ds = (dist + hypot(gx - x, gz - z) * .55f) * zoom * (1 - .15f * openK); seenDist = ds; aim(cam, x, z, ds, head, pitch, cy + .15f * openK, if (still) 0f else 1f)
+        val low = 1 - ss(3.2f, 4.4f, ds); for (t in tracks) { val o = t.o; t.car = mix(t.car, if (o.star && !o.foot && !o.ghost && !o.dead && !o.broken && !o.noHead && !t.hide) low else 0f, if (still) 1f else ease(dt, 4f)) }
     }
     private fun light(p: Program) = p.f("T", clock).f("day", day).f("dusk", dusk).f3("sun", norm(sun)).f3("eye", cam.pos).f("alarm", alarm).f3("aCol", aCol)
     private fun line(g: Mesh, mode: Int, w: Float, al: Float, col: FloatArray, head: Float = 0f, len: Float = 1f, solid: Float = 0f, brk: Float = 0f, rc: Float = 0f, rr: Float = 99f, t: Float = clock, cut: Pair<Float, Float>? = null) {
@@ -157,21 +187,35 @@ internal class MapScene(private val ctx: Context, net: Network) {
     }
     fun draw() {
         glDisable(GL_CULL_FACE); glDisable(GL_DEPTH_TEST); glDepthMask(false); Blend.off(); light(pSky.use().m("view", cam.view).m("proj", cam.proj)); sky.draw()
-        glEnable(GL_DEPTH_TEST); glDepthMask(true); textures(); light(pGround.use().m("vp", cam.vp).i("tA", 0).i("tB", 1).f("dim", 1f)); land.draw(); glDisable(GL_DEPTH_TEST); glDepthMask(false)
+        glEnable(GL_DEPTH_TEST); glDepthMask(true); textures(); light(pGround.use().m("vp", cam.vp).i("tA", 0).i("tB", 1).f("dim", mix(.35f, 1f, ss(2.5f, 9f, seenDist))).f("near", 1 - ss(2.5f, 5f, seenDist)).f("thin", min(1f, (14 / seenDist).pow(2)))); land.draw(); glDisable(GL_DEPTH_TEST); glDepthMask(false)
         Blend.premul(); line(netLines, 0, 1.25f, mix(.26f, .55f, day) * (1 - alarm * .5f), floatArrayOf(mix(.52f, .99f, day), mix(.72f, .99f, day), mix(.98f, 1f, day)), solid = day * .7f)
-        class V(val t: Track) { val o = t.o; val main = if (o.main) 1f else 0f; val a = t.a * (if (alarm > .1f && !o.star) 1 - alarm else 1f); val on = if (t.hide || o.noHead) 0f else 1f; val rc = if (t.rc >= 0) t.rc else t.s; val cut = o.cut?.let { o.path.at(it.first) to o.path.at(it.second) } }
+        class V(val t: Track) { val o = t.o; val main = if (o.main) 1f else 0f; val a = t.a * (if (alarm > .1f && !o.star) 1 - alarm else 1f); val on = if (t.glow) 1f else if (t.hide || o.noHead) 0f else 1f; val rc = if (t.rc >= 0) t.rc else t.s; val cut = o.cut?.let { o.path.at(it.first) to o.path.at(it.second) } }
         val v = tracks.map { V(it) }
+        // A dark edge keeps the line readable over the lights of a city.
+        if (day < .98f) for (q in v) line(q.t.mesh, 0, 6f, q.a * q.main * .55f * (1 - day), floatArrayOf(.02f, .043f, .094f), q.t.s, solid = 1f, rc = q.rc, rr = q.t.rr)
         for (q in v) line(q.t.mesh, 1, 13f, q.a * q.main * mix(.75f, .28f, day) * (1 - q.t.gh * .7f), q.t.c, q.t.s, solid = day * .4f, brk = q.t.brk, rc = q.rc, rr = q.t.rr, cut = q.cut)
         for (q in v) line(q.t.mesh, 0, mix(2f, 3f, day), q.a * q.main * (1 - q.t.gh * .45f), q.t.c, q.t.s, solid = mix(.5f, 1f, day), brk = q.t.brk, rc = q.rc, rr = q.t.rr, cut = q.cut)
-        val dm = dome; if (dm != null && domeK > .01f) { val dx = mapX(dm.lon); val dz = mapZ(dm.lat); pDome.use().m("vp", cam.vp).f3("at", floatArrayOf(dx, ground(dx, dz), dz)).f("r", max(domeR, .001f) * (1 + .015f * sin(clock * 2.4f))).f3("col", rgb(dm.color)).f3("eye", cam.pos).f("k", domeK).f("T", clock).f("day", day); half.draw() }
+        val dm = dome; if (dm != null && domeK > .01f) { val dx = mapX(dm.lon); val dz = mapZ(dm.lat); pDome.use().m("vp", cam.vp).f3("at", floatArrayOf(dx, ground(dx, dz, .012f), dz)).f("r", max(domeR, .001f) * (1 + .015f * sin(clock * 2.4f))).f3("col", rgb(dm.color)).f3("eye", cam.pos).f("k", domeK * (1 + .4f * day)).f("T", clock).f("day", day); half.draw() }
         for (q in v) line(q.t.mesh, 3, 2.2f, q.a * q.main * (1 - q.t.brk) * (1 - q.t.gh), floatArrayOf(1f, 1f, 1f), q.t.s, rc = q.rc, rr = q.t.rr)
         for (q in v) line(q.t.mesh, 2, 7.5f * (.7f + .3f * q.t.size), q.a * q.on * (1 - q.t.gh) * (if (q.o.dead) 0f else 1f), q.t.c, q.t.s, if (q.o.star) .62f else .85f, day * .9f, rc = q.rc, rr = q.t.rr)
         for (b in beams) { val c = rgb(0xffd27a); line(b.mesh, 0, 1.2f, b.k * .5f, c, solid = day, t = clock * 6); line(b.mesh, 3, 3f, b.k, c, 0f, solid = day, t = clock * 6) }
         val yaw = Math.toDegrees(atan2((cam.pos[0] - x).toDouble(), (cam.pos[2] - z).toDouble())).toFloat(); val big = min(1.6f, dist / 7)
-        for (p in posts) { val h = p.o.h * p.k * big; Matrix.setIdentityM(m, 0); Matrix.translateM(m, 0, p.x, ground(p.x, p.z) + h / 2, p.z); Matrix.rotateM(m, 0, yaw, 0f, 1f, 0f); Matrix.scaleM(m, 0, .075f * big, h / 2, 1f); Matrix.multiplyMM(mvp, 0, cam.vp, 0, m, 0); pPillar.use().m("mvp", mvp).f3("col", p.c).f("k", p.k).f("T", clock).f("day", day); quad.draw() }
-        for (q in v) { if (q.a * q.on < .01f) continue; val p = q.o.path.pos(q.t.s); dot.update(floatArrayOf(p[0], ground(p[0], p[1], .016f), p[1])); pHead.use().m("vp", cam.vp).f("sz", (if (q.o.main || q.o.star) 92f else 62f) * q.t.size * dpr * (1 + .05f * sin(clock * 5 + q.o.path.len))).f3("col", q.t.c).f("al", q.a * q.on).f("ghost", q.t.gh).f("day", day).f("T", clock).f("big", if (q.o.dead) .2f else 1f); dot.draw() }
+        for (p in posts) { val h = p.o.h * p.k * big; Matrix.setIdentityM(m, 0); /* As high as the lines and the names, or it would stand beside its station when the camera is close. */ Matrix.translateM(m, 0, p.x, ground(p.x, p.z, .012f) + h / 2, p.z); Matrix.rotateM(m, 0, yaw, 0f, 1f, 0f); Matrix.scaleM(m, 0, .075f * big, h / 2, 1f); Matrix.multiplyMM(mvp, 0, cam.vp, 0, m, 0); pPillar.use().m("mvp", mvp).f3("col", p.c).f("k", p.k).f("T", clock).f("day", day); quad.draw() }
+        for (q in v) if (q.t.car > .02f) wagons(q.t, q.a)
+        for (q in v) { if (q.a * q.on < .01f) continue; val p = q.o.path.pos(q.t.s); dot.update(floatArrayOf(p[0], ground(p[0], p[1], .016f), p[1])); pHead.use().m("vp", cam.vp).f("sz", (if (q.o.main || q.o.star) 92f else 62f) * q.t.size * dpr * (1 + .05f * sin(clock * 5 + q.o.path.len))).f3("col", q.t.c).f("al", q.a * q.on * (1 - .7f * q.t.car)).f("ghost", q.t.gh).f("day", day).f("T", clock).f("big", if (q.o.dead) .2f else 1f); dot.draw() }
         Blend.add(); for (f in fxs) f.draw(); Blend.off()
     }
+    /** Near the ground the dot becomes a small train: an engine and seven coaches on the real curve of the line. A sign for the train, not a measured length. */
+    private fun wagons(t: Track, a: Float) {
+        val al = a * t.car; val night = 1 - day; val spots = (0..7).mapNotNull { i -> val d = t.s - i * .055f; if (d < .025f) null else { val p = t.o.path.pos(d + .025f); val q = t.o.path.pos(d - .025f); Triple(i, floatArrayOf((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), Math.toDegrees(atan2((p[0] - q[0]).toDouble(), (p[1] - q[1]).toDouble())).toFloat()) } }; if (spots.isEmpty()) return
+        fun flat(x: Float, z: Float, turn: Float, w: Float, l: Float, kind: Float, col: FloatArray, k: Float) { Matrix.setIdentityM(m, 0); Matrix.translateM(m, 0, x, ground(x, z, .0125f), z); Matrix.rotateM(m, 0, turn, 0f, 1f, 0f); Matrix.rotateM(m, 0, 90f, 1f, 0f, 0f); Matrix.scaleM(m, 0, w, l, 1f); Matrix.multiplyMM(mvp, 0, cam.vp, 0, m, 0); pFlat.use().m("mvp", mvp).f("kind", kind).f3("col", col).f("k", k); quad.draw() }
+        if (day > .02f) for ((_, p, turn) in spots) flat(p[0] + .004f, p[1] + .003f, turn, .014f, .036f, 0f, floatArrayOf(.03f, .05f, .08f), .42f * al * day)
+        if (night > .02f && spots[0].first == 0) { val (_, p, turn) = spots[0]; val r = Math.toRadians(turn.toDouble()); flat(p[0] + sin(r).toFloat() * .175f, p[1] + cos(r).toFloat() * .175f, turn, .075f, .15f, 1f, floatArrayOf(1f, .93f, .74f), .5f * al * night) }
+        glDepthMask(true); glClear(GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); pBox.use().m("vp", cam.vp).f("day", day).f("dusk", dusk).f3("sun", norm(sun)).f("al", al)
+        for ((i, p, turn) in spots) { Matrix.setIdentityM(m, 0); Matrix.translateM(m, 0, p[0], ground(p[0], p[1], .0195f), p[1]); Matrix.rotateM(m, 0, turn, 0f, 1f, 0f); pBox.m("M", m).f3("S", floatArrayOf(.0125f, .014f, .05f)).f("eng", if (i == 0) 1f else 0f); box.draw() }
+        glDisable(GL_DEPTH_TEST); glDepthMask(false)
+    }
+    private fun cube(): Mesh { val v = ArrayList<Float>(); val ix = ArrayList<Int>(); for (ax in 0..2) for (sg in intArrayOf(-1, 1)) { val o = v.size / 6; for ((a, b) in listOf(-.5f to -.5f, .5f to -.5f, .5f to .5f, -.5f to .5f)) { val p = FloatArray(3); p[ax] = sg * .5f; p[(ax + 1) % 3] = a; p[(ax + 2) % 3] = b; p.forEach { v += it }; for (c in 0..2) v += if (c == ax) sg.toFloat() else 0f }; for (k in intArrayOf(0, 1, 2, 0, 2, 3)) ix += o + k }; return Mesh(v.toFloatArray(), intArrayOf(3, 3), ix.toIntArray()) }
     /** Flying through cloud between the map and a platform. */
     fun cloud(k: Float, zoom: Float) { glDisable(GL_DEPTH_TEST); glDepthMask(false); Blend.normal(); light(pCloud.use()).f("k", k).f("z", zoom).f("asp", W / H); quad.draw(); Blend.off() }
     fun screen(lat: Double, lon: Double): FloatArray? { val a = mapX(lon); val b = mapZ(lat); return cam.project(a, ground(a, b, .012f), b) }

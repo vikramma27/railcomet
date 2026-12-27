@@ -20,7 +20,7 @@ fun t(en: String, ta: String) = if (Lang.tamil) ta else en
 @Serializable data class Station(val code: String, val name: String, val ta: String? = null, val lat: Double, val lon: Double, val state: String? = null, val src: String? = null) {
     val label get() = if (Lang.tamil && ta != null) ta else name
 }
-@Serializable data class Stop(val c: String, val a: Int? = null, val d: Int? = null, val km: Double? = null) {
+@Serializable data class Stop(val c: String, val a: Int? = null, val d: Int? = null, val km: Double? = null, /** The platform it mostly uses. */ val p: String? = null) {
     /** Minutes after midnight of the starting day. */
     val at get() = d ?: a
     val arr get() = a ?: d
@@ -52,9 +52,12 @@ fun t(en: String, ta: String) = if (Lang.tamil) ta else en
     val from: String? = null, val to: String? = null, val skips: List<String> = emptyList(), val delayMin: Int? = null, val newTime: String? = null,
     val text: String = "", val original: String = "", val source: Source, val publishedAt: String? = null, val fetchedAt: String,
     val replaces: String? = null, val parsed: Boolean = true, val otherSources: List<Source> = emptyList(),
+    /** When booking for a special train opens: a time, only a day, or [Special.NOW]. Null when the notice does not say it clearly. */ val opens: String? = null,
 ) {
     val at: Instant get() = instant(publishedAt) ?: instant(fetchedAt) ?: Instant.EPOCH
     val days: List<LocalDate> get() = dates.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+    /** A post names this train, and the app does not claim to know what is said about it. The words are the post's own. */
+    val named: Boolean get() = kind == Kind.NOTICE && trainNo != null && parsed
 }
 
 fun instant(s: String?): Instant? = s?.let { v -> runCatching { OffsetDateTime.parse(v).toInstant() }.getOrNull() ?: runCatching { Instant.parse(v) }.getOrNull() ?: runCatching { LocalDate.parse(v).atStartOfDay(IST).toInstant() }.getOrNull() }

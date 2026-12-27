@@ -53,9 +53,11 @@ object Vault {
     // Ticket PDFs and ID copies.
     private fun fileKey(ctx: Context): SecretKey { repeat(5) { val r = look(ctx, "files"); if (r is Look.Here) return SecretKeySpec(r.key, "AES"); Thread.sleep(200) }; error("The key for files cannot be read") }
     private fun dir(ctx: Context) = File(ctx.filesDir, "vault").apply { mkdirs() }
-    fun save(ctx: Context, id: String, data: ByteArray) { val f = File(dir(ctx), id); val part = File(dir(ctx), "$id.part"); part.writeBytes(seal(fileKey(ctx), data)); if (!part.renameTo(f)) { f.delete(); part.renameTo(f) } }
+    fun save(ctx: Context, id: String, data: ByteArray) { Repo.disk(); val f = File(dir(ctx), id); val part = File(dir(ctx), "$id.part"); part.writeBytes(seal(fileKey(ctx), data)); if (!part.renameTo(f)) { f.delete(); part.renameTo(f) } }
     fun load(ctx: Context, id: String): ByteArray? = runCatching { open(fileKey(ctx), File(dir(ctx), id).readBytes()) }.getOrNull()
     fun drop(ctx: Context, id: String) { File(dir(ctx), id).delete() }
+    /** Deletes ticket papers of more than a day ago whose names do not stand in [known]. */
+    fun stray(ctx: Context, known: String) { dir(ctx).listFiles().orEmpty().filter { it.name.startsWith("pdf-") && System.currentTimeMillis() - it.lastModified() > 86_400_000 && it.name !in known }.forEach { it.delete() } }
     fun wipe(ctx: Context) { dir(ctx).deleteRecursively() }
 
     // The backup file: only the owner's password opens it.

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { dead, fixture, google, html, json, KEYS, phone, serviceAccount, slow, TOKEN, world } from './kit.js';
 
 const PNR = '4837261950';
-const withPnr = (name) => { const b = fixture(name); if (b.data.pnr) b.data.pnr = PNR; else b.data.pnrNumber = PNR; return json(b); };
+const withPnr = (name) => { const b = fixture(name); b.data.pnr = PNR; return json(b); };
 
 /** Everything written to the console or to stdout while `work` runs. */
 async function heard(work) {
@@ -19,7 +19,7 @@ const dump = (w) => ['sources', 'events', 'lists', 'devices', 'cache', 'kv', 'fi
 
 test('a PNR is never logged, stored, cached or pushed, whatever the sources answer', async () => {
   const echo = json({ success: false, code: 'BAD', error: { code: 'BAD', message: `PNR ${PNR} is wrong` }, message: `PNR ${PNR}` }, 400);
-  const replies = [withPnr('railradar-pnr'), withPnr('irctcdev-pnr'), echo, json({ data: PNR }), json({}, 404), json({}, 429), html(500), slow(), () => { throw new Error(`https://api.example/pnr/${PNR}`); }, dead()];
+  const replies = [withPnr('irctcdev-pnr'), echo, json({ data: PNR }), json({}, 404), json({}, 429), html(500), slow(), () => { throw new Error(`https://api.example/pnr/${PNR}`); }, dead()];
   const account = (await serviceAccount()).json;
   for (const reply of replies) {
     const w = world({ env: { ...KEYS, FCM_SERVICE_ACCOUNT: account }, replies: [google(), ['fcm', json({})], ['http', reply]] });

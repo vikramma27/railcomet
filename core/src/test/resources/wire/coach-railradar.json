@@ -17,6 +17,9 @@
    "H1",
    "EOG"
   ],
-  "confirmed": false
+  "confirmed": false,
+  "turns": [
+   "BRC"
+  ]
  }
 }

@@ -13,10 +13,7 @@ const CASES = [
   ['railcore', 'RAILCORE_KEY', 'between', '/v1/between?from=BSL&to=ADI&date=2027-01-02', 'railcore-between', (b) => { b.data.trains = {}; }],
   ['railradar', 'RAILRADAR_KEY', 'live', '/v1/live/12002', 'railradar-live', (b) => { b.data.isLive = 'yes'; }],
   ['railradar', 'RAILRADAR_KEY', 'board', '/v1/board/INDB', 'railradar-board', (b) => { delete b.data.trains[0].live.startDate; }],
-  ['railradar', 'RAILRADAR_KEY', 'coach', '/v1/coach/12952', 'railradar-coach', (b) => { b.data.rake = null; }],
-  ['railradar', 'RAILRADAR_KEY', 'pnr', 'PNR', 'railradar-pnr', (b) => { b.data.charting = null; }],
-  ['railradar', 'RAILRADAR_KEY', 'seats', `/v1/seats?train=12952${Q}`, 'railradar-seats', (b) => { b.data.calendar[0].date = '29-10-2026'; }],
-  ['railradar', 'RAILRADAR_KEY', 'fare', `/v1/fare?train=12952${Q}`, 'railradar-fare', (b) => { b.data.breakdown.totalFare = 'free'; }],
+  ['railradar', 'RAILRADAR_KEY', 'coach', '/v1/coach/12952', 'railradar-coach', (b) => { b.data.route[1].coachPosition = 'ENG'; }],
   ['railradar', 'RAILRADAR_KEY', 'schedule', '/v1/schedule/19304', 'railradar-schedule', (b) => { b.data.route[3].arrivalDay = 1; }],
   ['railradar', 'RAILRADAR_KEY', 'between', '/v1/between?from=UJN&to=INDB&date=2027-01-02', 'railradar-between', (b) => { b.data.count = 9; }],
   ['irctcdev', 'IRCTCDEV_KEY', 'board', '/v1/board/GKP', 'irctcdev-board', (b) => { b.trains[0].arrival.scheduled = 'soon'; }],
@@ -79,6 +76,14 @@ for (const [id, key, what, path, fix, spoil] of CASES) {
   });
 }
 
+test('a train number no source knows is asked for once in six hours', async () => {
+  const nothing = json({ success: false, error: { code: 'NOT_FOUND' }, code: 'NOT_FOUND' }, 404), w = one('RAILRADAR_KEY', nothing), path = '/v1/schedule/16752';
+  const ask = async () => { const r = await call(w, path); assert.equal(r.status, 404, r.json.message); assert.equal(r.json.error, 'not_found'); assert.match(r.json.message, /No source has anything/); };
+  await ask(); const n = w.calls.length; assert.ok(n > 0);
+  w.time += 5 * 3600_000; await ask(); assert.equal(w.calls.length, n);
+  w.time += 2 * 3600_000; await ask(); assert.ok(w.calls.length > n);
+});
+
 test('the answer must be about the train that was asked for', async () => {
   for (const [, key, what, path, fix] of CASES) {
     if (['board', 'between', 'pnr'].includes(what)) continue;
@@ -112,6 +117,35 @@ test('an endpoint outside the free plan is skipped without blaming the key', asy
   const w = world({ env: { RAILCORE_KEY: 'k' }, replies: [['railcore', json({ success: false, error: { code: 'PLAN_ENDPOINT_DISABLED' } }, 403)]] });
   assert.match((await w.ask('/v1/coach/12656')).json.message, /free plan does not include/);
   assert.equal((await w.health('railcore')).state, 'ok');
+});
+
+test('one refused kind of question does not switch the service off for the others', async () => {
+  // RailRadar answered exactly this to a PNR on 27 Dec 2026, with a key that was fine for everything else.
+  const upgrade = json({ success: false, error: { code: 'PLAN_UPGRADE_REQUIRED', message: 'requires an active Developer subscription' } }, 403);
+  for (const no of [upgrade, json({ success: false, error: { code: 'SOMETHING_NEW' } }, 403)]) {
+    let refuse = false;
+    const w = world({ env: { RAILRADAR_KEY: 'k' }, replies: [['railradar', (...a) => (refuse ? no : json(fixture('railradar-live')))(...a)]] });
+    assert.equal((await w.ask('/v1/live/12002')).status, 200);
+    refuse = true;
+    assert.equal((await w.ask('/v1/coach/12002')).json.error, 'not_configured');
+    assert.equal((await w.health('railradar')).state, 'ok');
+    refuse = false; w.time += 10 * 60_000;
+    assert.equal((await w.ask('/v1/live/12002')).status, 200, 'live trains go on');
+  }
+  // The same answer from a key that is really dead still raises the alarm at once.
+  let dead = false;
+  const w = world({ env: { RAILRADAR_KEY: 'k' }, replies: [['railradar', (...a) => (dead ? json({ success: false, error: { code: 'FORBIDDEN' } }, 403) : json(fixture('railradar-live')))(...a)]] });
+  await w.ask('/v1/live/12002'); dead = true; await w.ask('/v1/coach/12002');
+  assert.equal((await w.health('railradar')).state, 'needs_attention');
+});
+
+test('a PNR is asked of irctc.dev only, and an unknown one is explained', async () => {
+  const w = world({ env: KEYS, replies: [['irctc.dev', json({ success: false, code: 'INVALID_PNR', error: 'Invalid PNR.' }, 400)]] });
+  const r = await w.ask('/v1/pnr', { method: 'POST', body: { pnr: '0000000000' } });
+  assert.equal(r.status, 400);
+  assert.match(r.json.message, /does not know this PNR\. Check the ten digits/);
+  assert.deepEqual(w.calls.map((c) => new URL(c.url).host), ['api.irctc.dev']);
+  assert.equal((await w.health('irctcdev')).state, 'ok');
 });
 
 test('a switched-off source is never asked', async () => {
@@ -150,7 +184,7 @@ test('every fixture says where it came from and how sure its shape is', async ()
   const { readdirSync } = await import('node:fs');
   const { about } = await import('./kit.js');
   const names = readdirSync(new URL('./fixtures/', import.meta.url)).filter((f) => f.endsWith('.json'));
-  assert.equal(names.length, 22);
+  assert.equal(names.length, 21);
   for (const f of names) {
     const a = about(f.slice(0, -5));
     assert.match(a.url, /^https:/);

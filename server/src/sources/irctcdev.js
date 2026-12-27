@@ -1,5 +1,6 @@
 // irctc.dev, an independent service, not IRCTC. Documented at https://irctc.dev/llms-full.txt
 // (read 27 Dec 2026). 10,000 credits once at sign-up, 600 requests in 10 minutes.
+// No other free service answers PNR and seat questions, so the last 1,500 credits are kept for those people ask.
 // Its terms allow only temporary caching for speed, so live answers from here are never kept
 // and timetables are kept one day, not seven.
 import * as c from '../check.js';
@@ -36,10 +37,12 @@ function nearest(minutes, now) {
 
 export const irctcdev = {
   id: 'irctcdev', name: 'irctc.dev', label: 'third_party', home: 'https://irctc.dev', keyName: 'IRCTCDEV_KEY',
-  quota: { minute: 60, total: 10000, auto: 96, keepForUser: 500, userDay: 200 },
+  quota: { minute: 60, total: 10000, auto: 96, keepForUser: 1500, userDay: 200 },
   address: (req, key) => ({ ...req, headers: { 'x-api-key': key } }),
   codeOf: (j) => (typeof j?.code === 'string' ? j.code : null),
   notFound: ['NOT_FOUND'],
+  keyDead: ['FORBIDDEN', 'UNAUTHORIZED'],
+  wrong: { INVALID_PNR: 'does not know this PNR. Check the ten digits. The railway also deletes a PNR some days after the journey' },
 
   board: {
     keep: 0,
@@ -70,7 +73,7 @@ export const irctcdev = {
             trainNo: c.str(t.trainNo, 'trainNo'), trainName: c.str(t.trainName, 'trainName'),
             from: route ? route[1] : null, to: route ? route[2] : null,
             schArr: A.sch, schDep: D.sch, expArr: A.exp, expDep: D.exp, delayMin: D.late ?? A.late,
-            platform: pf ? c.optStr(pf.number, 'platform.number') : null, platformConfirmed: pf ? c.bool(pf.isProvisional, 'platform.isProvisional') === false : false,
+            ...c.track(pf?.number, pf ? !c.bool(pf.isProvisional, 'platform.isProvisional') : false, false),
             // The board says late or on time, never where the train is.
             state: 'unknown',
           };
@@ -80,6 +83,8 @@ export const irctcdev = {
   },
 
   pnr: {
+    // The railway's own answer can take several seconds; an impossible number took six.
+    timeout: 20_000,
     ask: (p) => get(`/pnr/${p.pnr}`),
     read(j, p) {
       const d = c.obj(ok(j).data, 'data');
@@ -90,18 +95,15 @@ export const irctcdev = {
         from: c.code(c.obj(d.from, 'from').code, 'from.code'), to: c.code(c.obj(d.to, 'to').code, 'to.code'), class: c.str(d.class, 'class'),
         chart: /not prepared/.test(chart) ? false : /prepared/.test(chart) ? true : null,
         passengers: c.arr(d.passengers, 'passengers', 12).map((x) => {
-          const short = /\/([A-Z]{2})$/.exec(c.optStr(x.raw, 'raw') ?? '')?.[1] ?? null;
-          return {
-            booking: null, current: c.str(x.status, 'status'), coach: c.optStr(x.coach, 'coach'),
-            berth: [c.optStr(x.seat, 'seat'), short].filter(Boolean).join(' ') || null,
-          };
+          // "raw" holds the railway's whole wording, such as RAC/S7/31/SL or WL/14/GN. The status alone would lose the place in the queue.
+          return { booking: null, current: c.optStr(x.raw, 'raw') ?? c.str(x.status, 'status'), ...c.berth(c.optStr(x.coach, 'coach'), x.seat, c.optStr(x.berth, 'berth')) };
         }),
       };
     },
   },
 
   seats: {
-    keep: 0,
+    keep: 0, timeout: 15_000,
     ask: (p) => get(`/trains/${enc(p.train)}/availability`, { from: p.from, to: p.to, date: toDmy(p.date), class: p.class, quota: p.quota }),
     read(j, p) {
       const d = ok(j);

@@ -1,10 +1,13 @@
 // Asks the sources for one kind of answer, best first, until one gives it.
 import { Fail } from './answer.js';
 import { callSource, rows, SourceError, unusable } from './call.js';
+import { spend } from './installs.js';
 import { leftForUser } from './quota.js';
+import { together } from './rake.js';
 import { ORDER } from './sources/index.js';
 
 const EMPTY = 3600; // seconds to remember "no trains between these stations"
+const NOBODY = 6 * 3600; // and that no source knows a train number, which a new timetable can take away for good
 
 const keyFor = (what, p) => `${what}|${Object.values(p).map((v) => v ?? '').join('|')}`;
 
@@ -23,7 +26,23 @@ function verdict(errors) {
   const error = has('not_found') ? 'not_found' : has('bad_request') ? 'bad_request' : has('quota') ? 'quota'
     : has('down') ? 'down' : has('bad_data') ? 'bad_data' : 'not_configured';
   const sure = errors.every((e) => ['not_found', 'off', 'not_configured'].includes(e.kind));
-  return new Fail(error, error === 'not_found' && sure ? 'No source has anything for this. Check the number, the station or the date.' : say + '.');
+  const none = error === 'not_found' && sure;
+  return Object.assign(new Fail(error, none ? 'No source has anything for this. Check the number, the station or the date.' : say + '.'), { sure: none });
+}
+
+const SPARE = 8; // a second opinion is only asked for while this many of the day's questions are left
+
+/** Asks the next service too, where a second opinion is worth a question. Its silence changes nothing. */
+async function second(ctx, what, first, others, params) {
+  const all = await rows(ctx.db);
+  const s = others.find((x) => !unusable(ctx.env, x) && leftForUser(ctx.env, x, all.get(x.id) ?? {}, ctx.now()) >= SPARE);
+  if (!s) return first;
+  try {
+    return together(first, await callSource(ctx, s, s[what].ask(params), (_, json) => s[what].read(json, params, ctx.now()), { timeout: 5000 }), s.name);
+  } catch (e) {
+    if (!(e instanceof SourceError)) throw e;
+    return first;
+  }
 }
 
 /**
@@ -35,8 +54,10 @@ export async function ask(ctx, what, params) {
   const key = secret ? null : keyFor(what, params);
   if (key) {
     const hit = await kept(ctx, key);
+    if (hit?.from === '') throw verdict([new SourceError('not_found', '')]);
     if (hit) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
   }
+  await spend(ctx);
   let line = ORDER[what].filter((s) => !s[what].can || s[what].can(params));
   if (what === 'schedule' || what === 'between') {
     const all = await rows(ctx.db), now = ctx.now();
@@ -48,10 +69,11 @@ export async function ask(ctx, what, params) {
     line = [...line].sort((a, b) => left.get(b) - left.get(a));
   }
   const errors = [];
-  for (const source of line) {
+  for (const [i, source] of line.entries()) {
     const call = source[what];
     try {
-      const data = await callSource(ctx, source, call.ask(params), (_, json) => call.read(json, params, ctx.now()));
+      let data = await callSource(ctx, source, call.ask(params), (_, json) => call.read(json, params, ctx.now()), { timeout: call.timeout });
+      if (what === 'coach') data = await second(ctx, what, data, line.slice(i + 1), params);
       const fetchedAt = ctx.now();
       const nothing = what === 'between' && data.trains.length === 0;
       const keep = nothing ? Math.min(call.keep, EMPTY) : call.keep;
@@ -67,5 +89,9 @@ export async function ask(ctx, what, params) {
       if (e.final) break;
     }
   }
-  throw verdict(errors);
+  const said = verdict(errors);
+  if (what === 'schedule' && said.sure) {
+    await ctx.db.prepare("INSERT OR REPLACE INTO cache(key, source, body, fetched_at, expires_at) VALUES (?1, '', 'null', ?2, ?3)").bind(key, ctx.now(), ctx.now() + NOBODY * 1000).run();
+  }
+  throw said;
 }

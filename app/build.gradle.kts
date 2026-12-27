@@ -18,6 +18,8 @@ android {
         versionCode = build.get().toInt()
         versionName = "1.0.${build.get()}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The app connects to this by itself. Test builds have no address, so no test reaches the real server.
+        buildConfigField("String", "SERVER", "\"https://railcomet.wagtongue.workers.dev\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     signingConfigs {
@@ -29,6 +31,7 @@ android {
         }
     }
     buildTypes {
+        debug { buildConfigField("String", "SERVER", "\"\"") }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -37,6 +40,8 @@ android {
         }
     }
     buildFeatures { compose = true; buildConfig = true }
+    // The tests of the core run on the phone too: Android has its own engine for text patterns, and it is stricter than the one on a computer.
+    sourceSets { getByName("androidTest") { kotlin.srcDir("../core/src/test/kotlin"); resources.srcDir("../core/src/test/resources") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES") }
     lint { abortOnError = true; warningsAsErrors = false; disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }
@@ -62,7 +67,6 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.glance)
     implementation(libs.messaging)
-    implementation(libs.scanner)
     implementation(libs.serialization)
     implementation(libs.coroutines)
     implementation(libs.pdfbox)

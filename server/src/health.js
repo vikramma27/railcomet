@@ -5,6 +5,7 @@ import { client, FCM, pushProblem } from './push.js';
 import { SOURCES } from './sources/index.js';
 import { granted } from './sources/srpress.js';
 import { HOUR, ist, istMinute } from './time.js';
+import { WATCH_LATE } from './up.js';
 
 const orNull = (ms) => (ms ? ist(ms) : null);
 
@@ -32,6 +33,8 @@ function stateOf(env, source, row, now) {
     if (a.monthUsed >= a.monthLimit) return ['quota', a.period === 'total' ? 'The free credits are used up' : 'The free requests for this month are used up'];
   }
   if (source.quota.day && row.day_used >= source.quota.day && allowance(env, source, row, now).dayUsed >= source.quota.day) return ['quota', 'The free requests for today are used up'];
+  // This one fails at random, and the next question or two is answered. While that goes on, nothing is missing.
+  if (source.burst && row.err_kind === 'down' && now - row.last_ok < HOUR / 2) return ['ok', 'Working. Some questions have to be asked again'];
   if (row.err_kind === 'bad_data' || (row.err_kind === 'down' && (resting || row.fails >= 3 || !row.last_ok))) return ['down', row.err_text];
   if (!row.last_ok) return ['stale', source.keyName === null ? 'Not asked yet' : 'The key is saved but has not been used yet'];
   if (silent(source.id, row, now)) return ['stale', `Nothing new since ${ist(row.last_ok).slice(11, 16)} on ${ist(row.last_ok).slice(0, 10)}`];
@@ -58,11 +61,18 @@ export async function health(ctx) {
     };
   });
   const f = all.get(FCM.id) ?? {}, wrong = pushProblem(env);
-  const { n } = await db.prepare('SELECT COUNT(*) AS n FROM devices').first();
+  const { n, watch } = await db.prepare("SELECT (SELECT CAST(value AS INTEGER) FROM kv WHERE key = 'watch') AS watch, (SELECT COUNT(*) FROM devices WHERE id <> '*') + (SELECT COUNT(*) FROM installs WHERE kind IN ('phone', 'guest')) AS n").first();
   const push = {
     state: !env.FCM_SERVICE_ACCOUNT ? 'not_configured' : wrong || f.err_kind === 'key' ? 'needs_attention' : f.err_kind ? 'down' : f.last_ok ? 'ok' : 'stale',
     message: wrong ?? (f.err_kind ? f.err_text : f.last_ok ? 'Working' : 'No message sent yet'),
     lastSuccess: orNull(f.last_ok), lastError: f.err_text ?? null, lastErrorAt: orNull(f.last_err_at), phones: n, clientSaved: client(env) !== null,
   };
+  // Whoever watches this server is watched too. Only the owner can do something about it, so only their phones hear of it as a fault.
+  const ours = ctx.who?.kind === 'owner' || ctx.who?.kind === 'admin', silent = watch && now - watch > WATCH_LATE;
+  sources.push({
+    id: 'watch', name: 'Watch on GitHub', label: 'third_party', state: !watch ? 'stale' : !silent ? 'ok' : ours ? 'needs_attention' : 'stale',
+    message: !watch ? 'Has not looked at this server yet' : silent ? `Has not looked at this server since ${ist(watch).slice(11, 16)} on ${ist(watch).slice(0, 10)}` : 'Looks at this server every ten minutes or so',
+    lastSuccess: orNull(watch), lastError: null, lastErrorAt: null, quota: null,
+  });
   return { sources, push };
 }

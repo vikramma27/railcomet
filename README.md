@@ -6,6 +6,8 @@ A personal Android app that warns its owner about train cancellations, delays, c
 
 - Every fact shows its source and how old it is. Silence from a source never means "on time".
 - No accounts, analytics or advertising. Tickets, ID copies and the watchlist stay encrypted on the phone.
+- It thinks ahead of every ticket: the right station, when to leave, what to take, and what to do when the train is late, cancelled or missed.
+- Install it and open it. The app finds its server by itself; nobody sets anything up.
 - API keys live only as secrets on the owner's own server, never in this repository or the APK.
 - Everything runs on free plans with no billable account.
 
@@ -19,4 +21,4 @@ A personal Android app that warns its owner about train cancellations, delays, c
 | `site` | Landing page |
 | `docs` | Contracts, setup guide, maintenance guide and decision log |
 
-**[Website](https://vikramma27.github.io/railcomet/)** · **[Download](https://github.com/vikramma27/railcomet/releases/latest)** · [Setup guide](docs/setup.md) · [Maintenance guide](docs/maintenance.md) · [Edge cases and tests](docs/edge-cases.md) · [Decision log](docs/decision-log.md) · [Data credits](docs/credits.md)
+**[Website](https://vikramma27.github.io/railcomet/)** · **[Download](https://github.com/vikramma27/railcomet/releases/latest)** · [Setup guide](docs/setup.md) · [Maintenance guide](docs/maintenance.md) · [Every feature and its test](docs/features.md) · [Edge cases and tests](docs/edge-cases.md) · [Decision log](docs/decision-log.md) · [Data credits](docs/credits.md)

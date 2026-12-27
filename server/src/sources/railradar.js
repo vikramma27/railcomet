@@ -1,6 +1,8 @@
 // RailRadar. Documented at https://railradar.in/docs and https://api.railradar.in/openapi.json
 // (read 27 Dec 2026). 500 requests a month, 30 a minute; failed requests count.
+// PNR, seats and fares need a paid plan, which only its answer says (PLAN_UPGRADE_REQUIRED), so they are not used.
 import * as c from '../check.js';
+import { SourceError } from '../call.js';
 import { addDays, at, clock, istDate, MONTHS, toIst } from '../time.js';
 
 const BASE = 'https://api.railradar.in/v1';
@@ -21,6 +23,8 @@ export const railradar = {
   codeOf: (j) => j?.error?.code ?? null,
   notFound: ['NOT_FOUND', 'TRAIN_NOT_FOUND', 'STATION_NOT_FOUND', 'TRAIN_NOT_RUNNING', 'COACH_DATA_UNAVAILABLE', 'LIVE_DATA_UNAVAILABLE', 'HISTORICAL_NOT_INCLUDED'],
   final: ['TRAIN_NOT_RUNNING'],
+  notInPlan: ['PLAN_UPGRADE_REQUIRED'],
+  keyDead: ['FORBIDDEN', 'UNAUTHORIZED'],
   spent: (h) => (h.get('x-ratelimit-remaining-month') === '0' ? 'month' : 'minute'),
   left: (h) => {
     const n = h.get('x-ratelimit-remaining-month');
@@ -49,7 +53,7 @@ export const railradar = {
           expArr: real ? c.optInstant(s.actualArrival, 'route.actualArrival') : null,
           expDep: real ? c.optInstant(s.actualDeparture, 'route.actualDeparture') : null,
           delayMin: real ? dep ?? arr : null,
-          platform: c.optStr(s.platform, 'route.platform'), platformConfirmed: false,
+          platform: c.platform(s.platform), platformConfirmed: false,
           done: real && (status === 'departed' || (i === all.length - 1 && status === 'at-station')),
         };
       });
@@ -89,7 +93,8 @@ export const railradar = {
             expArr: c.optInstant(lv.expectedArrivalTime, 'live.expectedArrivalTime'),
             expDep: c.optInstant(lv.departedAt ?? lv.expectedDepartureTime, 'live.expectedDepartureTime'),
             delayMin: c.optInt(lv.delayMinutes, 'live.delayMinutes'),
-            platform: c.optStr(st.platform, 'stop.platform'), platformConfirmed: false,
+            // Its documentation calls this the scheduled platform: the usual one, not today's.
+            ...c.track(type === 'cancelled' ? null : st.platform, false, true),
             state: { 'at-station': 'running', upcoming: 'running', departed: 'running', 'not-started': 'not_started', cancelled: 'cancelled' }[type] ?? 'unknown',
           };
         }),
@@ -99,78 +104,20 @@ export const railradar = {
 
   coach: {
     keep: 6 * 3600,
-    ask: (p) => get(`/trains/${enc(p.train)}/coaches`),
+    // The page about the train has the order at every halt in a few kilobytes. The one about its coaches says the same in up to 1.3 megabytes.
+    ask: (p) => get(`/trains/${enc(p.train)}`, { haltsOnly: 'true' }),
     read(j, p) {
       const d = data(j);
-      c.same(d.trainNumber, p.train, 'trainNumber');
-      const rake = c.arr(d.rake, 'rake', 60);
-      c.need(rake.length > 0, 'rake');
+      c.same(c.obj(d.train, 'train').number, p.train, 'train.number');
+      const halts = c.arr(d.route, 'route', 600).filter((s) => c.bool(s.isHalt, 'route.isHalt'))
+        .sort((a, b) => c.int(a.sequence, 'route.sequence') - c.int(b.sequence, 'route.sequence'));
+      const first = halts.findIndex((s) => s.isReversal === true || s.isReversed === true);
+      const said = halts.slice(0, first < 0 ? undefined : first).map((s) => c.optStr(s.coachPosition, 'route.coachPosition')).find(Boolean);
+      if (!said) throw new SourceError('not_found', 'RailRadar has nothing for this');
       return {
-        trainNo: p.train,
-        coaches: [...rake].sort((a, b) => c.int(a.position, 'rake.position') - c.int(b.position, 'rake.position')).map((r) => c.str(r.code, 'rake.code')),
-        confirmed: false,
+        trainNo: p.train, coaches: c.rake(said.split('-'), 'route.coachPosition'), confirmed: false,
+        turns: halts.filter((s) => s.isReversal === true).map((s) => c.code(c.obj(s.station, 'route.station').code, 'route.station.code')),
       };
-    },
-  },
-
-  pnr: {
-    ask: (p) => get(`/pnr/${p.pnr}`),
-    read(j, p) {
-      const d = data(j);
-      c.same(d.pnrNumber, p.pnr, 'pnrNumber');
-      const t = c.obj(d.train, 'train'), jn = c.obj(d.journey, 'journey');
-      return {
-        trainNo: c.str(t.number, 'train.number'), trainName: c.str(t.name, 'train.name'), date: c.date(jn.date, 'journey.date'),
-        from: place(t.boardingPoint, 'boardingPoint') ?? place(c.obj(t.source, 'source'), 'source'),
-        to: place(t.reservationUpto, 'reservationUpto') ?? place(c.obj(t.destination, 'destination'), 'destination'),
-        class: c.str(jn.class, 'journey.class'), chart: c.bool(c.obj(d.charting, 'charting').isPrepared, 'charting.isPrepared'),
-        passengers: c.arr(d.passengers, 'passengers', 12).map((x) => {
-          const n = c.optInt(x.berthNumber, 'berthNumber'), b = c.optStr(x.berthCode, 'berthCode');
-          return {
-            booking: c.str(x.bookingStatus, 'bookingStatus'), current: c.str(x.currentStatus, 'currentStatus'),
-            coach: c.optStr(x.coach, 'coach'), berth: [n, b].filter((v) => v !== null).join(' ') || null,
-          };
-        }),
-      };
-    },
-  },
-
-  seats: {
-    keep: 300,
-    ask: (p) => get(`/trains/${enc(p.train)}/seats`, { source: p.from, destination: p.to, journeyDate: p.date, classCode: p.class, quotaCode: p.quota }),
-    read(j, p) {
-      const d = data(j);
-      c.same(d.trainNumber, p.train, 'trainNumber'); c.same(d.classCode, p.class, 'classCode'); c.same(d.quotaCode, p.quota, 'quotaCode');
-      return {
-        days: c.arr(d.calendar, 'calendar', 60).map((x) => ({
-          date: c.date(x.date, 'calendar.date'), status: c.str(x.status, 'calendar.status'),
-          count: c.optInt(x.availableSeats, 'availableSeats') ?? c.optInt(x.waitlistNumber, 'waitlistNumber'),
-        })),
-      };
-    },
-  },
-
-  fare: {
-    keep: 24 * 3600,
-    // RailRadar insists on a journey date. Without one from the phone we do not make one up.
-    can: (p) => p.date !== null,
-    ask: (p) => get(`/trains/${enc(p.train)}/fare`, { source: p.from, destination: p.to, journeyDate: p.date, classCode: p.class, quotaCode: p.quota }),
-    read(j, p) {
-      const d = data(j);
-      c.same(d.trainNumber, p.train, 'trainNumber');
-      const b = c.obj(d.breakdown, 'breakdown');
-      const money = (v, f) => {
-        if (v === undefined || v === null) return null;
-        const n = typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
-        return c.num(n, f);
-      };
-      const names = {
-        baseFare: 'Base fare', reservationCharge: 'Reservation', superfastCharge: 'Superfast', otherCharge: 'Other charges',
-        tatkalFare: 'Tatkal', goodsServiceTax: 'GST', cateringCharge: 'Catering', dynamicFare: 'Dynamic fare', fuelAmount: 'Fuel',
-      };
-      const total = money(b.totalFare, 'totalFare');
-      c.need(total !== null && total > 0, 'totalFare');
-      return { total, parts: Object.entries(names).map(([k, name]) => ({ name, amount: money(b[k], k) })).filter((x) => x.amount) };
     },
   },
 
@@ -190,7 +137,7 @@ export const railradar = {
           c: c.code(c.obj(s.station, 'route.station').code, 'route.station.code'),
           a: c.optTime(s.arrival, 'route.arrival'), d: c.optTime(s.departure, 'route.departure'),
           aDay: c.optInt(s.arrivalDay, 'route.arrivalDay'), dDay: c.optInt(s.departureDay, 'route.departureDay'),
-          km: c.optNum(s.distance, 'route.distance'),
+          km: c.optNum(s.distance, 'route.distance'), p: c.platform(s.platform),
         })), 'route'),
       };
     },

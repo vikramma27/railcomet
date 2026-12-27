@@ -5,7 +5,7 @@
 // slots it listed last time; only a difference is looked at further.
 import { callSource, SourceError, unusable } from './call.js';
 import { sha256 } from './hash.js';
-import { byNumber, useful, xone, xposts } from './sources/xposts.js';
+import { byNumber, xone, xposts } from './sources/xposts.js';
 import { DAY, HOUR, istDate, addDays, ist, MINUTE, spoken, toIst } from './time.js';
 
 export const KEEP_DAYS = 60;
@@ -16,6 +16,8 @@ export const MOST = 250;
 const RANK = { official: 3, third_party: 2, unconfirmed: 1 };
 const GROUP = { cancelled: 'S', partly_cancelled: 'S', restored: 'S', rescheduled: 'T', delayed: 'T', diverted: 'R' };
 /** Trains numbered by the southern zones first, if there is more than one run can take. */
+/** News that somebody is waiting for: a special train, a word of Southern Railway itself, or trouble with one of its trains. It may wake a sleeping phone. */
+export const urgent = (ev) => ev.kind === 'special' || /special|சிறப்பு/i.test(ev.original ?? '') || (ev.kind === 'notice' ? ev.source.label === 'official' : ev.source.label !== 'unconfirmed' && southern(ev.trainNo ?? '') === 0);
 const southern = (no) => (/^(0[67]|1[67]|2[06]|4|5[67]|[12]2[67]|6[67])/.test(no) ? 0 : 1);
 
 const nameOf = (i) => (i.trainName ? `${i.trainNo} ${i.trainName}` : `Train ${i.trainNo}`);
@@ -146,7 +148,8 @@ export async function takeIn(ctx, source, list, hash) {
 
   const label = list.archived ? 'unconfirmed' : source.label, rank = RANK[label];
   const insert = [], retire = [], rewrite = [];
-  const add = (slot, detail, ev) => insert.push([ev.id, slot, detail, ev.source.id, RANK[ev.source.label], ev.dates[0], JSON.stringify(ev)]);
+  let loud = false;
+  const add = (slot, detail, ev) => (loud ||= urgent(ev)) !== null && insert.push([ev.id, slot, detail, ev.source.id, RANK[ev.source.label], ev.dates[0], JSON.stringify(ev)]);
 
   for (const [slot, { item, detail }] of changed) {
     next.set(slot, line(slot, detail, 0, list.archived));
@@ -204,7 +207,7 @@ export async function takeIn(ctx, source, list, hash) {
     ON CONFLICT(source) DO UPDATE SET hash = excluded.hash, items = excluded.items, pending = excluded.pending, updated_at = excluded.updated_at`)
     .bind(source.id, hash, dump(next), pending, now));
   await db.batch(work);
-  return { news: insert.length, more };
+  return { news: insert.length, more, loud };
 }
 
 const store = (db, list, now) => db.prepare(`
@@ -256,7 +259,7 @@ async function wholePost(ctx, id) {
 }
 
 /**
- * Posts by the railway's own accounts become notices for the phone to read itself.
+ * Posts by the chosen accounts become notices for the phone to read itself.
  * read: [{ account, was, posts, newest, via }]. Every post's number is kept for good, so none comes twice.
  */
 export async function takePosts(ctx, read) {
@@ -269,9 +272,10 @@ export async function takePosts(ctx, read) {
   const seen = found.size ? new Set((await db.prepare('SELECT id FROM posts WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...found.keys()])).all()).results.map((r) => r.id)) : new Set();
   const fresh = [...found.values()].filter((p) => !seen.has(p.id)).sort((a, b) => a.at - b.at);
   const done = [], insert = [];
-  let asks = 3;
+  let asks = 3, loud = false;
   for (let p of fresh) {
-    if (useful(p.text)) {
+    const a = byNumber.get(p.author);
+    if (a.wants(p.text)) {
       if (p.cut) {
         if (asks-- <= 0) continue; // the next run goes on from here
         const all = await wholePost(ctx, p.id);
@@ -279,15 +283,15 @@ export async function takePosts(ctx, read) {
         // Better part of a warning than none. The dots tell the phone and its owner that there is more.
         p = all ?? { ...p, text: p.text.replace(/\s+\S*$/, '') + ' …' };
       }
-      const a = byNumber.get(p.author);
       const ev = {
         id: sha256(`x|${p.id}`), kind: 'notice', trainNo: null, trainName: null, dates: [], from: null, to: null, skips: [], delayMin: null, newTime: null,
         text: p.text.length > 140 ? p.text.slice(0, 137) + '...' : p.text, original: p.text.slice(0, 4000),
-        source: { id: a.id, name: a.name, label: 'official', url: `https://x.com/${p.handle}/status/${p.id}` }, otherSources: [],
+        source: { id: a.id, name: a.name, label: a.label, url: `https://x.com/${p.handle}/status/${p.id}` }, otherSources: [],
         publishedAt: ist(p.at), fetchedAt: ist(now), replaces: null, parsed: false,
       };
+      loud ||= urgent(ev);
       // A phone paired later still gets it for two weeks.
-      insert.push([ev.id, `post|${p.id}`, sha256(p.text).slice(0, 16), a.id, RANK.official, addDays(istDate(p.at), 14), JSON.stringify(ev)]);
+      insert.push([ev.id, `post|${p.id}`, sha256(p.text).slice(0, 16), a.id, RANK[a.label], addDays(istDate(p.at), 14), JSON.stringify(ev)]);
     }
     done.push([p.id, p.author, p.at]);
   }
@@ -297,12 +301,16 @@ export async function takePosts(ctx, read) {
   if (done.length) work.push(db.prepare("INSERT OR IGNORE INTO posts(id, author, at) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?1)").bind(JSON.stringify(done)));
   if (insert.length) work.push(store(db, insert, now));
   await db.batch(work);
-  return { news: insert.length };
+  return { news: insert.length, loud };
 }
 
-/** One page of the feed, as JSON text: the stored events are passed on without re-reading them. */
+/**
+ * One page of the feed, as JSON text: the stored events are passed on without re-reading them. It also says when the server
+ * last looked for news and last read Southern Railway's posts, so that a phone can tell "nothing new" from "nobody looks".
+ */
 export async function feed(db, since, now) {
-  const { top } = await db.prepare('SELECT COALESCE(MAX(seq), 0) AS top FROM events').first();
+  const { top, beat, posts, list } = await db.prepare(`SELECT COALESCE(MAX(seq), 0) AS top, (SELECT CAST(value AS INTEGER) FROM kv WHERE key = 'beat') AS beat,
+    (SELECT last_ok FROM x_accounts WHERE id = '3300204362') AS posts, (SELECT last_ok FROM sources WHERE id = 'irctcdev') AS list FROM events`).first();
   let from = since;
   // A cursor from an older database would otherwise wait for ever.
   if (from !== null && from > top) from = 0;
@@ -311,7 +319,8 @@ export async function feed(db, since, now) {
     ? await db.prepare('SELECT seq, body FROM events WHERE active = 1 AND (last_date IS NULL OR last_date >= ?1) ORDER BY seq LIMIT ?2').bind(addDays(istDate(now), -1), PAGE).all()
     : await db.prepare('SELECT seq, body FROM events WHERE seq > ?1 ORDER BY seq LIMIT ?2').bind(from, PAGE).all();
   const cursor = results.length ? results.at(-1).seq : from ?? top;
-  return `{"events":[${results.map((r) => r.body).join(',')}],"cursor":"${cursor}"}`;
+  const time = (ms) => (ms ? `"${ist(ms)}"` : 'null');
+  return { beat, list, text: `{"events":[${results.map((r) => r.body).join(',')}],"cursor":"${cursor}","looked":${time(beat)},"posts":${time(posts)}}` };
 }
 
 export const cursorNow = async (db) => String((await db.prepare('SELECT COALESCE(MAX(seq), 0) AS top FROM events').first()).top);

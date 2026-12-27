@@ -37,11 +37,27 @@ test('one data-only, high-priority message per phone, however many events', asyn
   assert.equal(m.length, 3);
   assert.equal(w.to('fcm')[0].url, 'https://fcm.googleapis.com/v1/projects/demo-project/messages:send');
   assert.equal(w.to('fcm')[0].headers.authorization, 'Bearer ya29.access');
-  assert.deepEqual(m[0], { token: 'push-token-of-phone-1-xyz', data: { type: 'events', cursor: '3', count: '3' }, android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'events' } });
+  assert.deepEqual(m[0], { token: 'push-token-of-phone-1-xyz', data: { type: 'events', cursor: '3', count: '3' }, android: { priority: 'HIGH', ttl: '86400s', collapse_key: 'events-now' } });
   assert.equal(w.to('oauth2').length, 1);
   w.time += 15 * MINUTE;
   await w.cron(LIST); await w.cron(TICK);
   assert.equal(messages(w).length, 3, 'no news, no message');
+});
+
+test('only news that somebody waits for wakes a sleeping phone', async () => {
+  const w = world({ env: env(), replies: [google(), ['fcm', [sent, sent, json({}, 503), sent]], ['cancelled', [json(list([row('12309')])), json(list([row('12309'), row('12637')])), json(list([row('12309'), row('12637'), row('12311')]))]]] });
+  await phone(w);
+  const kind = () => messages(w).map((m) => [m.android.priority, m.android.collapse_key]);
+  await w.cron(LIST);
+  assert.deepEqual(kind(), [['NORMAL', 'events']], 'a train in the north');
+  w.time += 15 * MINUTE; await w.cron(LIST);
+  assert.deepEqual(kind()[1], ['HIGH', 'events-now'], 'the Pandian Express');
+  w.time += 15 * MINUTE; await w.cron(LIST);
+  assert.deepEqual(kind()[2], ['NORMAL', 'events'], 'and quiet again after that');
+  const { urgent } = await import('../src/events.js');
+  const by = (label, kind, original, trainNo = null) => urgent({ kind, original, trainNo, source: { label } });
+  assert.equal(by('unconfirmed', 'notice', 'மதுரை சிறப்பு ரயில் அறிவிப்பு'), true); assert.equal(by('official', 'notice', 'Train No. 12635 diverted'), true);
+  assert.equal(by('unconfirmed', 'notice', 'Line block near Kodambakkam'), false); assert.equal(by('unconfirmed', 'cancelled', 'archive', '12637'), false); assert.equal(by('third_party', 'special', 'x', '01019'), true);
 });
 
 test('a test message has no other content', async () => {

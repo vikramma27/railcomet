@@ -56,6 +56,8 @@ export async function noteFailure(ctx, source, row, err, user = false) {
   let wait = err.until ? err.until - now : (WAIT[err.wait ?? err.kind] ?? WAIT.down)(fails, ctx.random);
   if (err.again) wait = Math.max(wait, Math.min(60, 2 ** (fails - 1)) * MINUTE); // still too often: wait twice as long each time
   if (source.longestRest) wait = Math.min(wait, source.longestRest * MINUTE);
+  // A service that fails at random is asked a few times in a row before it rests. The first rests end with the next run, later ones grow.
+  if (source.burst && err.kind === 'down' && !err.wait && !err.again) wait = fails % source.burst ? 0 : Math.min(12, 3 * 2 ** Math.max(0, fails / source.burst - 4)) * MINUTE;
   const until = wait > 0 ? Math.round(now + Math.max(wait, err.retryAfter ?? 0)) : now + (err.retryAfter ?? 0);
   await ctx.db.batch([
     ctx.db.prepare(`UPDATE sources SET last_err_at = ?2, err_kind = ?3, err_text = ?4, fails = ?5, open_until = ?6 WHERE id = ?1`)
@@ -71,8 +73,10 @@ const retryAfter = (headers) => {
 };
 
 /** What a refused answer means, in our words. */
-function refusal(source, status, headers, text, json, a) {
+function refusal(source, status, headers, text, json, a, worked = false, now = 0) {
   const { name } = source;
+  const own = source.refusal?.(status, worked, now);
+  if (own) return new SourceError(...own);
   const code = source.codeOf?.(json) ?? null;
   if (looksLikePage(text) && status !== 401) {
     return status === 403
@@ -82,6 +86,9 @@ function refusal(source, status, headers, text, json, a) {
   if (source.notFound?.includes(code)) return new SourceError('not_found', `${name} has nothing for this`, { code, final: source.final?.includes(code) });
   if (source.notInPlan?.includes(code)) return new SourceError('plan', `${name}'s free plan does not include this`);
   if ((status === 401 || status === 403) && source.keyName === null) return new SourceError('down', `${name} refused this server`, { wait: 'blocked' });
+  if (source.wrong?.[code]) return new SourceError('bad_request', `${name} ${source.wrong[code]}`);
+  // One kind of question is refused while the same key was good for others today. That must not switch the whole service off.
+  if (status === 403 && worked && !source.keyDead?.includes(code)) return new SourceError('plan', `${name} refuses this kind of question`, { odd: true });
   if (status === 401 || status === 403) return new SourceError('key', `${name}: your key needs attention`);
   if (status === 402) return new SourceError('quota', `${name}'s free requests are used up`, { until: a.resetAt ?? a.minKey * MINUTE + DAY });
   if (status === 429) {
@@ -129,7 +136,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     throw new SourceError(kind, row.err_text ?? `${source.name} is resting after errors`, { resting: true });
   }
   const a = allowance(ctx.env, source, row, now);
-  const full = await reserve(ctx.db, ctx.env, source, row, now, user);
+  const full = await reserve(ctx.db, ctx.env, source, row, now, user, user && !['owner', 'admin'].includes(ctx.who?.kind ?? 'admin'));
   if (full) throw new SourceError('quota', full.say, { until: full.until, resting: true });
 
   let res;
@@ -143,7 +150,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     if (res.status !== 200) {
       let json = null;
       try { json = JSON.parse(res.text); } catch { /* not JSON: judged by its status */ }
-      throw refusal(source, res.status, res.headers, res.text, json, a);
+      throw refusal(source, res.status, res.headers, res.text, json, a, row.last_ok > now - DAY, now);
     }
     if (!page && looksLikePage(res.text)) throw new BadData('page');
     let json = null;
@@ -169,7 +176,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     if (['not_found', 'plan', 'bad_request'].includes(err.kind)) {
       // The service is fine; it just had nothing for us.
       if (source.freeFailures) await refund(ctx.db, source, now, user).run();
-      await noteSuccess(ctx, source);
+      if (!err.odd) await noteSuccess(ctx, source);
     } else {
       await noteFailure(ctx, source, row, err, user);
     }

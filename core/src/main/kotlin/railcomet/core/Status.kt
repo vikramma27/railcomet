@@ -7,10 +7,12 @@ import java.time.LocalDate
 // What the server sends. See docs/contracts.md, section 3.
 @Serializable data class LiveStop(val code: String, val schArr: String? = null, val schDep: String? = null, val expArr: String? = null, val expDep: String? = null, val delayMin: Int? = null, val platform: String? = null, val platformConfirmed: Boolean = false, val done: Boolean = false)
 @Serializable data class Live(val trainNo: String, val trainName: String? = null, val startDate: String? = null, val state: String = "unknown", val delayMin: Int? = null, val lastStation: String? = null, val lastStationTime: String? = null, val nextStation: String? = null, val lat: Double? = null, val lon: Double? = null, val reportedAt: String? = null, val stops: List<LiveStop> = emptyList()) { fun stop(c: String) = stops.firstOrNull { it.code == c } }
-@Serializable data class BoardRow(val trainNo: String, val trainName: String? = null, val from: String? = null, val to: String? = null, val schArr: String? = null, val schDep: String? = null, val expArr: String? = null, val expDep: String? = null, val delayMin: Int? = null, val platform: String? = null, val platformConfirmed: Boolean = false, val state: String? = null)
+@Serializable data class BoardRow(val trainNo: String, val trainName: String? = null, val from: String? = null, val to: String? = null, val schArr: String? = null, val schDep: String? = null, val expArr: String? = null, val expDep: String? = null, val delayMin: Int? = null, val platform: String? = null, val platformConfirmed: Boolean = false, /** Only the timetable says so. */ val platformUsual: Boolean = false, val state: String? = null)
 @Serializable data class Board(val station: String, val rows: List<BoardRow> = emptyList())
-@Serializable data class Rake(val trainNo: String, val coaches: List<String> = emptyList(), val confirmed: Boolean = false)
-@Serializable data class PnrRider(val booking: String? = null, val current: String? = null, val coach: String? = null, val berth: String? = null)
+/** What another service says about the same train. [order]: same, reversed or different, or null when there is too little to compare. */
+@Serializable data class Second(val name: String, val coaches: List<String> = emptyList(), val order: String? = null)
+@Serializable data class Rake(val trainNo: String, val coaches: List<String> = emptyList(), val confirmed: Boolean = false, /** Stations where a service says the engine changes ends. */ val turns: List<String> = emptyList(), val second: Second? = null)
+@Serializable data class PnrRider(val booking: String? = null, val current: String? = null, val coach: String? = null, val berth: String? = null, val spot: String? = null)
 @Serializable data class Pnr(val trainNo: String? = null, val trainName: String? = null, val date: String? = null, val from: String? = null, val to: String? = null, @kotlinx.serialization.SerialName("class") val cls: String? = null, val chart: Boolean? = null, val passengers: List<PnrRider> = emptyList())
 @Serializable data class Leg(val no: String, val name: String, val type: String? = null, val from: String, val to: String, val dep: Int? = null, val arr: Int? = null, val days: String? = null, val classes: List<String>? = null)
 @Serializable data class Legs(val trains: List<Leg> = emptyList())
@@ -22,7 +24,7 @@ import java.time.LocalDate
 @Serializable data class Health(val id: String, val name: String, val label: Label = Label.THIRD_PARTY, val state: String = "unknown", val message: String? = null, val lastSuccess: String? = null, val lastErrorAt: String? = null, val quota: Quota? = null)
 @Serializable data class Healths(val sources: List<Health> = emptyList())
 @Serializable data class FirebaseConfig(val projectId: String, val senderId: String, val appId: String, val apiKey: String)
-@Serializable data class EventPage(val events: List<RailEvent> = emptyList(), val cursor: String = "0")
+@Serializable data class EventPage(val events: List<RailEvent> = emptyList(), val cursor: String = "0", /** When the server last looked for news, and last read Southern Railway's posts. */ val looked: String? = null, val posts: String? = null)
 
 /** Something fetched, with who said it and when. Nothing is shown without these two. */
 @Serializable data class Kept<T>(val data: T, val source: Source, val at: String) { val time: Instant get() = instant(at) ?: Instant.EPOCH }
@@ -78,7 +80,7 @@ object LiveEvents {
         val l = k.data; val day = listOfNotNull(l.startDate); val at = instant(l.reportedAt) ?: k.time
         return when {
             l.state == "cancelled" -> NoticeParser.event(Kind.CANCELLED, l.trainNo, l.trainName, day, "${k.source.name}: cancelled", k.source, at, k.time)
-            (l.state == "running" || l.state == "not_started") && (l.delayMin ?: 0) > 0 -> NoticeParser.event(Kind.DELAYED, l.trainNo, l.trainName, day, "${k.source.name}: ${l.delayMin} min late" + (l.lastStation?.let { " after $it" } ?: ""), k.source, at, k.time, null, null, emptyList(), l.delayMin, null)
+            (l.state == "running" || l.state == "not_started") && l.delayMin != null -> NoticeParser.event(Kind.DELAYED, l.trainNo, l.trainName, day, "${k.source.name}: ${l.delayMin.coerceAtLeast(0)} min late" + (l.lastStation?.let { " after $it" } ?: ""), k.source, at, k.time, null, null, emptyList(), l.delayMin.coerceAtLeast(0), null)
             else -> null
         }
     }
@@ -86,7 +88,7 @@ object LiveEvents {
     fun of(k: Kept<Board>, tt: Timetable): List<RailEvent> = k.data.rows.mapNotNull { r ->
         val here = instant(r.schDep ?: r.schArr)?.ist()?.toLocalDate() ?: return@mapNotNull null; val off = tt.train(r.trainNo)?.stop(k.data.station)?.let { (it.at ?: 0) / 1440 } ?: return@mapNotNull null; val day = listOf(here.minusDays(off.toLong()).toString())
         if (r.state == "cancelled") NoticeParser.event(Kind.CANCELLED, r.trainNo, r.trainName, day, "${k.source.name}: cancelled", k.source, k.time, k.time)
-        else if ((r.delayMin ?: 0) > 0) NoticeParser.event(Kind.DELAYED, r.trainNo, r.trainName, day, "${k.source.name}: ${r.delayMin} min late at ${k.data.station}", k.source, k.time, k.time, null, null, emptyList(), r.delayMin, null) else null
+        else if (r.delayMin != null) NoticeParser.event(Kind.DELAYED, r.trainNo, r.trainName, day, "${k.source.name}: ${r.delayMin.coerceAtLeast(0)} min late at ${k.data.station}", k.source, k.time, k.time, null, null, emptyList(), r.delayMin.coerceAtLeast(0), null) else null
     }
 }
 
@@ -106,6 +108,15 @@ object News {
     private val ours = Regex("(?i)\\bspecials?\\W+(?:\\w+\\W+){0,3}(?:trains?|memu|express|services?)\\b|\\b(?:trains?|express|memu)\\W+(?:\\w+\\W+)?specials?\\b"); private val other = Regex("(?i)\\bspecial\\W+(?:\\w+\\W+){0,3}(?:drives?|campaign|check\\w*|squad|awareness|counters?|arrangements?|training|menu|offer|discount)\\b")
     /** A railway post that announces special trains. The accounts are the railway's own, so the place need not be named. */
     fun announces(post: String): Boolean { val s = NoticeParser.tidy(post.replace(tags, " ")); return ours.containsMatchIn(s) && !other.containsMatchIn(s) && !NoticeParser.CHANGE.containsMatchIn(s) }
+    private val tamil = Regex("""சிறப்பு[^\n]{0,40}(?:ரயில்|சேவை|MEMU|வந்தே)|(?:ரயில்|MEMU)[^\n]{0,30}சிறப்பு"""); private val altered = Regex("ரத்து|நீட்டி|தாமத|மாற்ற|கூடுதல் பெட்டி|நிறுத்தம்")
+    /** The number of the special train that the first line of a Tamil post announces. */
+    fun special(post: String): String? { val head = post.trim().lineSequence().firstOrNull { it.isNotBlank() } ?: return null; return if (tamil.containsMatchIn(head) && !altered.containsMatchIn(head)) NoticeParser.numbers(head).firstOrNull { it.startsWith("0") } else null }
+    /** What to show about one train of a post: its first line and, when the number stands further down, that line too. */
+    fun about(post: String, no: String): String { val l = post.lines().map { NoticeParser.tidy(it.replace(tags, " ")) }.filter { s -> s.any { it.isLetter() } }; val head = l.firstOrNull() ?: return headline(post); val own = l.firstOrNull { no in NoticeParser.numbers(it) }
+        fun cut(s: String, n: Int) = if (s.length <= n) s else s.take(n).substringBeforeLast(' ') + "…"
+        return if (own == null || own == head) cut(head, 220) else cut(head, 130) + "\n" + cut(own, 160) }
+    /** The first line of a post, for a list. A newspaper's headline is one line anyway. */
+    fun first(post: String): String = post.lineSequence().map { NoticeParser.tidy(it.replace(tags, " ")) }.firstOrNull { s -> s.any { it.isLetter() } }?.let { if (it.length <= 170) it else it.take(170).substringBeforeLast(' ') + "…" } ?: headline(post)
     /** The first words of a post, without tags and pictures. */
     fun headline(post: String): String { val s = NoticeParser.tidy(post.replace(tags, " ")); return if (s.length <= 120) s else s.take(120).substringBeforeLast(' ') + "…" }
     private val common = "special specials train trains service services christmas year festival festive season ensuing between operated operate clear extra rush passenger passengers during following notified railway railways southern central northern western eastern coast express superfast unreserved fare with will from this that view both directions trip each booking open opens advance reservation january february march april june july august september october november december demand announced announces pongal sankranti diwali deepavali onam dasara dussehra navaratri ayudha pooja puja holi easter ramzan summer winter vacation holiday holidays weekend sabarimala weekly".split(' ').map { Fuzzy.sound(it) }.toSet()
@@ -114,7 +125,7 @@ object News {
     fun samePlaces(a: String, b: String): Boolean { val x = places(a); val y = places(b); val n = minOf(x.size, y.size); return x.intersect(y).size.let { it >= 2 && it >= n * .6 } }
     /** The same words from the same office again: shown once. */
     fun twin(a: NewsItem, b: NewsItem): Boolean = a.official && b.official && a.paper == b.paper && Fuzzy.norm(a.title).take(120) == Fuzzy.norm(b.title).take(120) && kotlin.math.abs((instant(a.at)?.epochSecond ?: 0) - (instant(b.at)?.epochSecond ?: 0)) < 7200
-    /** Keeps the original words of an official notice that the parser would not vouch for. Posts about other things are left out. */
-    fun original(e: RailEvent): NewsItem? = if (e.parsed || e.source.label != Label.OFFICIAL || !(train.containsMatchIn(e.original) || word.containsMatchIn(e.original))) null else NewsItem("o:" + e.id, e.original.trim().take(1500), e.source.name, e.source.url ?: "", e.publishedAt ?: e.fetchedAt, true)
+    /** Keeps the original words of a notice that the parser would not vouch for. Posts about other things are left out. */
+    fun original(e: RailEvent): NewsItem? = if (e.parsed || e.source.label == Label.THIRD_PARTY || !(train.containsMatchIn(e.original) || word.containsMatchIn(e.original))) null else NewsItem("o:" + e.id, e.original.trim().take(1500), e.source.name, e.source.url ?: "", e.publishedAt ?: e.fetchedAt, e.source.label == Label.OFFICIAL)
     fun event(n: NewsItem): RailEvent = NoticeParser.event(if (isSpecial(n.title)) Kind.SPECIAL else Kind.NOTICE, null, n.title, emptyList(), n.title, Source("news", n.paper, Label.UNCONFIRMED, n.url), instant(n.at), instant(n.at) ?: Instant.EPOCH).copy(id = n.id)
 }

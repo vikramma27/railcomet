@@ -4,7 +4,7 @@
  "source": null,
  "fetchedAt": "2026-12-27T10:00:00+05:30",
  "data": {
-  "id": "phone-0001",
-  "registered": true
+  "registered": true,
+  "topic": null
  }
 }

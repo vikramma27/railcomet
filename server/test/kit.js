@@ -50,7 +50,7 @@ export const slow = () => () => { throw new DOMException('timed out', 'TimeoutEr
 export const dead = () => () => { throw new TypeError('fetch failed for https://secret.example/1234567890'); };
 
 /** replies: [[text in the address, maker]]; the first match answers. A maker may be a list, used in turn. */
-export function world({ env = {}, replies = [], at = T0 } = {}) {
+export function world({ env = {}, replies = [], at = T0, within } = {}) {
   const w = { db: new FakeD1(), calls: [], replies: [...replies], time: at, random: 0.5 };
   w.env = { DB: w.db, APP_TOKEN: TOKEN, SR_PERMISSION: 'no', SOURCE_XPOSTS: 'off', SOURCE_XEMBED: 'off', ...env };
   w.fetch = async (url, options = {}) => {
@@ -61,12 +61,13 @@ export function world({ env = {}, replies = [], at = T0 } = {}) {
     const maker = Array.isArray(hit[1]) ? (hit[1].length > 1 ? hit[1].shift() : hit[1][0]) : hit[1];
     return maker(call);
   };
-  const app = server({ now: () => w.time, random: () => w.random, fetch: w.fetch });
-  w.ask = async (path, { method = 'GET', body, token = TOKEN, headers = {} } = {}) => {
+  const app = server({ now: () => w.time, random: () => w.random, fetch: w.fetch, within });
+  // `after` collects what the server still does once its answer has left, as Cloudflare would let it.
+  w.ask = async (path, { method = 'GET', body, token = TOKEN, headers = {}, after = null } = {}) => {
     const res = await app.fetch(new Request('https://railcomet.test' + path, {
       method, headers: { ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...headers },
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-    }), w.env);
+    }), w.env, after ? { waitUntil: (p) => after.push(p) } : undefined);
     return { status: res.status, headers: res.headers, json: await res.json() };
   };
   w.cron = (cron) => app.scheduled({ cron, scheduledTime: w.time }, w.env);
@@ -76,7 +77,7 @@ export function world({ env = {}, replies = [], at = T0 } = {}) {
   w.events = async (since = 0) => (await w.ask(`/v1/events?since=${since}`)).json.data.events;
   return w;
 }
-export const KEYS = { RAILRADAR_KEY: 'rr-key-1', RAILCORE_KEY: 'rc-key-1', IRCTCDEV_KEY: 'ir-key-1', INDIANRAILAPI_KEY: 'ira-key-1' };
+export const KEYS = { RAILRADAR_KEY: 'rr-key-1', RAILCORE_KEY: 'rc-key-1', IRCTCDEV_KEY: 'ir-key-1', INDIANRAILAPI_KEY: 'ira-key-1', TOMTOM_KEY: 'tt-key-1' };
 
 /** One row of irctc.dev's cancelled list. */
 export const row = (trainNumber, { part = null, date = '27-12-2026', name = 'TEST EXP' } = {}) => ({

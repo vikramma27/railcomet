@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS devices (
   last_ok INTEGER
 );
 
+-- Every phone that runs the app. `id` is made with this server's own secret from a number Android gives the app,
+-- so it cannot be turned back into the phone. No name, number, model or place is kept.
+CREATE TABLE IF NOT EXISTS installs (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,                     -- owner, phone, guest or off
+  made_at INTEGER NOT NULL, made_day TEXT NOT NULL, seen_at INTEGER NOT NULL,
+  min_key INTEGER, min_used INTEGER NOT NULL DEFAULT 0,
+  day_key TEXT, day_used INTEGER NOT NULL DEFAULT 0, day_asks INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS installs_day ON installs(made_day);
+
 -- Short-lived answers. A PNR never gets here.
 CREATE TABLE IF NOT EXISTS cache (
   key TEXT PRIMARY KEY, source TEXT NOT NULL, body TEXT NOT NULL,
@@ -72,7 +83,7 @@ CREATE TABLE IF NOT EXISTS posts (
   id TEXT PRIMARY KEY, author TEXT NOT NULL, at INTEGER NOT NULL
 );
 
--- The owner's private copy of a printed timetable. Only their own phones can ask for it.
+-- The owner's private copy of a printed timetable. Only their own phones can ask for it, until the railway allows more.
 CREATE TABLE IF NOT EXISTS files (
   name TEXT PRIMARY KEY, version TEXT NOT NULL, body TEXT NOT NULL, updated_at INTEGER NOT NULL
 );

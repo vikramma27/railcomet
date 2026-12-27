@@ -22,6 +22,13 @@ share "PNR:4512345678,TRN:12635,DOJ:05-01-27,2S,MS-MDU,DP:13:20,A KUMAR+0,D4 42,
 adb shell input keyevent HOME; bash .github/send-sms.sh "PNR:4512345680,TRN:12636,DOJ:06-01-27,2S,MDU-MS,DP:06:40,A KUMAR+0,D4 43,Fare:220"; sleep 8
 adb shell cmd notification allow_listener $P/$P.trip.PostListener; sleep 4; adb shell dumpsys notification | grep -A12 "Live notification listeners" | tee release-out/listener.txt; grep -q "$P" release-out/listener.txt || { echo "PROBLEM: Android could not start the reader for posts"; BAD=1; }
 adb shell am start -W -n $P/.MainActivity --es go auto; until_seen "Last one read"; adb exec-out screencap -p > release-out/3-auto.png
+# The alert for a new special train, with the app closed and the screen dark. Its sound is found by name, so shrinking must have left it there.
+adb root >/dev/null 2>&1; adb wait-for-device; adb shell input keyevent HOME; adb shell input keyevent 223; sleep 3; adb shell am kill $P; adb shell am broadcast -f 0x10000020 -a trial -n $P/.alerts.SpecialReceiver
+for i in $(seq 1 30); do adb shell dumpsys activity activities | grep ResumedActivity | grep -q SpecialActivity && break; sleep 1; done; sleep 4; adb exec-out screencap -p > release-out/4-special.png
+adb shell dumpsys activity activities | grep ResumedActivity | grep -q SpecialActivity || { echo "PROBLEM: the alert for a new special train does not fill the dark screen"; BAD=1; }
+adb shell dumpsys notification --noredact | tr -d '\r' | grep "mId='special'" | grep -oE "mImportance=[0-9]|mSound=[^,]*" | sort -u | tee release-out/special.txt; grep -q "mSound=android.resource://$P/raw/special" release-out/special.txt || { echo "PROBLEM: its sound is missing"; BAD=1; }
+T=$(ls -d $ANDROID_HOME/build-tools/*/ | sort -V | tail -1); F=$("$T/aapt2" dump resources out/railcomet-1*.apk | grep -A1 "raw/special" | grep -oE "res/[^ ]+" | head -1); N=$(unzip -p out/railcomet-1*.apk "$F" | wc -c); echo "sound in the installer: $F, $N bytes"; [ "$N" -gt 200000 ] || { echo "PROBLEM: the sound is not in the installer"; BAD=1; }
+adb shell am start -W -n $P/.MainActivity >/dev/null; sleep 5
 adb shell pidof $P > /dev/null || { echo "PROBLEM: the app is not running any more"; BAD=1; }
 adb logcat -d > release-out/logcat.txt; if grep -E "FATAL EXCEPTION" -A 12 release-out/logcat.txt | grep -B2 -A12 "$P"; then BAD=1; fi; grep "Railcomet" release-out/logcat.txt | cut -c1-250 | head -20
 exit $BAD

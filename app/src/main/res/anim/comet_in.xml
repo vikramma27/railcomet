@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The comet's flight over the card of a new special train, from one station to the other. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:fillAfter="true" android:interpolator="@android:interpolator/accelerate_decelerate">
+    <translate android:duration="2100" android:fromXDelta="-26%p" android:toXDelta="104%p" />
+    <alpha android:duration="260" android:fromAlpha="0" android:toAlpha="1" />
+</set>

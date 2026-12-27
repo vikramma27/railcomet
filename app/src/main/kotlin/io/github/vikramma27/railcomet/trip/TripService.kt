@@ -42,7 +42,7 @@ import java.time.Instant
 
 /** Follows one trip with the screen off and mobile data off: GPS first, phone masts next, the timetable last. */
 class TripService : Service(), LocationListener {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var trip: Trip? = null; private var tracker: Tracker? = null; private var saved = 0L; private var slow = false; private var warned = false; private val starts = SupervisorJob(scope.coroutineContext[Job]); private var last = 0; private var loop: Job? = null; private var hear: Job? = null; private var speed: Double? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + Repo.safe); private var trip: Trip? = null; private var tracker: Tracker? = null; private var saved = 0L; private var slow = false; private var warned = false; private val starts = SupervisorJob(scope.coroutineContext[Job]); private var last = 0; private var loop: Job? = null; private var hear: Job? = null; private var speed: Double? = null
     override fun onBind(i: Intent?): IBinder? = null
     /** Without this the phone may sleep in a coach with no GPS, and nobody would listen to the masts. */
     private val lock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "railcomet:trip").apply { setReferenceCounted(false) } }
@@ -59,14 +59,16 @@ class TripService : Service(), LocationListener {
             // Started again for the same journey: what GPS has found so far is kept.
             if (trip?.id == t.id) return@launch
             trip?.let { o -> Repo.scope.launch { Repo.changeTrip(o.id) { it.copy(tracking = false) } } }; loop?.cancel(); saved = 0; slow = false; warned = false
-            val at = Repo.now().toString(); trip = t.copy(tracking = true, lastAt = at); tracker = k; Notify.cancel(this@TripService, Notify.START_ID); Repo.changeTrip(t.id) { it.copy(tracking = true, lastAt = at) }; listen(3000)
+            val at = Repo.now().toString(); trip = t.copy(tracking = true, lastAt = at); tracker = k; Notify.cancel(this@TripService, Notify.START_ID); runCatching { Repo.changeTrip(t.id) { it.copy(tracking = true, lastAt = at) } }; listen(3000)
             if (hear == null) hear = scope.launch { Repo.trips.collect { l -> l.firstOrNull { it.id == trip?.id }?.let { changed(it) } } }
             loop = scope.launch { while (trip != null) { lock.acquire(5 * 60_000L); look(); delay(if (slow) 60_000 else 15_000) } }
         }
         return START_STICKY
     }
     /** The owner chose another station, distance or time on the way. */
-    private fun changed(n: Trip) { val o = trip ?: return; if (n.plan == o.plan && n.on == o.on && n.from == o.from && n.coach == o.coach) return; trip = o.copy(plan = n.plan, on = n.on, from = n.from, to = n.to, coach = n.coach, rang = if (n.plan == o.plan) o.rang else n.rang); show() }
+    private fun changed(n: Trip) { val o = trip ?: return; val new = n.plan != o.plan || n.hold != o.hold; if (!new && n.on == o.on && n.from == o.from && n.coach == o.coach && (o.rang || !n.rang)) return
+        // Something else may have rung meanwhile, such as the alarm set with Android itself. Only a new plan or "later" makes it ring once more.
+        trip = o.copy(plan = n.plan, on = n.on, from = n.from, to = n.to, coach = n.coach, hold = n.hold, rang = if (new) n.rang else o.rang || n.rang, rungBy = if (o.rang && !new) o.rungBy else n.rungBy); show() }
     private fun may(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
     @SuppressLint("MissingPermission") private fun listen(ms: Long) { if (!may(Manifest.permission.ACCESS_FINE_LOCATION)) return; lm.removeUpdates(this); if (LocationManager.GPS_PROVIDER in lm.allProviders) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, 0f, this, Looper.getMainLooper()) }
     override fun onLocationChanged(l: Location) {
@@ -95,13 +97,17 @@ class TripService : Service(), LocationListener {
         val t0 = trip ?: return; val k = tracker ?: return; val now = Repo.now(); val w = k.now(now); val c = WakeRule.check(k, t0.plan, now); val near = k.route.stops.lastOrNull { it.second <= w.km + 1 }?.first; val b = battery()
         Journeys.now.value = Now(t0, w, c, speed.takeIf { w.guide == Guide.GPS }, k.eta(t0.plan.stop), near, b)
         val to = Journeys.place(t0.plan.stop); val text = (if (c.kmLeft < 1) t("Arriving at $to", "$to வந்துகொண்டிருக்கிறது") else t("${c.kmLeft.toInt()} km to $to", "$to வரை ${c.kmLeft.toInt()} கி.மீ.")) + ". " + (w.warn ?: c.why)
-        Notify.post(this, Notify.TRIP_ID, Notify.base(this, Notify.TRIP).setContentTitle(Repo.tt.train(t0.train)?.name ?: t0.train).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Notify.open(this, "alarm:${t0.train}")).setProgress(1000, (w.km / k.route.length.coerceAtLeast(1.0) * 1000).toInt(), false).build())
+        Notify.post(this, Notify.TRIP_ID, Notify.base(this, Notify.TRIP).setContentTitle(Repo.tt.train(t0.train)?.name ?: t0.train).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Notify.open(this, "alarm:${t0.id}")).setProgress(1000, (w.km / k.route.length.coerceAtLeast(1.0) * 1000).toInt(), false).build())
         if (b != null && b <= 15 && !warned) { warned = true; Notify.care(this, t("Your battery is at $b%. The alarm needs the phone on. Charge it if you can.", "பேட்டரி $b% உள்ளது. அலாரத்திற்கு மொபைல் இயங்க வேண்டும். முடிந்தால் சார்ஜ் செய்யவும்.")) }
-        if (c.ring && !t0.rang) { trip = t0.copy(rang = true, lastKm = w.km, lastAt = now.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { if (it.plan == s.plan) it.copy(rang = true, lastKm = s.lastKm, lastAt = s.lastAt, guide = s.guide) else it } }; RingService.start(this, t0.id) }
+        // Put off by the owner, it waits, unless GPS now knows for certain that the stop is near.
+        val held = instant(t0.hold)?.isAfter(now) == true && w.guide != Guide.GPS
+        if (c.ring && !t0.rang && !held) { trip = t0.copy(rang = true, lastKm = w.km, lastAt = now.toString(), guide = w.guide, rungBy = w.guide); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { if (it.plan == s.plan) it.copy(rang = true, lastKm = s.lastKm, lastAt = s.lastAt, guide = s.guide, rungBy = s.rungBy) else it } }; RingService.start(this, t0.id) }
+        // It rang by the clock or by a mast, and now GPS sees that the stop is still far away. Then it was too early, and it must ring once more.
+        else if (t0.rang && t0.on && t0.rungBy != Guide.GPS && w.guide == Guide.GPS && RingService.ringing.value == null && c.kmLeft > t0.plan.km + 10 && c.minLeft > t0.plan.minutes + 10) { trip = t0.copy(rang = false, hold = null, rungBy = null); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { if (it.plan == s.plan) it.copy(rang = false, hold = null, rungBy = null) else it }?.let { Journeys.arm(applicationContext, it) } } }
         // Far from the stop, look less often and save the battery.
         val far = c.nextLook >= 300 && w.guide == Guide.GPS && c.kmLeft > 80; if (far != slow) { slow = far; listen(if (far) 45_000 else 3000) }
-        if (System.currentTimeMillis() - saved > 60_000) { saved = System.currentTimeMillis(); trip = trip!!.copy(delay = k.delayMin, lastKm = w.km, lastAt = w.at.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { it.copy(delay = s.delay, lastKm = s.lastKm, lastAt = s.lastAt, guide = s.guide) }?.let { Journeys.arm(applicationContext, it) } } }
-        val eta = k.eta(t0.plan.stop); if ((trip!!.rang || !t0.plan.on) && (c.kmLeft < .3 || (eta != null && now.isAfter(eta.plusSeconds(3600))))) { trip = null; Repo.scope.launch { Repo.changeTrip(t0.id) { it.copy(tracking = false) } }; stopSelf(last) }
+        if (System.currentTimeMillis() - saved > 60_000) { saved = System.currentTimeMillis(); trip = trip!!.let { if (w.guide != Guide.TIMETABLE) it.copy(delay = k.delayMin, delayAt = w.at.toString()) else it }.copy(lastKm = w.km, lastAt = w.at.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { it.copy(delay = s.delay, delayAt = s.delayAt, lastKm = s.lastKm, lastAt = s.lastAt, guide = s.guide) }?.let { Journeys.arm(applicationContext, it) } } }
+        val eta = k.eta(t0.plan.stop); if ((trip!!.rang || !t0.plan.on) && (c.kmLeft < .3 || (eta != null && now.isAfter(eta.plusSeconds(3600))))) { trip = null; Journeys.now.value = null; Repo.scope.launch { Repo.changeTrip(t0.id) { it.copy(tracking = false) } }; stopSelf(last) }
     }
     /** How full the battery is, or null while it is charging, when there is nothing to warn about. */
     private fun battery(): Int? { val i = ContextCompat.registerReceiver(this, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED) ?: return null; if (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return null; val of = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100); val at = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); return if (at < 0 || of <= 0) null else (at * 100 / of).coerceIn(1, 100) }

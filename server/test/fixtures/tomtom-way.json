@@ -1,0 +1,26 @@
+{
+ "about": {
+  "url": "https://docs.tomtom.com/routing-api/documentation/tomtom-maps/calculate-route",
+  "read": "2026-12-27",
+  "shape": "documented",
+  "note": "the summary of one route with computeTravelTimeFor=all, with made-up numbers"
+ },
+ "body": {
+  "formatVersion": "0.0.12",
+  "routes": [
+   {
+    "summary": {
+     "lengthInMeters": 11214,
+     "travelTimeInSeconds": 2688,
+     "trafficDelayInSeconds": 702,
+     "trafficLengthInMeters": 3120,
+     "departureTime": "2026-12-27T19:35:12+05:30",
+     "arrivalTime": "2026-12-27T20:20:00+05:30",
+     "noTrafficTravelTimeInSeconds": 1310,
+     "historicTrafficTravelTimeInSeconds": 1986,
+     "liveTrafficIncidentsTravelTimeInSeconds": 2688
+    }
+   }
+  ]
+ }
+}
