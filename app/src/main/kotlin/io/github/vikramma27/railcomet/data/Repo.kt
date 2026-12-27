@@ -141,7 +141,7 @@ object Repo {
     suspend fun forget() { askLock.withLock { asked.clear() }; books.clear(); items.clear("book"); health.value = null }
     /** The same question within [keep] seconds gets the same answer, which protects the free allowances. */
     @Suppress("UNCHECKED_CAST") private suspend fun <T> soon(path: String, s: KSerializer<T>, keep: Int): Got<T> {
-        askLock.withLock { asked[path]?.let { (at, g) -> if (System.currentTimeMillis() - at < (if (g is Ok) keep else 20) * 1000L) return g as Got<T> } }
+        askLock.withLock { asked[path]?.let { (at, g) -> if (System.currentTimeMillis() - at < (if (g is Ok) keep else if ((g as? No)?.offline == true) 2 else 20) * 1000L) return g as Got<T> } }
         return ask(path, s).also { askLock.withLock { asked[path] = System.currentTimeMillis() to it; if (asked.size > 60) asked.clear() } }
     }
 
@@ -169,7 +169,8 @@ object Repo {
     suspend fun fare(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/fare?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Fare.serializer(), 86_400)
     /** Never remembered here either, unless it belongs to a ticket the owner saved. */
     suspend fun pnr(p: String): Got<Pnr> { val s = server() ?: return unpaired; return s.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
-    suspend fun checkHealth() { health.value = ask("/v1/health", Healths.serializer()) }
+    /** Without a connection the last known list stays, and the page marks it as offline. */
+    suspend fun checkHealth() { val r = ask("/v1/health", Healths.serializer()); if (!(r is No && r.offline && health.value is Ok)) health.value = r }
     suspend fun checkTicket(t: Ticket): Got<Pnr> { val r = pnr(t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை."))); if (r is Ok) saveTicket(applied(t, r.kept)); return r }
     fun applied(x: Ticket, k: Kept<Pnr>): Ticket { val p = k.data; return x.copy(train = p.trainNo ?: x.train, trainName = p.trainName ?: x.trainName, date = p.date ?: x.date, from = p.from ?: x.from, to = p.to ?: x.to, cls = p.cls ?: x.cls, chart = p.chart, checkedAt = k.at, checkedBy = k.source.name,
         riders = p.passengers.mapIndexed { i, r -> val o = x.riders.getOrNull(i); Rider(o?.name, o?.age, r.booking ?: o?.booking, r.current, r.coach ?: o?.coach, r.berth ?: o?.berth) }.ifEmpty { x.riders }) }
