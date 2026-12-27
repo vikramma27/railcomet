@@ -92,7 +92,7 @@ class Ui(val act: MainActivity) {
     fun dial(no: String) = runCatching { act.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$no"))) }.onFailure { toast(t("This device cannot make calls. The number is $no.", "இந்தச் சாதனத்தில் அழைக்க முடியாது. எண்: $no.")) }
     fun share(text: String) = act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
     fun copy(text: String, private: Boolean = false) { val c = act.getSystemService(android.content.ClipboardManager::class.java); c.setPrimaryClip(android.content.ClipData.newPlainText("Railcomet", text).apply { if (private && android.os.Build.VERSION.SDK_INT >= 33) description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) } }); toast(t("Copied", "நகலெடுக்கப்பட்டது")) }
-    fun run(f: suspend () -> Unit) = Repo.scope.launch(Dispatchers.Main) { runCatching { f() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "action failed", it); fail(t("That did not work. Nothing was changed.", "அது நடக்கவில்லை. எதுவும் மாறவில்லை.")) } }
+    fun run(f: suspend () -> Unit) = Repo.scope.launch(Dispatchers.Main) { runCatching { f() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "action failed", it); fail(Repo.trouble(it)) } }
 
     /** Fingerprint or face, with the phone's own PIN as the way in when those fail or have changed. */
     fun unlock(then: () -> Unit = {}) {
@@ -110,7 +110,7 @@ class Ui(val act: MainActivity) {
     /** Opens what a notification or a widget pointed at. */
     suspend fun follow(where: String) {
         Repo.ready.await(); val k = where.substringBefore(':'); val v = where.substringAfter(':', "")
-        when (k) { "alert" -> show(Repo.alerts.value.firstOrNull { it.key == v } ?: Repo.alerts.first { l -> l.any { it.key == v } }.first { it.key == v }); "alerts" -> go(P.ALERTS); "checks" -> go(P.CHECKS); "auto" -> go(P.AUTO); "train" -> go(P.TRAIN, v); "alarm" -> go(P.ALARM, v); "track" -> { val t = Repo.trips.value.firstOrNull { it.id == v } ?: return; go(P.ALARM, t.train, t.start); act.track(t) }; "ticket" -> go(P.TICKET, v); "tickets" -> go(P.TICKETS) }
+        when (k) { "alert" -> { val a = Repo.alerts.value.firstOrNull { it.key == v } ?: kotlinx.coroutines.withTimeoutOrNull(3000) { Repo.alerts.first { l -> l.any { it.key == v } }.first { it.key == v } }; if (a != null) show(a) else go(P.ALERT, v) }; "alerts" -> go(P.ALERTS); "checks" -> go(P.CHECKS); "auto" -> go(P.AUTO); "train" -> go(P.TRAIN, v); "alarm" -> go(P.ALARM, v.substringBefore('|'), v.substringAfter('|', "").ifEmpty { null }); "track" -> { val t = Repo.trips.value.firstOrNull { it.id == v } ?: return; go(P.ALARM, t.train, t.start); act.track(t) }; "ticket" -> go(P.TICKET, v); "tickets" -> go(P.TICKETS) }
     }
     /** An unread alert gets its full-screen moment once. After that it opens as a plain page. */
     fun show(a: Alert) {

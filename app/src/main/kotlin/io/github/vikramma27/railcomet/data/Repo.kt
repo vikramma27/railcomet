@@ -9,6 +9,7 @@ import android.util.Log
 import io.github.vikramma27.railcomet.alerts.Notify
 import io.github.vikramma27.railcomet.alerts.Push
 import io.github.vikramma27.railcomet.widget.NextTrain
+import io.github.vikramma27.railcomet.trip.Journeys
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +44,12 @@ import java.util.UUID
     /** When a booking message last became a ticket, and when a post by the railway was last read. */ val smsAt: String? = null, val postAt: String? = null,
     /** Saved data had to be given up. Kept until the owner has read it, because it may happen while nobody is looking. */ val lost: Boolean = false,
     /** The day the map last fell from the sky to the owner's train, which it does once on a day of travel. */ val shown: String? = null,
+    /** Train numbers no service knew, and the day of the last question. */ val unknown: Map<String, String> = emptyMap(),
 )
-@Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false)
+@Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false,
+    /** When [delay] was true. */ val delayAt: String? = null, /** The owner put the alarm off until then. */ val hold: String? = null, /** What the alarm went by when it rang. */ val rungBy: Guide? = null)
+/** The journey on the run that leaves on [start]. Without a day, the next one that is not over: the same train may be ridden again next week. */
+fun List<Trip>.on(no: String?, start: String?): Trip? { val l = filter { it.train == no }; return if (start != null) l.firstOrNull { it.start == start } else l.sortedBy { it.start }.let { s -> s.firstOrNull { !Journeys.over(it) } ?: s.lastOrNull() } }
 @Serializable data class Paper(val id: String, val name: String, val mime: String, val size: Long, val addedAt: String)
 /** Which trains use a watched route or station, so a notice about any of them is recognised. */
 @Serializable data class Book(val legs: Map<String, Leg> = emptyMap(), val seen: Map<String, String> = emptyMap(), val asked: Map<String, String> = emptyMap())
@@ -54,7 +59,15 @@ import java.util.UUID
 object Repo {
     lateinit var app: Application; private set
     lateinit var db: Db; private set
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** The phone could not save something, because its storage is full. Goes away with the next thing that is saved. */
+    val full = MutableStateFlow(false)
+    fun noRoom(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(8).any { it is android.database.sqlite.SQLiteFullException || it.message.orEmpty().let { m -> "ENOSPC" in m || "No space left" in m || "disk is full" in m } }
+    fun trouble(e: Throwable): String = if (noRoom(e)) t("The phone's storage is full, so this could not be saved. Free some space and try again.", "மொபைலின் சேமிப்பிடம் நிரம்பிவிட்டது; இதைச் சேமிக்க முடியவில்லை. இடத்தைக் காலிசெய்து மீண்டும் முயலவும்.") else t("That did not work. Nothing was changed.", "அது நடக்கவில்லை. எதுவும் மாறவில்லை.")
+    /** Something in the background failed. The rest of the app goes on: a full storage must never silence an alarm that is ringing. */
+    val safe = kotlinx.coroutines.CoroutineExceptionHandler { _, e -> Log.e("Railcomet", "background work failed", e); if (noRoom(e)) full.value = true }
+    /** Called before anything is saved. The phone tests let it fail like a phone without any free space. */
+    @Volatile var disk: () -> Unit = {}
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + safe)
     private val items get() = db.items()
     val ready = CompletableDeferred<Unit>()
 
@@ -112,7 +125,7 @@ object Repo {
     // ---- Saving and reading
     private suspend fun <T> read(kind: String, id: String, s: KSerializer<T>): T? = items.get(kind, id)?.let { decode(s, it.json) }
     private fun <T> decode(s: KSerializer<T>, json: String): T? = runCatching { J.decodeFromString(s, json) }.onFailure { Log.w("Railcomet", "a saved item could not be read") }.getOrNull()
-    private suspend fun <T> write(kind: String, id: String, s: KSerializer<T>, v: T) = items.put(Item(kind, id, J.encodeToString(s, v), System.currentTimeMillis()))
+    private suspend fun <T> write(kind: String, id: String, s: KSerializer<T>, v: T) { try { disk(); items.put(Item(kind, id, J.encodeToString(s, v), System.currentTimeMillis())) } catch (e: Exception) { if (noRoom(e)) full.value = true; throw e }; if (full.value) full.value = false }
     private suspend fun <T> list(kind: String, s: KSerializer<T>): List<T> = items.all(kind).mapNotNull { decode(s, it.json) }
     private val turns = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     /** Reads a list for the screen again. Only one reading at a time, so an older one never replaces a newer one: a storm of notices does not flicker, and a station that was just changed does not come back for a moment. */
@@ -130,8 +143,26 @@ object Repo {
     /** Changes a journey as it is saved at this moment. The screen, the journey service and the alarm all do this, and none may undo what another has just written. A journey that was ended stays gone. */
     suspend fun changeTrip(id: String, new: Trip? = null, f: (Trip) -> Trip): Trip? = tripLock.withLock { (read("trip", id, Trip.serializer()) ?: new)?.let(f)?.also { saveTrip(it) } }
     suspend fun dropTrip(id: String) = tripLock.withLock { drop("trip", id); renew("trip", Trip.serializer(), trips) }
-    suspend fun saveTicket(t: Ticket) = put("ticket", t.id, Ticket.serializer(), t)
-    suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); renew("watch", Watch.serializer(), watches); scope.launch { fillBooks(); lookAgain(); sync() } }
+    private val ticketLock = Mutex()
+    /** Changes tickets by what is really saved at this moment. Two messages can arrive in the same second, and neither may undo the other. Inside, [keep] saves. */
+    suspend fun <T> withTickets(f: suspend (List<Ticket>) -> T): T = ticketLock.withLock { f(list("ticket", Ticket.serializer())) }
+    suspend fun saveTicket(t: Ticket) = withTickets { keep(t) }
+    /** Null when the ticket was deleted meanwhile. */
+    suspend fun changeTicket(id: String, f: (Ticket) -> Ticket): Ticket? = withTickets { l -> l.firstOrNull { it.id == id }?.let(f)?.also { keep(it) } }
+    /** Only from inside [withTickets]. */
+    suspend fun keep(t: Ticket) {
+        val was = read("ticket", t.id, Ticket.serializer()); put("ticket", t.id, Ticket.serializer(), t); renew("ticket", Ticket.serializer(), tickets); fun plan(x: Ticket?) = x?.let { listOf(it.train, it.date, it.from, it.to, it.complete, it.cancelled) }
+        if (plan(was) == plan(t)) return
+        // An alarm for a ticket that is gone would wake somebody who is not on the train, or tell them too late that they have no seat.
+        if (t.cancelled && was?.cancelled == false) trips.value.on(t.train, t.day?.let { startOf(t.train!!, t.from, it, t.dep).toString() } ?: "")?.takeIf { it.on && !it.rang }?.let { Journeys.about(app, it, t("Your ticket for ${tt.train(it.train)?.name ?: it.train} was cancelled", "${tt.train(it.train)?.name ?: it.train} டிக்கெட் ரத்தானது"), t("The alarm for ${stations.name(it.plan.stop)} is still on. Tap to look at it.", "${stations.name(it.plan.stop)} அலாரம் இன்னும் இயங்குகிறது. பார்க்கத் தட்டவும்.")) }
+        // The alarm belongs to one run and one stop. When the ticket now says something else, only its owner knows which is right.
+        else if (was != null && !t.cancelled) trips.value.on(was.train, was.day?.let { startOf(was.train!!, was.from, it, was.dep).toString() } ?: "")?.takeIf { it.on && !it.rang && (it.train != t.train || it.start != t.day?.let { d -> startOf(t.train!!, t.from, d, t.dep).toString() } || (it.plan.stop == was.to && t.to != was.to)) }?.let { Journeys.about(app, it, t("Your ticket has changed", "உங்கள் டிக்கெட் மாறியுள்ளது"), t("The alarm is still set for ${stations.name(it.plan.stop)} on ${tt.train(it.train)?.name ?: it.train}. Tap to look at it.", "அலாரம் இன்னும் ${tt.train(it.train)?.name ?: it.train}, ${stations.name(it.plan.stop)} நிலையத்திற்கே உள்ளது. பார்க்கத் தட்டவும்.")) }
+        // A cancellation announced before the ticket was here counts too, so everything is read once more.
+        if (t.complete && !t.cancelled) scope.launch { if (tt.train(t.train).let { x -> x == null || x.index(t.from ?: "") < 0 || x.index(t.to ?: "") < 0 }) schedule(t.train!!, true); again() }
+    }
+    /** Reads every notice once more, for whatever has just been added. */
+    suspend fun again() { lookAgain(); sync() }
+    suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); renew("watch", Watch.serializer(), watches); scope.launch { fillBooks(); again() } }
     private val fresh = java.util.concurrent.atomic.AtomicInteger()
     /** Everything the server still has is read once more, for a new watch or a new server. A question already on its way may not undo this. */
     suspend fun lookAgain() { fresh.incrementAndGet(); remember { it.copy(cursor = null) } }
@@ -189,7 +220,7 @@ object Repo {
 
     suspend fun live(no: String, start: LocalDate? = null): Got<Live> {
         val r = soon("/v1/live/$no" + (start?.let { "?date=$it" } ?: ""), Live.serializer(), 60)
-        if (r is Ok) { lives.value = lives.value + (no to r.kept); put("live", no, Kept.serializer(Live.serializer()), r.kept); heard(no, r.kept.data); take(listOfNotNull(LiveEvents.of(r.kept))) }; return r
+        if (r is Ok) { lives.value = lives.value + (no to r.kept); put("live", no, Kept.serializer(Live.serializer()), r.kept); heard(no, r.kept); take(listOfNotNull(LiveEvents.of(r.kept))) }; return r
     }
     /** From the phone first, then the server. A fetched timetable is kept so it works offline. */
     suspend fun schedule(no: String, renew: Boolean = false): Got<Train> {
@@ -202,13 +233,15 @@ object Repo {
     private val going: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     /** Every stop of a train, from the server, kept for use without internet. An alarm that was set by the printed times moves to the newer ones. */
     private suspend fun full(no: String): Got<Train> {
-        val r = soon("/v1/schedule/$no", Train.serializer(), 3600); if (r !is Ok || r.kept.data.stops.size < 2) return r
+        val r = soon("/v1/schedule/$no", Train.serializer(), 3600); if (r is No && r.kind == "not_found") nobody(no, true); if (r !is Ok || r.kept.data.stops.size < 2) return r; nobody(no, false)
         if (needed(no, r.kept.data)) return r
         val book = tt.train(no) != null && thin(no); keepTrain(r.kept.data.copy(src = r.kept.source.id)); if (book) rearm(setOf(no)); return r
     }
+    /** Remembers which train numbers no service knows any more. A new timetable gives many trains another number, and an alert for the old one would never come. */
+    private suspend fun nobody(no: String, none: Boolean) { val had = memory.value.unknown; if (none != (no in had) || none) remember { m -> m.copy(unknown = if (none) (m.unknown + (no to now().ist().toLocalDate().toString())).entries.toList().takeLast(40).associate { it.toPair() } else m.unknown - no) } }
     /** A list without the station of an alarm that is set would silence that alarm, so the list it was set by stays until the journey is over. */
     private fun needed(no: String, new: Train?): Boolean { val had = tt.train(no) ?: return false; return trips.value.any { t -> t.train == no && t.on && !t.rang && listOf(t.from, t.to, t.plan.stop).any { had.index(it) >= 0 && (new == null || new.index(it) < 0) } } }
-    private fun rearm(nos: Set<String>) { for (t in trips.value) if (t.train in nos && t.on && !t.rang && !t.tracking) io.github.vikramma27.railcomet.trip.Journeys.arm(app, t) }
+    private fun rearm(nos: Set<String>) { for (t in trips.value) if (t.train in nos && t.on && !t.rang && !t.tracking) Journeys.arm(app, t) }
     /** True when nothing is known about a train's stops, or only what the printed book says. */
     private fun thin(no: String) = tt.train(no)?.let { Timetable.edition(it) != null } ?: true
     suspend fun keepTrain(raw: Train) = keepTrains(listOf(raw))
@@ -251,7 +284,7 @@ object Repo {
     /** Without a connection the last known list stays, and the page marks it as offline. */
     suspend fun checkHealth(): Got<Healths> { val r = ask("/v1/health", Healths.serializer()); if (!(r is No && r.offline && health.value is Ok)) health.value = r; return r }
     /** The answer takes a while. A ticket that was changed or deleted meanwhile stays that way. */
-    suspend fun checkTicket(t: Ticket): Got<Pnr> { val r = pnr(t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை."))); if (r is Ok) read("ticket", t.id, Ticket.serializer())?.takeIf { it.pnr == t.pnr }?.let { saveTicket(applied(it, r.kept)) }; return r }
+    suspend fun checkTicket(t: Ticket): Got<Pnr> { val r = pnr(t.pnr ?: return No("bad_request", t("This ticket has no PNR.", "இந்த டிக்கெட்டில் PNR இல்லை."))); if (r is Ok) changeTicket(t.id) { if (it.pnr == t.pnr) applied(it, r.kept) else it }; return r }
     fun applied(x: Ticket, k: Kept<Pnr>): Ticket = x.checked(k.data, k.at, k.source.name)
 
     fun route(x: Train): Route? = route(x.stops.map { it.c })
@@ -263,12 +296,30 @@ object Repo {
     // ---- What the owner cares about most right now
     data class Mine(val train: String, val start: LocalDate, val from: String?, val to: String?, val ticket: Ticket?, val trip: Trip?)
     /** The day the train leaves its first station, worked out from the day the owner boards. */
-    fun startOf(no: String, from: String?, day: LocalDate): LocalDate = day.minusDays(((tt.train(no)?.stop(from ?: "")?.at ?: 0) / 1440).toLong())
+    fun startOf(no: String, from: String?, day: LocalDate, dep: String? = null): LocalDate = starts(no, from, day, dep) ?: day
+    /** The same, but null when it cannot be known for certain. A train that is on its way for more than one day may have left the day before, and an alarm set for the wrong run would ring a day late. */
+    fun starts(no: String?, from: String?, day: LocalDate, dep: String? = null): LocalDate? {
+        val x = tt.train(no) ?: return null; x.stop(from ?: "")?.at?.let { return day.minusDays((it / 1440).toLong()) }; val a = x.stops.firstOrNull()?.at ?: return null; val z = x.stops.last().at ?: return null; if (z < 1440) return day
+        // The time on the ticket often fits only one of the days.
+        val m = dep?.split(':')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }?.let { it[0] * 60 + it[1] } ?: return null; return (0..z / 1440).filter { it * 1440 + m in a..z }.singleOrNull()?.let { day.minusDays(it.toLong()) }
+    }
+    /** The ticket for this very run of a train. Without a day, the next one. Two tickets for the same train on two days are two journeys. */
+    fun ticketOn(no: String?, start: String? = null, l: List<Ticket> = tickets.value): Ticket? { val mine = l.filter { it.train == no && !it.cancelled && it.day != null }.sortedBy { it.seat == null }; val old = now().ist().toLocalDate().minusDays(3)
+        return if (start != null) mine.firstOrNull { startOf(no!!, it.from, it.day!!, it.dep).toString() == start } else mine.filter { !it.day!!.isBefore(old) }.minByOrNull { it.date!! } }
+    /** What is really looked out for: the owner's own list, and by itself the very run of every ticket and every journey with an alarm. */
+    fun watched(): List<Watch> {
+        val out = ArrayList(watches.value); val old = now().ist().toLocalDate().minusDays(4); val late = settings.value.delayMin
+        for (t in tickets.value) { val d = t.day ?: continue; if (t.cancelled || !t.complete || d.isBefore(old)) continue
+            // As long as the first day is not certain, every day it can be counts.
+            val days = starts(t.train, t.from, d, t.dep)?.let { listOf(it) } ?: (0L..(tt.train(t.train)?.stops?.lastOrNull()?.at ?: 0) / 1440).map { d.minusDays(it) }
+            for (s in days) out += Watch("ticket:${t.id}:$s", WatchType.TRAIN, t.train, from = t.from, to = t.to, on = s.toString(), delayMin = late) }
+        for (t in trips.value) if (t.on) out += Watch("trip:${t.id}", WatchType.TRAIN, t.train, from = t.from, to = t.plan.stop, on = t.start, delayMin = late); return out
+    }
     fun mine(now: Instant = now()): Mine? {
         val today = now.ist().toLocalDate(); val l = ArrayList<Pair<Instant, Mine>>()
         fun add(m: Mine) { val x = tt.train(m.train); val zero = m.start.atStartOfDay(IST).toInstant(); val leave = x?.stop(m.from ?: "")?.at?.let { zero.plusSeconds(it * 60L) } ?: zero; val end = (x?.stop(m.to ?: "")?.arr ?: x?.stops?.lastOrNull()?.arr)?.let { zero.plusSeconds((it + (lives.value[m.train]?.data?.delayMin ?: 0) + 90) * 60L) } ?: m.start.plusDays(1).atStartOfDay(IST).toInstant(); if (end.isAfter(now)) l += leave to m }
-        for (t in trips.value) add(Mine(t.train, LocalDate.parse(t.start), t.from, t.to, tickets.value.firstOrNull { it.train == t.train && !it.cancelled && it.day != null && startOf(t.train, it.from, it.day!!).toString() == t.start }, t))
-        for (t in tickets.value) if (!t.cancelled && t.complete && t.day != null) { val s = startOf(t.train!!, t.from, t.day!!); if (l.none { it.second.train == t.train && it.second.start == s }) add(Mine(t.train!!, s, t.from, t.to, t, null)) }
+        for (t in trips.value) add(Mine(t.train, LocalDate.parse(t.start), t.from, t.to, ticketOn(t.train, t.start), t))
+        for (t in tickets.value) if (!t.cancelled && t.complete && t.day != null) { val s = startOf(t.train!!, t.from, t.day!!, t.dep); if (l.none { it.second.train == t.train && it.second.start == s }) add(Mine(t.train!!, s, t.from, t.to, t, null)) }
         l.minByOrNull { it.first }?.let { return it.second }
         val w = watches.value.filter { it.type == WatchType.TRAIN && !it.muted }.sortedByDescending { it.pinned }.firstOrNull { tt.train(it.train) != null } ?: return null; val x = tt.train(w.train)!!; return Mine(x.no, Status.run(x, now).let { if (it.isBefore(today.minusDays(4))) today else it }, x.stops.first().c, x.stops.last().c, null, null)
     }
@@ -299,7 +350,7 @@ object Repo {
     /** Every train seen on a station's board is remembered for that station. */
     private suspend fun seenAt(c: String, b: Board) { if (watches.value.none { it.type == WatchType.STATION && it.station == c }) return; val now = Instant.now().toString(); val had = books[c] ?: Book(); val n = had.copy(seen = had.seen + b.rows.associate { it.trainNo to now }); books[c] = n; put("book", c, Book.serializer(), n) }
     /** The trips that are on use the newest known lateness for their timetable alarm. */
-    private suspend fun heard(no: String, l: Live) { for (t in trips.value) if (t.train == no && t.on && !t.rang && !t.tracking && (l.startDate == null || l.startDate == t.start) && l.delayMin != null && l.delayMin != t.delay) changeTrip(t.id) { if (it.tracking) it else it.copy(delay = l.delayMin!!.coerceAtLeast(0)) }?.let { io.github.vikramma27.railcomet.trip.Journeys.arm(app, it) } }
+    private suspend fun heard(no: String, k: Kept<Live>) { val l = k.data; val at = (instant(l.reportedAt)?.takeIf { it.isBefore(k.time) } ?: k.time).toString(); for (t in trips.value) if (t.train == no && t.on && !t.rang && !t.tracking && (l.startDate == null || l.startDate == t.start) && l.delayMin != null) changeTrip(t.id) { if (it.tracking) it else it.copy(delay = l.delayMin!!.coerceAtLeast(0), delayAt = at) }?.let { Journeys.arm(app, it) } }
     /** Reads the railway's own words: the server passes them on untouched. */
     private val notices by lazy { NoticeParser(stations) }
     /** Fetches what is new and tells the owner about what matters. Safe to call at any time and from anywhere. */
@@ -321,14 +372,22 @@ object Repo {
     private suspend fun take(e: List<RailEvent>) { if (e.isNotEmpty()) syncLock.withLock { withContext(NonCancellable) { tell(e) } } }
     /** Station and route watches need a train's stops. Only trains known to use a watched place, or named after one, are looked up. */
     private suspend fun needTrains(e: List<RailEvent>): Set<String> {
-        val w = watches.value.filter { !it.muted }; val want = w.mapNotNull { it.train }.toSet() + books.values.flatMap { it.legs.keys + it.seen.keys }; val names = w.flatMap { listOfNotNull(it.station, it.from, it.to) }.distinct().mapNotNull { stations[it]?.name?.lowercase()?.takeIf { n -> n.length > 3 } }
-        val nos = e.filter { it.trainNo != null && thin(it.trainNo!!) && it.days.let { d -> d.isEmpty() || d.any { x -> !x.isBefore(now().ist().toLocalDate().minusDays(1)) } } && (it.trainNo in want || (it.trainName + " " + it.original).lowercase().let { s -> names.any { n -> n in s } }) }.map { it.trainNo!! }.distinct().sortedBy { if (it in want) 0 else 1 }.take(10); return nos.filter { (full(it) as? No)?.offline == true }.toSet()
+        val w = watches.value.filter { !it.muted }; val want = watched().filter { !it.muted }.mapNotNull { it.train }.toSet() + books.values.flatMap { it.legs.keys + it.seen.keys }; val names = w.flatMap { listOfNotNull(it.station, it.from, it.to) }.distinct().mapNotNull { stations[it]?.name?.lowercase()?.takeIf { n -> n.length > 3 } }
+        val nos = e.filter { it.trainNo != null && thin(it.trainNo!!) && it.days.let { d -> d.isEmpty() || d.any { x -> !x.isBefore(now().ist().toLocalDate().minusDays(1)) } } && (it.trainNo in want || (it.trainName + " " + it.original).lowercase().let { s -> names.any { n -> n in s } }) }.map { it.trainNo!! }.distinct().sortedBy { if (it in want) 0 else 1 }
+        // In a cyclone a hundred trains can be cancelled at once. Ten are asked about each time; the others wait their turn and are not lost. A train no service knows is not asked for again.
+        val wait = LinkedHashSet<String>(); for ((i, no) in nos.withIndex()) { if (i >= 10) { wait += nos.drop(i); break }; val r = full(no); if (r is No && r.kind !in setOf("not_found", "bad_data")) { wait += nos.drop(i); break } }; return wait
     }
     private suspend fun tell(events: List<RailEvent>) {
-        if (events.isEmpty()) return; val shown = list("news", NewsItem.serializer()).filter { it.official }.toMutableList(); for (n in events.mapNotNull { News.original(it) }) if (shown.none { it.id != n.id && News.twin(it, n) }) { shown += n; put("news", n.id, NewsItem.serializer(), n) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
-        for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, watches.value, known.values, now, settings.value.quiet) ?: continue; known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); val was = out.firstOrNull { it.alert.key == d.alert.key }; if (was != null) out -= was; out += if (was == null) d else d.copy(notify = d.notify || was.notify, sound = d.sound || was.sound) }
+        if (events.isEmpty()) return; val shown = list("news", NewsItem.serializer()).filter { it.official }.toMutableList(); for (n in events.mapNotNull { News.original(it) }) if (shown.none { it.id != n.id && News.twin(it, n) }) { shown += n; put("news", n.id, NewsItem.serializer(), n) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now(); val all = watched(); val redo = LinkedHashSet<String>(); val off = LinkedHashSet<Int>()
+        for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, all, known.values, now, settings.value.quiet) ?: continue
+            // An alert can lose some of its days to a newer word, or all of them.
+            for (k in d.gone) { known.remove(k)?.let { off += it.notif }; items.drop("alert", k); out.removeAll { it.alert.key == k } }; for (a in d.rest) { known[a.key] = a; put("alert", a.key, Alert.serializer(), a); redo += a.key; val i = out.indexOfFirst { it.alert.key == a.key }; if (i >= 0) out[i] = out[i].copy(alert = a) }; if (d.fresh) redo += d.alert.key
+            known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); val was = out.firstOrNull { it.alert.key == d.alert.key }; if (was != null) out -= was; out += if (was == null) d else d.copy(notify = d.notify || was.notify, sound = d.sound || was.sound) }
         renew("alert", Alert.serializer(), alerts); val news = out.filter { it.notify }; val sum = eng.summary(news)
+        off -= known.values.map { it.notif }.toSet(); off.forEach { Notify.cancel(app, it) }
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
+        // What is still on the lock screen must not go on saying something that is no longer true.
+        val said = news.map { it.alert.key }.toSet(); for (k in redo) if (k !in said) known[k]?.let { Notify.again(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
     }
     /** A public post of Southern Railway's General Manager, as the X app showed it. Read with the same strict rules as a press notice. It comes only once, so it is written down before anything else. */
@@ -350,10 +409,11 @@ object Repo {
         var used = 0; val now = now(); fun old(at: String?) = (instant(at)?.let { now.epochSecond - it.epochSecond } ?: Long.MAX_VALUE) > 40 * 60
         val done = HashSet<String>()
         // A journey that is on comes first: its alarm depends on the lateness.
-        for (t in trips.value.filter { it.on && !it.rang && !it.tracking }) { if (used >= limit || memory.value.autoUsed + used >= AUTO) break; val x = tt.train(t.train) ?: continue; val s = statusOf(x, LocalDate.parse(t.start), now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }
+        val day = now.ist().toLocalDate(); val runs = trips.value.filter { it.on && !it.rang && !it.tracking }.map { it.train to LocalDate.parse(it.start) } + tickets.value.filter { !it.cancelled && it.complete && it.day != null }.map { it.train!! to startOf(it.train!!, it.from, it.day!!, it.dep) }.filter { it.second in day.minusDays(4)..day.plusDays(1) }.sortedBy { it.second }
+        for ((no, start) in runs.distinct()) { if (used >= limit || memory.value.autoUsed + used >= AUTO) break; val x = tt.train(no) ?: continue; val s = statusOf(x, start, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }
         for (w in watches.value.filter { !it.muted && it.type != WatchType.SPECIALS }.sortedByDescending { it.pinned }) {
             if (used >= limit) break; if (memory.value.autoUsed + used >= AUTO) { if (!memory.value.autoFull) remember { it.copy(autoFull = true) }; break }
-            if (w.type == WatchType.TRAIN) { val x = tt.train(w.train) ?: (schedule(w.train!!) as? Ok)?.kept?.data ?: continue; val s = statusOf(x, null, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }
+            if (w.type == WatchType.TRAIN) { if (memory.value.unknown[w.train] == today) continue; val x = tt.train(w.train) ?: (schedule(w.train!!) as? Ok)?.kept?.data ?: continue; val s = statusOf(x, null, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }
             else { val c = (if (w.type == WatchType.ROUTE) w.from else w.station) ?: continue; val h = now.ist().hour; if (h in 4..23 && done.add(c) && old(items.get("board", c)?.let { Instant.ofEpochMilli(it.at).toString() })) { board(c); used++ } }
         }
         if (used > 0) remember { it.copy(autoUsed = it.autoUsed + used) }; return used
@@ -369,7 +429,12 @@ object Repo {
     suspend fun restore(file: ByteArray, pw: CharArray): Int? = withContext(Dispatchers.Default) {
         val p = Vault.unpack(file, pw)?.let { runCatching { J.decodeFromString(Pack.serializer(), it.toString(Charsets.UTF_8)) }.getOrNull() } ?: return@withContext null
         p.files.forEach { (id, b) -> if (id.matches(Regex("[A-Za-z0-9-]{1,80}"))) Vault.save(app, id, android.util.Base64.decode(b, android.util.Base64.NO_WRAP)) }
-        val allowed = setOf("watch", "ticket", "paper", "trip", "recent", "mast", "train"); items.put(p.items.filter { it.first in allowed }.map { Item(it.first, it.second, it.third, System.currentTimeMillis()) })
-        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> set { o -> n.copy(phone = o.phone, server = o.server, token = o.token, welcomed = true, autostart = o.autostart) } } }; tt.plus(list("train", Train.serializer())); table.value++; heard(); Push.start(app); p.items.size
+        val allowed = setOf("watch", "ticket", "paper", "trip", "recent", "mast", "train"); val now = System.currentTimeMillis(); val had = setOf("trip", "train", "mast").associateWith { k -> items.all(k).map { it.id }.toSet() }
+        // What this phone knows may be newer than the file: a chart that came yesterday, a journey under way, a fuller list of stops. The file only fills in what is missing.
+        items.put(p.items.filter { it.first in allowed && it.first != "ticket" && it.second !in had[it.first].orEmpty() }.mapNotNull { (k, id, json) -> if (k != "trip") Item(k, id, json, now) else decode(Trip.serializer(), json)?.let { Item(k, id, J.encodeToString(Trip.serializer(), it.copy(tracking = false)), now) } })
+        withTickets { l -> for (x in p.items.filter { it.first == "ticket" }.mapNotNull { decode(Ticket.serializer(), it.third) }) { val mine = l.firstOrNull { it.id == x.id || (x.pnr != null && it.pnr == x.pnr) }; val n = if (mine == null) x else TicketReader.merge(x, mine).copy(id = mine.id, pdf = mine.pdf ?: x.pdf); put("ticket", n.id, Ticket.serializer(), n) } }
+        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> set { o -> n.copy(phone = o.phone, server = o.server, token = o.token, welcomed = true, autostart = o.autostart) } } }; tt.plus(list("train", Train.serializer())); table.value++; heard(); renew("watch", Watch.serializer(), watches); renew("ticket", Ticket.serializer(), tickets); renew("trip", Trip.serializer(), trips); Push.start(app)
+        // The alarms of the journeys in the file are set on this phone too, and every notice is read again for them.
+        Journeys.rearm(app); scope.launch { again() }; p.items.size
     }
 }

@@ -41,13 +41,21 @@ class Server(base: String, internal val token: String) {
                 if (body != null) { c.doOutput = true; c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(body.toString().toByteArray()) } }
                 val code = c.responseCode; val text = (if (code < 400) c.inputStream else c.errorStream)?.use { it.readBytes().toString(Charsets.UTF_8) } ?: ""
                 if (code == 401) return@withContext No("key", t("The server did not let this phone in. Railcomet tries again by itself.", "சர்வர் இந்த மொபைலை அனுமதிக்கவில்லை. Railcomet தானாக மீண்டும் முயலும்."))
-                val o = J.parseToJsonElement(text).jsonObject; val server = instant(o["serverTime"]?.jsonPrimitive?.content)
+                // Cloudflare itself answers with a page of its own when the free allowance of the day is used up.
+                val o = runCatching { J.parseToJsonElement(text).jsonObject }.getOrNull() ?: return@withContext if (code == 429) No("quota", t("The free allowance of Railcomet's server is used up for today. It starts again at 5:30 in the morning.", "Railcomet சர்வரின் இன்றைய இலவச அளவு முடிந்தது. காலை 5:30 மணிக்கு மீண்டும் தொடங்கும்.")) else if (code >= 400) No("down", t("The server had a problem.", "சர்வரில் சிக்கல்.")) else unread()
+                val server = instant(o["serverTime"]?.jsonPrimitive?.content)
                 if (o["ok"]?.jsonPrimitive?.content != "true") return@withContext No(o["error"]?.jsonPrimitive?.content ?: "down", o["message"]?.jsonPrimitive?.content ?: t("The server had a problem.", "சர்வரில் சிக்கல்."))
                 val src = (o["source"] as? JsonObject)?.let { Source(it["id"]!!.jsonPrimitive.content, it["name"]!!.jsonPrimitive.content, J.decodeFromJsonElement(Label.serializer(), it["label"]!!)) } ?: Source("server", t("Railcomet's server", "Railcomet சர்வர்"), Label.THIRD_PARTY)
                 Ok(Kept(J.decodeFromJsonElement(type, o["data"]!!), src, o["fetchedAt"]?.jsonPrimitive?.content ?: Instant.now().toString()), server)
             } finally { c.disconnect() }
-        } catch (e: java.io.IOException) { No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை.")) }
+        } catch (e: java.io.IOException) { lost(e) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (e: Exception) { No("bad_data", t("The answer could not be read, so it is not shown.", "பதிலைப் படிக்க முடியவில்லை, எனவே காட்டப்படவில்லை.")) }
+        catch (e: Exception) { unread() }
+    }
+    companion object {
+        private fun unread() = No("bad_data", t("The answer could not be read, so it is not shown.", "பதிலைப் படிக்க முடியவில்லை, எனவே காட்டப்படவில்லை."))
+        /** A phone whose date is months off takes every safe connection for a false one. "No connection" would send its owner looking in the wrong place. */
+        fun lost(e: java.io.IOException): No = if (generateSequence<Throwable>(e) { it.cause }.take(10).any { it is java.security.cert.CertificateNotYetValidException || it is java.security.cert.CertificateExpiredException }) No("clock", t("The date on this phone is wrong, so no safe connection is possible. Set date and time to automatic in the phone's settings.", "இந்த மொபைலின் தேதி தவறு; எனவே பாதுகாப்பான இணைப்பு இயலாது. மொபைல் அமைப்பில் தேதி, நேரத்தைத் தானியங்கியாக்கவும்."))
+            else No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை."))
     }
 }

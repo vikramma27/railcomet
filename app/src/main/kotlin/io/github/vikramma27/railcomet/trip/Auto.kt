@@ -15,6 +15,8 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import io.github.vikramma27.railcomet.data.Repo
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import railcomet.core.TicketReader
 import java.time.Instant
@@ -40,12 +42,15 @@ object Auto {
     const val OLD = "io.github.vikramma27.railcomet.addon"
     /** Whose notifications are looked at. The phone tests put their own name here. */
     @Volatile var apps = Pass.X
+    /** The booking and its first change can arrive in the same second. One after the other, the change finds its ticket. */
+    private val turn = Mutex()
     fun sms(c: Context) = c.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED
     fun posts(c: Context): Boolean { val me = ComponentName(c, PostListener::class.java); return if (Build.VERSION.SDK_INT >= 27) c.getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(me) else Settings.Secure.getString(c.contentResolver, "enabled_notification_listeners").orEmpty().split(':').any { ComponentName.unflattenFromString(it) == me } }
     fun has(c: Context, pkg: String) = runCatching { c.packageManager.getPackageInfo(pkg, 0) }.isSuccess
     /** [passed] is true for a message that did not come from the railway. An unknown booking is only added when the message says everything about it. */
-    suspend fun ticket(text: String, passed: Boolean = false) { Repo.ready.await(); val l = TicketReader(Repo.stations).all(text, if (passed) "forwarded" else "sms", Instant.now()).filter { x -> val old = Repo.tickets.value.firstOrNull { it.pnr == x.pnr }; if (old != null) !passed else x.complete && !x.cancelled && !x.doubt && x.riders.isNotEmpty() }
-        if (l.isEmpty()) return; for (x in l) Importer.add(x, null, x.from_); Repo.remember { it.copy(smsAt = Instant.now().toString()) } }
+    suspend fun ticket(text: String, passed: Boolean = false) = turn.withLock { Repo.ready.await(); val saved = Repo.withTickets { it }; val l = TicketReader(Repo.stations).all(text, if (passed) "forwarded" else "sms", Instant.now()).filter { x -> val old = saved.firstOrNull { it.pnr == x.pnr }; if (old != null) !passed else !x.cancelled && !x.doubt && if (passed) x.complete && x.riders.isNotEmpty() else x.train != null && x.date != null }
+        // What the railway itself writes about a booking is kept even when a part is missing. The ticket then says what to fill in.
+        if (l.isEmpty()) return@withLock; for (x in l) Importer.add(x, null, x.from_); Repo.remember { it.copy(smsAt = Instant.now().toString()) } }
     suspend fun post(text: String, at: Instant) { Repo.ready.await(); Repo.remember { it.copy(postAt = Instant.now().toString()) }; Repo.post(text, at) }
 }
 

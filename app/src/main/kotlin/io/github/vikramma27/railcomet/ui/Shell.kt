@@ -236,7 +236,7 @@ class Panel(private val scope: CoroutineScope) {
 fun dive(i: Int) {
     val m = Repo.mine(); when (i) { 0 -> Nav.go(Page(P.HOME)); 1 -> go(P.ROUTE, Nav.route.first, Nav.route.second)
         2 -> { val n = Nav.train ?: m?.train; if (n != null) go(P.TRAIN, n, if (n == m?.train) m.start.toString() else null) else go(P.SEARCH) }
-        3 -> { val n = Nav.train ?: m?.train; go(P.PLATFORM, Nav.station ?: (if (n != null && n == m?.train) m.from else null) ?: Repo.tt.train(n)?.stops?.firstOrNull()?.c ?: Nav.route.first, n) }
+        3 -> { val n = Nav.train ?: m?.train; go(P.PLATFORM, Nav.station ?: (if (n != null && n == m?.train) m.from else null) ?: Repo.tt.train(n)?.stops?.firstOrNull()?.c ?: Nav.route.first, n, m?.start?.toString()?.takeIf { n == m.train }) }
         else -> go(P.TICKETS) }
 }
 
@@ -249,6 +249,8 @@ fun dive(i: Int) {
 }
 @Composable private fun Ringing(ui: Ui, r: RingService.Ring) = Words(if (r.test) t("Alarm test", "அலாரம் சோதனை") else t("Wake up", "எழுந்திருங்கள்"), Color(0xffffdf9c), ui.still) {
     if (!r.test) Txt(if (r.km != null) t("${r.to} is ${r.km.toInt()} km away", "${r.to} இன்னும் ${r.km.toInt()} கி.மீ.") else t("${r.to} is near", "${r.to} அருகில்"), size = 22f, w = 700, c = Color.White); val more = listOfNotNull(r.min?.takeIf { it < 600 }?.let { t("About ${it.toInt()} min", "சுமார் ${it.toInt()} நிமிடம்") }, r.coach?.let { t("Coach $it", "பெட்டி $it") }).joinToString(". "); if (more.isNotEmpty()) Txt(more, Modifier.padding(top = 5.dp), 17f, c = Color(0xffe3ebf7)); Txt(r.why, Modifier.padding(top = 5.dp), 15.5f, c = Color(0xffc4d1e4)); White(t("Stop the alarm", "அலாரத்தை நிறுத்து")) { RingService.stop(ui.act) }
+    // It went by the clock or by a mast and may be early. Whoever is awake now can go on sleeping for a while.
+    r.later?.let { n -> White(t("Ring again in $n minutes", "$n நிமிடத்தில் மீண்டும் ஒலி"), true) { val id = r.trip; RingService.stop(ui.act); if (id != null) ui.run { Journeys.later(ui.act.applicationContext, id, n) } } }
 }
 @Composable private fun White(s: String, alt: Boolean = false, go: () -> Unit) { val src = remember { MutableInteractionSource() }; Box(Modifier.fillMaxWidth().padding(top = 12.dp).give(src).heightIn(min = 54.dp).clip(RoundedCornerShape(27.dp)).background(if (alt) Color.Transparent else Color.White).border(2.dp, if (alt) Color(0x8cffffff) else Color.White, RoundedCornerShape(27.dp)).clickable(src, LocalIndication.current, role = Role.Button, onClick = go).padding(14.dp, 10.dp), Alignment.Center) { Txt(s, size = 17f, w = 700, c = if (alt) Color.White else Color(0xff0b1422)) } }
 @Composable private fun Words(word: String, c: Color, still: Boolean, rest: @Composable ColumnScope.() -> Unit) {

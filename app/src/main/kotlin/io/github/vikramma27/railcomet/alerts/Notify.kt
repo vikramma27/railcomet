@@ -67,9 +67,11 @@ object Notify {
         return b.build()
     }
     fun alert(c: Context, d: Decision) = post(c, d.alert.notif, build(c, d, inside(c, d)))
-    /** Many at once, as in a cyclone, make one notification with a list. */
+    /** New words for a notification that is still on the screen, without a sound. One that was swiped away stays away. */
+    fun again(c: Context, a: Alert) { if (c.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == a.notif && it.tag == null }) post(c, a.notif, build(c, Decision(a, false, false, "again"), true)) }
+    /** Many at once, as in a cyclone, make one notification with a list. The single ones it stands for go away, or an old "cancelled" would stay beside "runs again". */
     fun summary(c: Context, title: String, l: List<Decision>) {
-        val s = NotificationCompat.InboxStyle(); l.take(6).forEach { s.addLine(it.alert.title) }; if (l.size > 6) s.setSummaryText(t("and ${l.size - 6} more", "மேலும் ${l.size - 6}")); val top = l.maxByOrNull { it.alert.source.label == Label.OFFICIAL }!!.alert
+        l.forEach { cancel(c, it.alert.notif) }; val s = NotificationCompat.InboxStyle(); l.take(6).forEach { s.addLine(it.alert.title) }; if (l.size > 6) s.setSummaryText(t("and ${l.size - 6} more", "மேலும் ${l.size - 6}")); val top = l.maxByOrNull { it.alert.source.label == Label.OFFICIAL }!!.alert
         val quiet = inside(c, l.firstOrNull { it.sound } ?: l.first()); post(c, SUMMARY, base(c, if (l.any { it.sound }) URGENT else HUSH).setSilent(quiet).setContentTitle(title).setContentText(Age.source(top.source, instant(top.eventAt), Repo.now())).setStyle(s).setContentIntent(open(c, "alerts")).setAutoCancel(true).build())
     }
     fun test(c: Context) = post(c, TEST, base(c, URGENT).setContentTitle(t("Test alert", "சோதனை அறிவிப்பு")).setContentText(t("Alerts reach this phone.", "அறிவிப்புகள் இந்த மொபைலை அடைகின்றன.")).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
@@ -79,14 +81,22 @@ object Notify {
     fun lost(c: Context) = care(c, again(), gone())
     fun care(c: Context, text: String, title: String = t("Railcomet needs a look", "Railcomet கவனம் தேவை")) = post(c, HEALTH, base(c, CARE).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
 
-    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, LINK, CLOCK, UNUSED, SEEN, NONE }
+    /** Do Not Disturb can silence alarms too: always in total silence, and otherwise when alarms are not among its exceptions. */
+    fun silenced(c: Context): Boolean { val m = c.getSystemService(NotificationManager::class.java); val f = m.currentInterruptionFilter; return f == NotificationManager.INTERRUPTION_FILTER_NONE || (Build.VERSION.SDK_INT >= 30 && f == NotificationManager.INTERRUPTION_FILTER_PRIORITY && runCatching { m.consolidatedNotificationPolicy.let { it.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS == 0 } }.getOrDefault(false)) }
+    /** The first kind of alert somebody has switched off in the phone's settings. */
+    fun muted(c: Context): String? = c.getSystemService(NotificationManager::class.java).let { m -> listOf(URGENT, ALARM, LATE, NEWS).firstOrNull { m.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE } }
+    /** How much room is left for the app's data. The phone tests answer for a full phone. */
+    @Volatile var room: (Context) -> Long = { it.filesDir.usableSpace }
+    enum class Fix { NOTIFICATIONS, CHANNEL, SILENCE, STORAGE, BATTERY, EXACT, FULLSCREEN, LINK, CLOCK, UNUSED, SEEN, NONE }
     data class Problem(val title: String, val say: String, val fix: Fix, val grave: Boolean = true)
     /** What could keep an alert or an alarm from arriving, worst first. Shown in the app, because a notification could not say it. */
     fun problems(c: Context): List<Problem> {
         val m = c.getSystemService(NotificationManager::class.java); val out = ArrayList<Problem>(); val s = Repo.settings.value; val mem = Repo.memory.value
         if (Db.lost || mem.lost) out += Problem(gone(), again(), Fix.SEEN)
         if (!allowed(c) || !m.areNotificationsEnabled()) out += Problem(t("Notifications are off", "அறிவிப்புகள் அணைக்கப்பட்டுள்ளன"), t("No alert can reach you until you allow them.", "அனுமதிக்கும் வரை எந்த அறிவிப்பும் வராது."), Fix.NOTIFICATIONS)
-        else for (id in listOf(URGENT, ALARM)) if (m.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) out += Problem(t("\"${m.getNotificationChannel(id).name}\" is muted", "\"${m.getNotificationChannel(id).name}\" அமைதியாக உள்ளது"), t("These alerts will not show.", "இந்த அறிவிப்புகள் தெரியாது."), Fix.CHANNEL)
+        else for (id in listOf(URGENT, ALARM, LATE, NEWS)) if (m.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) out += Problem(t("\"${m.getNotificationChannel(id).name}\" is muted", "\"${m.getNotificationChannel(id).name}\" அமைதியாக உள்ளது"), t("These alerts will not show.", "இந்த அறிவிப்புகள் தெரியாது."), Fix.CHANNEL, id == URGENT || id == ALARM)
+        if (silenced(c)) out += Problem(t("Do Not Disturb silences alarms", "தொந்தரவு செய்யாதே அலாரத்தை அமைதியாக்குகிறது"), t("The wake-up alarm would make no sound. Allow alarms in the phone's Do Not Disturb settings, or switch it off before you sleep.", "எழுப்பும் அலாரம் ஒலிக்காது. மொபைலின் 'தொந்தரவு செய்யாதே' அமைப்பில் அலாரங்களை அனுமதிக்கவும், அல்லது தூங்கும் முன் அணைக்கவும்."), Fix.SILENCE, Repo.trips.value.any { it.on && !it.rang })
+        if (Repo.full.value || runCatching { room(c) }.getOrDefault(Long.MAX_VALUE) < 30L * 1024 * 1024) out += Problem(t("The phone's storage is full", "மொபைலின் சேமிப்பிடம் நிரம்பிவிட்டது"), t("New alerts, tickets and journeys cannot be saved until you free some space.", "இடத்தைக் காலிசெய்யும் வரை புதிய அறிவிப்புகள், டிக்கெட்டுகள், பயணங்களைச் சேமிக்க முடியாது."), Fix.STORAGE)
         if (Build.VERSION.SDK_INT in 31..32 && !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) out += Problem(t("Exact alarms are not allowed", "துல்லிய அலாரம் அனுமதிக்கப்படவில்லை"), t("The wake-up alarm could ring late.", "எழுப்பும் அலாரம் தாமதமாக ஒலிக்கலாம்."), Fix.EXACT)
         if (Build.VERSION.SDK_INT >= 34 && !m.canUseFullScreenIntent()) out += Problem(t("The alarm cannot fill the screen", "அலாரம் முழுத்திரையில் தெரியாது"), t("It still rings, but only as a notification.", "ஒலிக்கும், ஆனால் அறிவிப்பாக மட்டும்."), Fix.FULLSCREEN, false)
         if (!c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)) out += Problem(t("The battery saver can delay alerts", "பேட்டரி சேமிப்பு அறிவிப்புகளைத் தாமதிக்கலாம்"), brand(), Fix.BATTERY, false)
@@ -94,6 +104,8 @@ object Notify {
         if (s.server == null || s.token == null) Repo.shut()?.let { out += Problem(t("Not connected yet", "இன்னும் இணைக்கப்படவில்லை"), it.say, Fix.LINK) }
         else instant(mem.contact)?.let { val h = (Instant.now().epochSecond - it.epochSecond) / 3600; if (h >= 6) out += Problem(t("No word from the server for $h hours", "$h மணி நேரமாக சர்வரிடமிருந்து தகவல் இல்லை"), mem.say ?: t("New alerts may be missing.", "புதிய அறிவிப்புகள் விடுபட்டிருக்கலாம்."), Fix.NONE) }
         mem.skew?.let { out += Problem(t("This phone's clock is wrong", "இந்த மொபைலின் நேரம் தவறு"), t("It is ${kotlin.math.abs(it) / 60} min off. Railcomet uses the server's clock instead.", "${kotlin.math.abs(it) / 60} நிமிட வேறுபாடு. Railcomet சர்வரின் நேரத்தைப் பயன்படுத்துகிறது."), Fix.CLOCK, false) }
+        // A new timetable gives many trains another number. The old one goes on being watched for nothing.
+        for (no in Repo.watched().filter { !it.muted }.mapNotNull { it.train }.distinct()) if (no in mem.unknown) out += Problem(t("No service knows train $no any more", "ரயில் $no பற்றி எந்தச் சேவைக்கும் தெரியவில்லை"), t("Its number may have changed with a new timetable. Look for the train by its two stations, and watch the number you find there.", "புதிய அட்டவணையில் எண் மாறியிருக்கலாம். இரு நிலையங்களைக் கொண்டு ரயிலைத் தேடி, அங்கு காணும் எண்ணைக் கவனிக்கவும்."), Fix.NONE, false)
         if (mem.autoFull) out += Problem(t("Today's free checks are used up", "இன்றைய இலவசச் சோதனைகள் முடிந்தன"), t("Only your most important trains were checked. You can still look any train up yourself.", "முக்கிய ரயில்கள் மட்டுமே சோதிக்கப்பட்டன. நீங்களே எந்த ரயிலையும் பார்க்கலாம்."), Fix.NONE, false)
         return out
     }

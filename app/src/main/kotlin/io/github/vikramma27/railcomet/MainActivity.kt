@@ -2,7 +2,6 @@ package io.github.vikramma27.railcomet
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -53,7 +52,7 @@ class MainActivity : FragmentActivity() {
     private val save = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u -> if (u != null) made?.invoke(u); made = null }
 
     override fun onCreate(saved: Bundle?) {
-        super.onCreate(null); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; ui = Ui(this)
+        super.onCreate(null); (application as App).begin(); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; ui = Ui(this)
         // Tickets do not appear in the list of recent apps or in screen recordings.
         if (!BuildConfig.DEBUG) lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { val on = ui.open && Nav.page.p in setOf(P.TICKETS, P.TICKET, P.PAPERS, P.EDIT); if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); delay(250) } } }
         lifecycleScope.launch { Repo.ready.await(); build(); if (saved == null) handle(intent) }
@@ -73,7 +72,7 @@ class MainActivity : FragmentActivity() {
     private suspend fun handle(i: Intent) {
         i.getStringExtra("go")?.let { i.removeExtra("go"); ui.follow(it); return }
         when (i.action) {
-            Intent.ACTION_SEND -> { val (text, uri) = Importer.shared(i); i.action = null; val r = when { uri != null && (i.type ?: contentResolver.getType(uri) ?: "").startsWith("image/") -> { val e = Importer.paper(this, uri); ui.toast(e ?: t("Kept in Documents, encrypted", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது")); go(P.PAPERS); return }; uri != null -> Importer.file(this, uri); text != null -> Importer.text(text, "share"); else -> return }; imported(r) }
+            Intent.ACTION_SEND -> runCatching { val (text, uri) = Importer.shared(i); i.action = null; val r = when { uri != null && (i.type ?: contentResolver.getType(uri) ?: "").startsWith("image/") -> { val e = Importer.paper(this, uri); ui.toast(e ?: t("Kept in Documents, encrypted", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது")); go(P.PAPERS); return }; uri != null -> Importer.file(this, uri); text != null -> Importer.text(text, "share"); else -> return }; imported(r) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; android.util.Log.e("Railcomet", "a shared item could not be kept", it); ui.fail(Repo.trouble(it)) }
         }
     }
     fun imported(r: Importer.Result) = when (r) {
@@ -95,9 +94,10 @@ class MainActivity : FragmentActivity() {
     @SuppressLint("BatteryLife") fun fix(f: Notify.Fix) {
         val me = Uri.parse("package:$packageName"); val app = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me); val i = when (f) {
             Notify.Fix.NOTIFICATIONS -> { if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS) && (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) || !asked)) { asked = true; need(listOf(Manifest.permission.POST_NOTIFICATIONS)) {}; return }; Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName) }
-            Notify.Fix.CHANNEL -> { val m = getSystemService(NotificationManager::class.java); val c = listOf(Notify.URGENT, Notify.ALARM).firstOrNull { m.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE } ?: Notify.URGENT; Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, c) }
+            Notify.Fix.CHANNEL -> { val c = Notify.muted(this) ?: Notify.URGENT; Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, c) }
+            Notify.Fix.SILENCE -> Intent("android.settings.ZEN_MODE_SETTINGS"); Notify.Fix.STORAGE -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
             Notify.Fix.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me); Notify.Fix.EXACT -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me) else app; Notify.Fix.FULLSCREEN -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me) else app; Notify.Fix.CLOCK -> Intent(Settings.ACTION_DATE_SETTINGS); Notify.Fix.UNUSED -> if (Build.VERSION.SDK_INT >= 30) Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, me) else app; else -> return }
-        runCatching { startActivity(i) }.onFailure { runCatching { startActivity(app) } }
+        runCatching { startActivity(i) }.onFailure { runCatching { startActivity(if (f == Notify.Fix.SILENCE) Intent(Settings.ACTION_SOUND_SETTINGS) else app) } }
     }
     private var asked = false
     // ---- Every permission, one after another
