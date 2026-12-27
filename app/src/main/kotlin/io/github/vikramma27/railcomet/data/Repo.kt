@@ -12,7 +12,9 @@ import io.github.vikramma27.railcomet.widget.NextTrain
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -35,7 +37,7 @@ import java.util.UUID
 )
 /** What the app remembers about its own work. */
 @Serializable data class Memory(
-    val cursor: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
+    val cursor: String? = null, /** The day the owner was last told that a source needs them. */ val care: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
     val autoDay: String? = null, val autoUsed: Int = 0, val autoFull: Boolean = false, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
 )
 @Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false)
@@ -85,10 +87,16 @@ object Repo {
     private fun link(a: Context) {
         val cm = a.getSystemService(ConnectivityManager::class.java); online.value = cm.activeNetwork?.let { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } ?: false
         cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(n: Link) { val was = online.value; online.value = true; if (!was) scope.launch { sync() } }
+            private var works = true
+            override fun onAvailable(n: Link) { val was = online.value; online.value = true; if (!was) catchUp() }
             override fun onLost(n: Link) { online.value = false }
+            // On a train the phone often keeps its mast but loses the internet behind it.
+            override fun onCapabilitiesChanged(n: Link, c: NetworkCapabilities) { val now = c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED); if (now && !works && online.value) catchUp(); works = now }
         })
     }
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
+    /** The first seconds after a connection returns are shaky and often kill the first question, so this asks again until the server has answered. */
+    private fun catchUp() { val me = turn.incrementAndGet(); scope.launch { for (s in longArrayOf(0, 3, 10, 30, 60, 120)) { delay(s * 1000); if (me != turn.get() || !online.value || server() == null || sync("back") is Ok) return@launch } } }
     private fun asset(p: String) = runCatching { app.assets.open(p).use { it.readBytes().toString(Charsets.UTF_8) } }.getOrNull()
 
     // ---- Saving and reading
@@ -104,7 +112,10 @@ object Repo {
     suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }
     suspend fun saveTrip(t: Trip) = put("trip", t.id, Trip.serializer(), t)
     suspend fun saveTicket(t: Ticket) = put("ticket", t.id, Ticket.serializer(), t)
-    suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); watches.value = list("watch", Watch.serializer()); scope.launch { fillBooks(); remember { it.copy(cursor = null) }; sync() } }
+    suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); watches.value = list("watch", Watch.serializer()); scope.launch { fillBooks(); lookAgain(); sync() } }
+    private val fresh = java.util.concurrent.atomic.AtomicInteger()
+    /** Everything the server still has is read once more, for a new watch or a new server. A question already on its way may not undo this. */
+    suspend fun lookAgain() { fresh.incrementAndGet(); remember { it.copy(cursor = null) } }
 
     suspend fun masts(ids: List<String>) = items.some("mast", ids).mapNotNull { decode(Mast.serializer(), it.json) }
     suspend fun learn(id: String, lat: Double, lon: Double) { val old = read("mast", id, Mast.serializer()); put("mast", id, Mast.serializer(), Masts.learn(old, id, lat, lon, System.currentTimeMillis() / 1000)) }
@@ -211,17 +222,23 @@ object Repo {
     suspend fun sync(why: String = "app"): Got<EventPage> {
         ready.await(); if (server() == null) return unpaired; busy.value = true
         try { return syncLock.withLock {
-            var last: Got<EventPage>; var rounds = 0; val all = ArrayList<RailEvent>()
-            do { val c = memory.value.cursor; last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events; remember { it.copy(cursor = p.cursor, contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
-            needTrains(all); tell(all); last
+            val round = fresh.get(); var c = memory.value.cursor; var last: Got<EventPage>; var rounds = 0; val all = ArrayList<RailEvent>()
+            do { last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events; c = p.cursor; remember { it.copy(contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
+            // Marked as read only after the alerts are out. If Android stops the app before that, the same notices come again.
+            weigh(all) { remember { if (fresh.get() == round) it.copy(cursor = c) else it } }; last
         } } finally { busy.value = false }
     }
+    /** Raises alerts. A notice about a train whose stops could not be asked for just now is kept, and tried again next time. */
+    private suspend fun weigh(new: List<RailEvent>, done: suspend () -> Unit = {}) {
+        val kept = list("later", RailEvent.serializer()); val all = (new + kept).distinctBy { it.id }; val missing = needTrains(all)
+        withContext(NonCancellable) { tell(all); val old = now().minusSeconds(3 * 86_400L); val wait = all.filter { it.trainNo in missing && it.at.isAfter(old) }; wait.forEach { put("later", it.id, RailEvent.serializer(), it) }; kept.filter { it !in wait }.forEach { items.drop("later", it.id) }; done() }
+    }
     /** Lateness or a cancellation learnt from a live answer goes through the same rules as a notice. */
-    private suspend fun take(e: List<RailEvent>) { if (e.isNotEmpty()) syncLock.withLock { tell(e) } }
+    private suspend fun take(e: List<RailEvent>) { if (e.isNotEmpty()) syncLock.withLock { withContext(NonCancellable) { tell(e) } } }
     /** Station and route watches need a train's stops. Only trains known to use a watched place, or named after one, are looked up. */
-    private suspend fun needTrains(e: List<RailEvent>) {
+    private suspend fun needTrains(e: List<RailEvent>): Set<String> {
         val w = watches.value.filter { !it.muted }; val want = w.mapNotNull { it.train }.toSet() + books.values.flatMap { it.legs.keys + it.seen.keys }; val names = w.flatMap { listOfNotNull(it.station, it.from, it.to) }.distinct().mapNotNull { stations[it]?.name?.lowercase()?.takeIf { n -> n.length > 3 } }
-        val nos = e.filter { it.trainNo != null && tt.train(it.trainNo) == null && it.days.let { d -> d.isEmpty() || d.any { x -> !x.isBefore(now().ist().toLocalDate().minusDays(1)) } } && (it.trainNo in want || (it.trainName + " " + it.original).lowercase().let { s -> names.any { n -> n in s } }) }.map { it.trainNo!! }.distinct().sortedBy { if (it in want) 0 else 1 }.take(10); for (n in nos) schedule(n)
+        val nos = e.filter { it.trainNo != null && tt.train(it.trainNo) == null && it.days.let { d -> d.isEmpty() || d.any { x -> !x.isBefore(now().ist().toLocalDate().minusDays(1)) } } && (it.trainNo in want || (it.trainName + " " + it.original).lowercase().let { s -> names.any { n -> n in s } }) }.map { it.trainNo!! }.distinct().sortedBy { if (it in want) 0 else 1 }.take(10); return nos.filter { (schedule(it) as? No)?.offline == true }.toSet()
     }
     private suspend fun tell(events: List<RailEvent>) {
         if (events.isEmpty()) return; events.mapNotNull { News.original(it) }.forEach { put("news", it.id, NewsItem.serializer(), it) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now()
@@ -231,7 +248,7 @@ object Repo {
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
     }
     /** A public post of Southern Railway's General Manager, handed over by the add-on. Read with the same strict rules as a press notice. */
-    suspend fun post(text: String, at: Instant) { val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()); needTrains(e); take(e) }
+    suspend fun post(text: String, at: Instant) { val e = NoticeParser(stations).parse(text, Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now()); ready.await(); syncLock.withLock { weigh(e) } }
     suspend fun readAll() { for (a in alerts.value.filter { !it.read }) items.get("alert", a.key)?.let { i -> items.put(i.copy(json = J.encodeToString(Alert.serializer(), a.copy(read = true)))) } }
     /** News comes straight to the phone and is always marked unconfirmed. */
     suspend fun fetchNews(force: Boolean = false) {

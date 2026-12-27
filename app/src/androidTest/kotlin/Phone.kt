@@ -50,13 +50,13 @@ object Made {
 object Fake {
     private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); val url = "http://127.0.0.1:${socket.localPort}"
     /** ok, down, quota, key, garbage or dead */
-    @Volatile var mode = "ok"; @Volatile var skew = 0L; val asked = CopyOnWriteArrayList<String>()
+    @Volatile var mode = "ok"; @Volatile var skew = 0L; /** Questions that begin like this wait for their answer. */ @Volatile var hold: String? = null; val asked = CopyOnWriteArrayList<String>()
     var events: List<RailEvent> = emptyList(); var lives: Map<String, Live> = emptyMap(); var boards: Map<String, Board> = emptyMap(); var rakes: Map<String, Rake> = emptyMap(); var pnr: Pnr? = null; var legs: Map<String, Legs> = emptyMap(); var health = Healths(); var source = Made.RR; var trains = Made.ALL
     init { thread(isDaemon = true) { while (true) runCatching { val s = socket.accept(); thread(isDaemon = true) { runCatching { serve(s) }; runCatching { s.close() } } } } }
-    fun reset() { mode = "ok"; skew = 0; asked.clear(); events = emptyList(); lives = emptyMap(); boards = emptyMap(); rakes = emptyMap(); pnr = null; legs = emptyMap(); trains = Made.ALL; source = Made.RR
+    fun reset() { mode = "ok"; hold = null; skew = 0; asked.clear(); events = emptyList(); lives = emptyMap(); boards = emptyMap(); rakes = emptyMap(); pnr = null; legs = emptyMap(); trains = Made.ALL; source = Made.RR
         health = Healths(listOf(Health("railradar", "RailRadar", state = "ok", lastSuccess = Instant.now().minusSeconds(240).toString(), quota = Quota("month", 112, 500)), Health("irctcdev", "irctc.dev", state = "quota", message = "The free requests for today are used up"), Health("sr-press", "Southern Railway", Label.OFFICIAL, "not_configured", "Waiting for permission"), Health("railcore", "RailCore", state = "needs_attention", message = "Your key was not accepted"))) }
     private fun serve(s: Socket) {
-        if (mode == "dead") return; val r = s.getInputStream().bufferedReader(); val (_, path) = (r.readLine() ?: return).split(' '); var len = 0; while (true) { val h = r.readLine() ?: break; if (h.isEmpty()) break; if (h.startsWith("content-length:", true)) len = h.substringAfter(':').trim().toInt() }; repeat(len) { r.read() }; asked += path
+        if (mode == "dead") return; val r = s.getInputStream().bufferedReader(); val (_, path) = (r.readLine() ?: return).split(' '); var len = 0; while (true) { val h = r.readLine() ?: break; if (h.isEmpty()) break; if (h.startsWith("content-length:", true)) len = h.substringAfter(':').trim().toInt() }; repeat(len) { r.read() }; asked += path; while (hold?.let { path.startsWith(it) } == true) Thread.sleep(50); if (mode == "dead") return
         val now = Instant.now().plusSeconds(skew)
         fun ok(d: String, src: Source = source, at: Instant = now) = 200 to """{"ok":true,"serverTime":"$now","source":${J.encodeToString(Source.serializer(), src)},"fetchedAt":"$at","data":$d}"""
         fun no(code: Int, e: String, m: String) = code to """{"ok":false,"serverTime":"$now","error":"$e","message":"$m"}"""
@@ -80,7 +80,7 @@ abstract class Phone {
     val ui get() = act.ui
 
     @Before fun clean() = runBlocking {
-        Ui.quietForTests = true; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Fake.reset(); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast")) Repo.db.items().clear(k); Repo.forget()
+        Ui.quietForTests = true; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Fake.reset(); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast", "later")) Repo.db.items().clear(k); Repo.forget()
         Repo.set { Settings(server = Fake.url, token = "a-made-up-password-for-tests", news = false, phone = it.phone, theme = "day") }; Repo.remember { Memory(fresh = false, contact = Instant.now().toString(), newsAt = Instant.now().toString()) }; Repo.lives.value = emptyMap(); Repo.table.value++
         Repo.put("watch", "w-down", Watch.serializer(), Watch("w-down", WatchType.ROUTE, from = "MS", to = "MDU", pinned = true)); 
         // A new app looks for news at once, so some may still arrive after the clearing above.

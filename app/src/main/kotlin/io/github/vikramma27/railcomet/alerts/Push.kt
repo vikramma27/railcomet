@@ -4,8 +4,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -59,24 +63,27 @@ object Push {
 class PushService : FirebaseMessagingService() {
     override fun onNewToken(token: String) { Repo.scope.launch { Repo.ready.await(); Push.send(token) } }
     override fun onMessageReceived(m: RemoteMessage) {
-        // Firebase allows about 20 seconds here, which is plenty for one short question.
-        runBlocking { withTimeoutOrNull(17_000) { Repo.ready.await(); Repo.remember { it.copy(push = Instant.now().toString()) }; if (m.data["type"] == "test") { Repo.remember { it.copy(testAt = Instant.now().toString()) }; Notify.test(this@PushService) } else Repo.sync("push") } }
+        // Firebase holds the phone awake for about 20 seconds. On a slow line the work goes on after that for as long as Android lets it.
+        val job = Repo.scope.launch { Repo.ready.await(); Repo.remember { it.copy(push = Instant.now().toString()) }; if (m.data["type"] == "test") { Repo.remember { it.copy(testAt = Instant.now().toString()) }; Notify.test(this@PushService) } else Repo.sync("push") }; runBlocking { withTimeoutOrNull(17_000) { job.join() } }
     }
 }
 
 /** The safety net: looks every quarter of an hour or so even if no message arrived. */
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); return Result.success() }
-        runCatching { Repo.fillBooks() }; Repo.sync("work"); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(); return Result.success()
+        Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); whenBack(applicationContext, 0); return Result.success() }
+        runCatching { Repo.fillBooks() }; if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.settings.value.server != null) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(applicationContext); return Result.success()
     }
-    /** Tells the owner once a day at most when a source needs their help. */
-    private suspend fun health() {
-        val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (Repo.memory.value.say == "care:$today" || Repo.server() == null) return
-        Repo.checkHealth(); val bad = (Repo.health.value as? Ok)?.kept?.data?.sources?.filter { it.state == "needs_attention" } ?: return; if (bad.isEmpty()) return
-        Repo.remember { it.copy(say = "care:$today") }; Notify.care(applicationContext, bad.joinToString(". ") { "${it.name}: ${it.message ?: ""}" })
+    companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
+        /** Tells the owner once a day at most when a source needs their help. */
+        suspend fun health(c: Context) {
+            val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (Repo.memory.value.care == today || Repo.server() == null) return
+            Repo.checkHealth(); val bad = (Repo.health.value as? Ok)?.kept?.data?.sources?.filter { it.state == "needs_attention" } ?: return; if (bad.isEmpty()) return
+            Repo.remember { it.copy(care = today) }; Notify.care(c, bad.joinToString(". ") { "${it.name}: ${io.github.vikramma27.railcomet.ui.remark(it) ?: ""}" })
+        }
+        /** Looks once more as soon as there is a connection, even if Android has closed the app by then. */
+        private fun whenBack(c: Context, min: Long) { WorkManager.getInstance(c).enqueueUniqueWork("back", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<Work>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInitialDelay(min, TimeUnit.MINUTES).build()) }
     }
-    companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) } }
 }
 
 class MuteReceiver : BroadcastReceiver() {
@@ -87,6 +94,6 @@ class MuteReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) return
-        val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); withTimeoutOrNull(8_000) { Repo.sync("boot") } } finally { done.finish() } }
+        val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
     }
 }

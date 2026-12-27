@@ -21,6 +21,9 @@ Every situation in the product document has a designed state and a test. Tests e
 | Tamil, Hindi, picture or scanned notice | Keeps the original with its link, marked as not read | `tamilAndHindiStayAsTheyAre`, `aScanWithNoText` (rules) |
 | Cyclone with many cancellations | One summary instead of a flood | `cycloneMakesOneSummary` (phone), `a flood is taken in parts…` (server) |
 | Phone offline for hours | Fetches what is true now and drops what is over | `offlineForHoursThenBack` (phone) |
+| The first questions fail when the connection returns | Asks again after 3, 10, 30, 60 and 120 seconds | `offlineForHoursThenBack` (phone) |
+| Android stops the app in the middle of reading notices | Notices count as read only after their alerts are out, so they come again | `stoppedHalfwayNothingIsLost` (phone) |
+| A notice arrives but the train's stops cannot be asked for | The notice is kept and tried again for three days | `aNoticeWaitsForItsTrainWhenTheLineDrops` (phone) |
 | Late message | Shows when it happened and marks it as old | `lateNewsIsMarkedOldAndPastDaysStaySilent` (phone) |
 | Nothing heard | Never shown as "on time" | `silenceIsNeverOnTime` (rules), `longSilenceFromTheServerShows` (phone) |
 | Notifications refused or a channel muted | A clear warning in the app | `refusalsAreExplained`, `channelsSayWhenTheyAreOff` (phone) |

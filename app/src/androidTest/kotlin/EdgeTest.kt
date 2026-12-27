@@ -7,10 +7,12 @@ import android.net.Uri
 import android.os.Bundle
 import io.github.vikramma27.railcomet.alerts.MuteReceiver
 import io.github.vikramma27.railcomet.alerts.Notify
+import io.github.vikramma27.railcomet.alerts.Work
 import io.github.vikramma27.railcomet.data.*
 import io.github.vikramma27.railcomet.trip.Importer
 import io.github.vikramma27.railcomet.trip.Journeys
 import io.github.vikramma27.railcomet.ui.*
+import kotlinx.coroutines.launch
 import org.junit.Assert.*
 import org.junit.Test
 import railcomet.core.*
@@ -19,7 +21,7 @@ import java.time.Instant
 
 /** The PRD's edge cases for alerts, sources, tickets and saved data, on a real Android system. */
 class EdgeTest : Phone() {
-    private fun news(vararg e: RailEvent) { Fake.events = e.toList(); wait { Repo.remember { it.copy(cursor = null) }; Repo.sync() } }
+    private fun news(vararg e: RailEvent) { Fake.events = e.toList(); wait { Repo.lookAgain(); Repo.sync() } }
     private fun keep() = wait { Made.ALL.forEach { Repo.keepTrain(it) } }
 
     // ---- Alerts
@@ -43,7 +45,22 @@ class EdgeTest : Phone() {
         Repo.lives.value = emptyMap(); Fake.lives = emptyMap(); wait { Repo.forget(); Repo.db.items().clear("live") }; go(P.HOME); go(P.TRAIN, "12635", Made.DAY); see("timetable only", "Should be about here"); not("On time"); not("on time"); shot("state-timetable")
     }
     @Test fun everyKindOfFailureIsExplained() { open(); for ((m, say) in listOf("down" to "not answering", "quota" to "used up", "key" to "did not accept", "garbage" to "could not be read", "dead" to "No connection")) { Fake.mode = m; wait { Repo.forget() }; main { Seen.clear() }; go(P.HOME); go(P.PLATFORM, "CBE"); see(say); shot("error-$m") }; Fake.mode = "ok" }
-    @Test fun offlineForHoursThenBack() { keep(); Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("12637", "Pandian Express", "MS", "MDU", schDep = Made.ist(1300).toString(), delayMin = 0)))); wait { Repo.board("MS"); Repo.saveTicket(Made.TICKET) }; sh("cmd connectivity airplane-mode enable"); try { open(); until("offline", 100) { !Repo.online.value }; go(P.TRAIN, "12635", Made.DAY); see("Tiruch"); shot("offline-train"); main { ui.open = true }; go(P.TICKET, "t1"); see("D4", "451-2345678"); shot("offline-ticket"); go(P.HOME); shot("offline-home"); go(P.SOURCES); see("Offline") ; Fake.events = listOf(Made.event(Kind.CANCELLED, "12637"), Made.event(Kind.DELAYED, "12635", "stale-delay", delay = 30, ago = 8 * 3600)) } finally { sh("cmd connectivity airplane-mode disable") }; until("online", 100) { Repo.online.value }; until("what was missed", 30) { notes().isNotEmpty() }; Thread.sleep(500); assertEquals("only what still matters", 1, notes().size) }
+    @Test fun offlineForHoursThenBack() { keep(); Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("12637", "Pandian Express", "MS", "MDU", schDep = Made.ist(1300).toString(), delayMin = 0)))); wait { Repo.board("MS"); Repo.saveTicket(Made.TICKET) }; sh("cmd connectivity airplane-mode enable"); try { open(); until("offline", 100) { !Repo.online.value }; go(P.TRAIN, "12635", Made.DAY); see("Tiruch"); shot("offline-train"); main { ui.open = true }; go(P.TICKET, "t1"); see("D4", "451-2345678"); shot("offline-ticket"); go(P.HOME); shot("offline-home"); go(P.SOURCES); see("Offline") ; Fake.events = listOf(Made.event(Kind.CANCELLED, "12637"), Made.event(Kind.DELAYED, "12635", "stale-delay", delay = 30, ago = 8 * 3600)); Fake.mode = "dead" } finally { sh("cmd connectivity airplane-mode disable") }; until("online", 100) { Repo.online.value }; Thread.sleep(2500); assertEquals("the first questions fail", 0, notes().size); Fake.mode = "ok"; until("what was missed", 60) { notes().isNotEmpty() }; Thread.sleep(500); assertEquals("only what still matters", 1, notes().size) }
+    @Test fun aSourceThatNeedsYouIsMentionedOnceADay() { fun there() = nm.activeNotifications.any { it.id == Notify.HEALTH }
+        wait { Work.health(ctx) }; until("the notice") { there() }; nm.cancel(Notify.HEALTH); until("it to go") { !there() }; wait { Repo.sync(); Work.health(ctx) }; Thread.sleep(1200); assertFalse("not again today", there()) }
+    private fun unknown(no: String) = Train(no, "${Repo.stations["MDU"]!!.name} Night Express", "EXP", "1111111", stops = listOf(Stop("MS", null, 1200, 0.0), Stop("MDU", 1700, null, 493.0)))
+    /** A push gives the app a few seconds only. What it had not finished by then must come again. */
+    @Test fun stoppedHalfwayNothingIsLost() {
+        val x = unknown("16001"); Fake.trains = Made.ALL + x; Fake.events = listOf(Made.event(Kind.CANCELLED, x.no, name = x.name)); Fake.hold = "/v1/schedule/${x.no}"
+        val job = Repo.scope.launch { Repo.sync("push") }; until("the question about the train") { Fake.asked.any { it.startsWith("/v1/schedule/${x.no}") } }; job.cancel(); Fake.hold = null; wait { job.join() }
+        assertEquals("not told yet", 0, notes().size); assertNull("so not marked as read", Repo.memory.value.cursor); wait { Repo.sync() }; until("the alert") { notes().size == 1 }; assertEquals("9", Repo.memory.value.cursor)
+    }
+    @Test fun aNoticeWaitsForItsTrainWhenTheLineDrops() {
+        val x = unknown("16003"); Fake.trains = Made.ALL + x; Fake.hold = "/v1/schedule/${x.no}"
+        val job = Repo.scope.launch { Repo.post("Train No.${x.no} ${Repo.stations["MS"]!!.name} - ${x.name} scheduled to leave ${Repo.stations["MS"]!!.name} at 20.00 hrs on 04.01.2027 is fully cancelled.", Instant.now().minusSeconds(120)) }
+        until("the question about the train") { Fake.asked.any { it.startsWith("/v1/schedule/${x.no}") } }; Fake.mode = "dead"; Fake.hold = null; wait { job.join() }; assertEquals("nothing is known about this train yet", 0, notes().size)
+        Fake.mode = "ok"; wait { Repo.sync() }; until("the alert") { notes().size == 1 }; assertEquals("nothing is left waiting", 0, wait { Repo.db.items().count("later") })
+    }
     @Test fun wrongClockUsesTheServersTime() { Fake.skew = 2 * 3600; keep(); wait { Repo.checkHealth() }; assertEquals(19, Repo.now().ist().hour); open(); go(P.CHECKS); see("clock is wrong"); shot("edge-clock") }
     @Test fun usedUpAllowanceSaysSo() { keep(); wait { Repo.remember { it.copy(autoDay = Repo.now().ist().toLocalDate().toString(), autoUsed = Repo.AUTO) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")); Repo.checkWatched() }; assertTrue(Repo.memory.value.autoFull); assertTrue(Fake.asked.none { it.startsWith("/v1/live") }); open(); go(P.CHECKS); see("free checks are used up"); shot("edge-quota") }
     @Test fun repeatedQuestionsAreAskedOnce() { keep(); Fake.lives = mapOf("12635" to Made.live()); wait { repeat(5) { Repo.live("12635") } }; assertEquals(1, Fake.asked.count { it.startsWith("/v1/live/12635") }) }
