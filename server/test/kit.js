@@ -50,7 +50,7 @@ export const slow = () => () => { throw new DOMException('timed out', 'TimeoutEr
 export const dead = () => () => { throw new TypeError('fetch failed for https://secret.example/1234567890'); };
 
 /** replies: [[text in the address, maker]]; the first match answers. A maker may be a list, used in turn. */
-export function world({ env = {}, replies = [], at = T0 } = {}) {
+export function world({ env = {}, replies = [], at = T0, within } = {}) {
   const w = { db: new FakeD1(), calls: [], replies: [...replies], time: at, random: 0.5 };
   w.env = { DB: w.db, APP_TOKEN: TOKEN, SR_PERMISSION: 'no', SOURCE_XPOSTS: 'off', SOURCE_XEMBED: 'off', ...env };
   w.fetch = async (url, options = {}) => {
@@ -61,7 +61,7 @@ export function world({ env = {}, replies = [], at = T0 } = {}) {
     const maker = Array.isArray(hit[1]) ? (hit[1].length > 1 ? hit[1].shift() : hit[1][0]) : hit[1];
     return maker(call);
   };
-  const app = server({ now: () => w.time, random: () => w.random, fetch: w.fetch });
+  const app = server({ now: () => w.time, random: () => w.random, fetch: w.fetch, within });
   // `after` collects what the server still does once its answer has left, as Cloudflare would let it.
   w.ask = async (path, { method = 'GET', body, token = TOKEN, headers = {}, after = null } = {}) => {
     const res = await app.fetch(new Request('https://railcomet.test' + path, {

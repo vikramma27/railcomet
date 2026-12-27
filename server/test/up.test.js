@@ -43,6 +43,24 @@ test('a missed cancelled list is fetched as well, and phones are told', async ()
   w.time += 5 * MINUTE; await w.cron(TICK); assert.equal((await ask(w, '/v1/events')).jobs, 0, 'it is fresh now');
 });
 
+test('a source that never answers does not stop the server from catching up', async () => {
+  // What the real server did on its first trial: nine accounts one after the other took longer than the time it has after an answer.
+  const text = 'Train No. 12635 is cancelled on 28.12.2026', post = { type: 'status', id: '2005000000000000000', text, created_timestamp: T0 / 1000 - 60, author: { id: '3300204362', screen_name: 'GMSRailway' } };
+  const w = world({ env: { SOURCE_XPOSTS: 'on' }, within: 60, replies: [['id:3300204362/', json({ code: 200, results: [post], cursor: {} })], ['api.fxtwitter.com', () => new Promise(() => {})]] });
+  const from = Date.now(); await ask(w, '/v1/events'); assert.ok(Date.now() - from < 1500, 'it does not wait for the others');
+  assert.equal(beaten(w), w.time, 'the round went through'); assert.equal(w.to('api.fxtwitter.com').length, 5, 'four side by side, and one more in the place that became free');
+  assert.equal(w.db.one("SELECT last_ok FROM x_accounts WHERE id = '3300204362'").last_ok, w.time, 'what had come is kept');
+  assert.equal(w.db.all('SELECT id FROM x_accounts').length, 1, 'the others are still due');
+});
+
+test('an answer that comes too late is not taken for read', async () => {
+  const of = (id, name, n) => json({ code: 200, results: [{ type: 'status', id: String(2005000000000000000n + BigInt(n)), text: `Train No. 1263${n} is cancelled on 28.12.2026`, created_timestamp: T0 / 1000 - 60, author: { id, screen_name: name } }], cursor: {} });
+  let late; const w = world({ env: { SOURCE_XPOSTS: 'on' }, within: 40, replies: [['id:3300204362/', of('3300204362', 'GMSRailway', 5)], ['api.fxtwitter.com', (c) => new Promise((r) => { late ??= () => r(of(c.url.match(/id:(\d+)/)[1], 'Another', 7)()); })]] });
+  const batch = w.db.batch.bind(w.db); w.db.batch = async (l) => { late?.(); await new Promise((r) => setTimeout(r, 20)); return batch(l); };
+  await ask(w, '/v1/events'); await new Promise((r) => setTimeout(r, 40));
+  assert.deepEqual(w.db.all('SELECT id FROM x_accounts').map((r) => r.id), ['3300204362']); assert.equal(w.db.one('SELECT COUNT(*) AS n FROM posts').n, 1);
+});
+
 test('at night nobody asks for the list', async () => {
   const w = world({ env: KEYS, at: Date.parse('2026-12-28T01:30:00+05:30'), replies: [irctc()] }); await w.cron(TICK);
   assert.equal((await ask(w, '/v1/events')).jobs, 0); assert.equal(w.to('irctc.dev').length, 0);

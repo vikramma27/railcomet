@@ -31,7 +31,7 @@ class MutedTest : Phone() {
 }
 /** Leaves the app the way it lies on a phone: connected, watching its routes, and closed. The script then does the rest from outside. */
 class BeforeClosed : Phone() {
-    @Test fun leaveItConnectedAndClosed() = wait { Repo.saveWatch(Watch("w-up", WatchType.ROUTE, from = "MDU", to = "MS")); Repo.saveWatch(Watch("w-special", WatchType.SPECIALS)); Repo.set { it.copy(server = "http://127.0.0.1:8099", token = "a-made-up-password-for-tests") }; Repo.remember { Memory(fresh = false, cursor = "0", contact = java.time.Instant.now().toString(), newsAt = java.time.Instant.now().toString()) } }
+    @Test fun leaveItConnectedAndClosed() { wait { Repo.saveWatch(Watch("w-up", WatchType.ROUTE, from = "MDU", to = "MS")); Repo.saveWatch(Watch("w-special", WatchType.SPECIALS)); Repo.set { it.copy(server = "http://127.0.0.1:8099", token = "a-made-up-password-for-tests") }; Repo.remember { Memory(fresh = false, cursor = "0", contact = java.time.Instant.now().toString(), newsAt = java.time.Instant.now().toString()) } } }
 }
 class AfterRestart {
     private val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext

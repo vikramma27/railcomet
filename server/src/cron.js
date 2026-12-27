@@ -31,7 +31,7 @@ export async function sweep(ctx, source) {
     let json;
     try { json = JSON.parse(text); } catch { throw new BadData('json'); }
     return { hash, list: source.sweep.read(json, ctx.now()) };
-  }, { user: false, raw: true, timeout: 25_000 });
+  }, { user: false, raw: true, timeout: ctx.within ? ctx.within + 4000 : 25_000 });
   if (!found) {
     await ctx.db.prepare('UPDATE lists SET updated_at = ?2 WHERE source = ?1').bind(source.id, ctx.now()).run();
     return { news: 0, more: false, same: true };
@@ -80,8 +80,9 @@ export async function railwayPosts(ctx) {
   if (!fx && !page) return null;
   const { results } = await ctx.db.prepare('SELECT * FROM x_accounts').all();
   const known = new Map(results.map((r) => [r.id, r]));
-  const read = [];
-  for (const account of due(ctx.now(), new Map(results.map((r) => [r.id, r.last_ok ?? 0])))) {
+  const come = [];
+  const list = due(ctx.now(), new Map(results.map((r) => [r.id, r.last_ok ?? 0])));
+  const one = async (account) => {
     const was = known.get(account.x) ?? {};
     let got = null;
     // About one answer in four fails there, mostly at random, so a second question right away usually helps.
@@ -93,8 +94,17 @@ export async function railwayPosts(ctx) {
         if (r?.posts.some((p) => p.at > ctx.now() - 10 * DAY)) got = { posts: r.posts, newest: was.newest ?? null, via: xembed.id };
       }), () => { page = false; });
     }
-    if (got) read.push({ account, was, ...got });
+    if (got) come.push({ account, was, ...got });
+  };
+  if (!ctx.within) for (const account of list) await one(account);
+  else {
+    // In a hurry, four are read side by side, and what has not come in time waits for its next turn.
+    let timer, over = false;
+    const time = new Promise((r) => { timer = setTimeout(r, ctx.within); });
+    const four = [0, 1, 2, 3].map(async () => { while (!over && list.length) await one(list.shift()); });
+    await Promise.race([Promise.all(four), time]).finally(() => { over = true; clearTimeout(timer); });
   }
+  const read = [...come]; // an answer that comes later than this must not count as read
   if (!read.length) return { news: 0 };
   const out = await takePosts(ctx, read);
   if (out.news) await owe(ctx, out.news, out.loud);
@@ -126,10 +136,11 @@ const roundLate = (ctx, beaten) => ctx.now() - (beaten ?? 0) > 9 * MINUTE;
 export const overdue = (ctx, beaten, list) => roundLate(ctx, beaten) || listLate(ctx, list);
 /**
  * Cloudflare's timer can stand still. The next phone or watch that asks for anything then sets off what is due: one job
- * at a time and never two within four minutes, however many ask.
+ * at a time and never two within four minutes, however many ask. Once the answer has left, Cloudflare gives such work
+ * 30 seconds and then drops it, so it has to be done well before that, whatever a slow source does.
  */
-export async function catchUp(ctx, beaten, list) {
-  const now = ctx.now(), was = await ctx.db.prepare("SELECT value, expires_at AS till FROM kv WHERE key = 'round'").first();
+export async function catchUp({ within = 14_000, ...rest }, beaten, list) {
+  const ctx = { ...rest, within }, now = ctx.now(), was = await ctx.db.prepare("SELECT value, expires_at AS till FROM kv WHERE key = 'round'").first();
   if (was?.till > now) return null;
   // The round for posts goes first. If it was the last one tried and is still due, the list gets its turn.
   const job = listLate(ctx, list) && !(roundLate(ctx, beaten) && was?.value !== 'tick') ? 'list' : 'tick';

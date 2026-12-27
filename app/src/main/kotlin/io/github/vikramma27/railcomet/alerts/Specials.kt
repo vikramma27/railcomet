@@ -90,12 +90,12 @@ object Specials {
         return Notify.post(c, id(x), build(c, id(x), a.key, w, s, inside || !loud(s), full, instant(a.eventAt), a, l))
     }
     private fun build(c: Context, id: Int, key: String, w: Words, s: Special.Say?, quiet: Boolean, full: Boolean, at: Instant?, a: Alert?, l: List<Alert>): Notification {
-        val m = c.resources.displayMetrics; val d = m.density; val p = Poster(c, d); val way = p.way(w.card); val wide = ((minOf(m.widthPixels, m.heightPixels) - 88 * d).coerceIn(240 * d, 520 * d)).toInt(); val calm = Repo.settings.value.calm
+        val m = c.resources.displayMetrics; val d = m.density; val p = Poster(c, d); val way = p.way(w.card); val across = minOf(m.widthPixels, m.heightPixels) / d; fun wide(cut: Poster.Cut): Int { return ((across - if (cut == Poster.Cut.BIG) 100 else 131).coerceIn(200f, 460f) * d).toInt() }; val calm = Repo.settings.value.calm
         // A sharp screen has more dots than a notification may carry. The picture is then drawn a little smaller and stretched.
-        val k = minOf(1f, 1000f / wide); val q = if (k < 1f) Poster(c, d * k) else p; val comet = if (calm) null else p.flier(); val open = Notify.open(c, if (key == TRIAL) "checks" else "alert:$key", id)
+        val k = minOf(1f, 1000f / wide(Poster.Cut.BIG)); val q = if (k < 1f) Poster(c, d * k) else p; val comet = if (calm) null else p.flier(); val open = Notify.open(c, if (key == TRIAL) "checks" else "alert:$key", id)
         val clock = if (w.clock) instant(a?.opens)?.let { SystemClock.elapsedRealtime() + it.toEpochMilli() - Repo.now().toEpochMilli() } else null
-        fun view(cut: Poster.Cut) = RemoteViews(c.packageName, if (comet != null && cut != Poster.Cut.SMALL) R.layout.special else R.layout.special_still).apply {
-            setImageViewBitmap(R.id.pic, q.draw(w, cut, (wide * k).toInt())); setContentDescription(R.id.pic, w.aloud(way)); if (comet != null && cut != Poster.Cut.SMALL) { setImageViewBitmap(R.id.comet1, comet); setImageViewBitmap(R.id.comet2, comet) }
+        fun view(cut: Poster.Cut) = RemoteViews(c.packageName, if (cut == Poster.Cut.SMALL || comet == null) R.layout.special_still else if (cut == Poster.Cut.HEAD) R.layout.special_head else R.layout.special).apply {
+            setImageViewBitmap(R.id.pic, q.draw(w, cut, (wide(cut) * k).toInt())); setContentDescription(R.id.pic, w.aloud(way)); if (comet != null && cut != Poster.Cut.SMALL) { setImageViewBitmap(R.id.comet1, comet); setImageViewBitmap(R.id.comet2, comet) }
             if (clock != null && cut != Poster.Cut.SMALL) { setViewVisibility(R.id.count, android.view.View.VISIBLE); setChronometerCountDown(R.id.count, true); setChronometer(R.id.count, clock, null, true) }
         }
         val b = Notify.base(c, if (quiet && !loud(s)) Notify.HUSH else Notify.NEWS).setContentTitle("${w.label}: $way").setContentText(listOfNotNull(w.card.trains.firstOrNull(), w.booking).joinToString(" · ").ifEmpty { w.source }).setStyle(NotificationCompat.DecoratedCustomViewStyle())

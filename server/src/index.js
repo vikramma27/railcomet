@@ -226,7 +226,7 @@ export function server(tools = {}) {
   const now = tools.now ?? Date.now, random = tools.random ?? Math.random;
   const pestering = doorkeeper();
   /** `later`: work that goes on after the answer has left. It must never spoil the answer. */
-  const context = (env, run) => ({ env, db: env.DB, now, random, fetch: tools.fetch ?? ((...a) => fetch(...a)), later: (work) => { const w = work.catch(() => {}); run?.waitUntil(w); } });
+  const context = (env, run) => ({ env, db: env.DB, now, random, within: tools.within, fetch: tools.fetch ?? ((...a) => fetch(...a)), later: (work) => { const w = work.catch(() => {}); run?.waitUntil(w); } });
   let seen = { at: -1e9, text: '', status: 503 }, noted = -1e9;
   /** Kept for 20 seconds, so that no number of visitors can use up the database's allowance. */
   async function up(env, at, run, by) {
