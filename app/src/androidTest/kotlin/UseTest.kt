@@ -11,6 +11,7 @@ import android.os.SystemClock
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
 import io.github.vikramma27.railcomet.data.*
+import io.github.vikramma27.railcomet.trip.Importer
 import io.github.vikramma27.railcomet.ui.*
 import org.junit.After
 import org.junit.Assert.*

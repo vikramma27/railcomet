@@ -1,5 +1,6 @@
 // irctc.dev, an independent service, not IRCTC. Documented at https://irctc.dev/llms-full.txt
 // (read 27 Dec 2026). 10,000 credits once at sign-up, 600 requests in 10 minutes.
+// No other free service answers PNR and seat questions, so the last 1,500 credits are kept for those people ask.
 // Its terms allow only temporary caching for speed, so live answers from here are never kept
 // and timetables are kept one day, not seven.
 import * as c from '../check.js';
@@ -36,7 +37,7 @@ function nearest(minutes, now) {
 
 export const irctcdev = {
   id: 'irctcdev', name: 'irctc.dev', label: 'third_party', home: 'https://irctc.dev', keyName: 'IRCTCDEV_KEY',
-  quota: { minute: 60, total: 10000, auto: 96, keepForUser: 500, userDay: 200 },
+  quota: { minute: 60, total: 10000, auto: 96, keepForUser: 1500, userDay: 200 },
   address: (req, key) => ({ ...req, headers: { 'x-api-key': key } }),
   codeOf: (j) => (typeof j?.code === 'string' ? j.code : null),
   notFound: ['NOT_FOUND'],

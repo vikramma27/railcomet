@@ -61,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File "setup\push-keys.ps1"
 
 ### Things that run out
 
-- **irctc.dev** gave 10,000 credits once, not every month. At one check every 15 minutes in the daytime they last about four months. After that, country-wide cancellation lists come only from RailRadar, about 8 times a day.
+- **irctc.dev** gave 10,000 credits once, not every month. At one check every 15 minutes in the daytime the automatic checks use them for about three months. After that, country-wide cancellation lists come only from RailRadar, about 8 times a day. The last 1,500 credits are kept for PNR, seat and fare questions, because no other free service answers PNR and seats. When those are gone too, the app leads to the official PNR page and to 139.
 - **IndianRailAPI** showed "Valid until 12/27/2026". The server checks the key once a day and tells you if it stops.
 - **RailRadar and RailCore** give 500 checks a month each.
 
