@@ -97,8 +97,9 @@ class Tracker(val route: Route, private val train: Train, private val start: Ins
     private var doubt: Where? = null; private var agree = 0
     /** One mast alone may be listed in the wrong place. Masts met one after another that fit a moving train are believed. Returns whether [km] is one of them. */
     private fun fits(km: Double, f: Fix, need: Int): Boolean {
-        val d = doubt; val step = d?.let { abs(km - it.km) }; if (step != null && step < .3) return false
-        agree = if (d != null && step!! <= 180 * (f.at.epochSecond - d.at.epochSecond) / 3600.0 + 8) agree + 1 else 1; doubt = Where(km, f.guide, f.at, null, false); return agree >= need
+        val d = doubt; val step = d?.let { km - it.km }; if (step != null && abs(step) < .3) return false
+        // The train only goes forward along its route; the few kilometres back are the size of a mast's reach.
+        agree = if (d != null && step!! > -8 && step <= 180 * (f.at.epochSecond - d.at.epochSecond) / 3600.0 + 8) agree + 1 else 1; doubt = Where(km, f.guide, f.at, null, false); return agree >= need
     }
 
     fun add(f: Fix): Boolean {
