@@ -215,7 +215,7 @@ object Repo {
     /** The owner does not want to wait for the next try. */
     suspend fun retry() { refused.value = null; joined = 0; enter(); sync() }
     /** Why there is no answer when this phone has not been let in yet. */
-    private val outside: No get() = if (!online.value) No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை.")) else refused.value?.second ?: No("unpaired", t("Railcomet has not reached its server yet. It tries again by itself.", "Railcomet இன்னும் அதன் சர்வரை அடையவில்லை. தானாக மீண்டும் முயலும்."))
+    private val outside: No get() = if (!online.value) No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை.")) else refused.value?.second ?: No("unpaired", if (memory.value.contact != null) t("Railcomet has lost the link to its server. It tries again by itself.", "Railcomet சர்வருடனான இணைப்பை இழந்தது. தானாக மீண்டும் முயலும்.") else t("Railcomet has not reached its server yet. It tries again by itself.", "Railcomet இன்னும் அதன் சர்வரை அடையவில்லை. தானாக மீண்டும் முயலும்."))
     /** The way to the server. A new phone is let in here by itself. [old] is a pass the server no longer takes. */
     suspend fun enter(old: Server? = null): Server? {
         if (old == null) server()?.let { return it }; if (!online.value || (Join.home == null && settings.value.server == null)) return null

@@ -53,7 +53,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
     NOTICES(Ic.BELL, if (Build.VERSION.SDK_INT >= 33) listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()),
     PLACE(Ic.PIN, listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)),
     /** Only when the place was allowed at all. Android asks for this one by itself, on a page where "all the time" is chosen. */
-    ALWAYS(Ic.CAR, if (Build.VERSION.SDK_INT >= 29) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else emptyList()),
+    ALWAYS(Ic.WAY, if (Build.VERSION.SDK_INT >= 29) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else emptyList()),
     SMS(Ic.TICKET, Auto.ASK),
     BATTERY(Ic.SYNC), EXACT(Ic.ALARM), FULL(Ic.ALARM), KEEP(Ic.SHIELD), AUTOSTART(Ic.FLAG), POSTS(Ic.CHAT);
 
@@ -104,7 +104,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
 /** The first thing anyone sees: the map at dusk with a train on its way, what the app will ask for and why, and one button for all of it. */
 @Composable fun Start(ui: Ui, high: Dp) {
     val a = ui.act; val still = LocalStill.current; val set by Repo.settings.collectAsState(); val mem by Repo.memory.collectAsState(); val on by Repo.online.collectAsState(); val f = feel()
-    val all = remember(ui.now, ui.drawn) { Need.all(a) }; val have = remember(ui.now, ui.drawn, set.autostart) { all.associateWith { it.have(a) } }; val left = all.count { have[it] != true }; val busy = ui.asking != null
+    val had = remember { Need.entries.filter { it.fits(a) && it.have(a) }.toSet() }; val all = remember(ui.now, ui.drawn) { Need.all(a).sortedBy { it in had } }; val have = remember(ui.now, ui.drawn, set.autostart) { all.associateWith { it.have(a) } }; val left = all.count { have[it] != true }; val busy = ui.asking != null
     fun end() { f.yes(); ui.run { Repo.set { it.copy(welcomed = true) }; ui.permits = false } }
     // Between two questions the page is only passing by, and a back key meant for the page before must not close the app.
     BackHandler { if (busy) Unit else if (set.welcomed) ui.permits = false else a.moveTaskToBack(true) }

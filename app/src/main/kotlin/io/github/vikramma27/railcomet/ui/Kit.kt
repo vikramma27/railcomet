@@ -16,10 +16,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -31,9 +31,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.composed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -67,9 +69,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -218,6 +220,10 @@ fun Modifier.comeUp(on: Boolean): Modifier = composed { val r = remember { Bring
 @Composable fun Badge(s: Source, m: Modifier = Modifier) { val p = LocalPal.current; val own = s.label == Label.OFFICIAL; val loose = s.label == Label.UNCONFIRMED; val c = if (own) p.ok else p.none
     Row(m.then(if (loose) Modifier.drawBehind { drawRoundRect(c, cornerRadius = CornerRadius(13.dp.toPx()), style = Stroke(1.3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))) } else Modifier.clip(RoundedCornerShape(13.dp)).background(c.copy(alpha = .13f))).padding(horizontal = 9.dp, vertical = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(if (own) Ic.SHIELD else if (loose) Ic.ASK else Ic.CHAT, size = 15.dp, c = c, w = 2.3f); Txt(Age.label(s.label) + ", " + s.name, size = 14f, w = 600, c = c, lh = 1.15f) } }
 @Composable fun Act(icon: Ic, text: String, m: Modifier = Modifier, on: Boolean = false, low: Boolean = false, onClick: () -> Unit) { val p = LocalPal.current; val src = remember { MutableInteractionSource() }; Column(m.give(src).clip(RoundedCornerShape(14.dp)).background(p.act.copy(alpha = if (on) .32f else .13f)).clickable(src, LocalIndication.current, role = Role.Button, onClick = onClick).heightIn(min = if (low) 58.dp else 66.dp).padding(5.dp, if (low) 6.dp else 10.dp), Arrangement.spacedBy(if (low) 3.dp else 5.dp, Alignment.Top), Alignment.CenterHorizontally) { Icon(icon, c = p.act); Txt(text, size = 14f, w = 600, align = TextAlign.Center, lh = 1.1f) } }
+/** A part of a page that opens in place. Closed, it says in one line what is inside. */
+@Composable fun Fold(title: String, note: String?, key: String, content: @Composable ColumnScope.() -> Unit) { var open by rememberSaveable(key) { mutableStateOf(false) }; val p = LocalPal.current; val still = LocalStill.current; val k by animateFloatAsState(if (open) 90f else 0f, if (still) snap() else tween(180), label = "fold"); val f = feel(); val word = if (open) t("Open", "திறந்துள்ளது") else t("Closed", "மூடியுள்ளது")
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { f.tick(); open = !open }.semantics { stateDescription = word }.heightIn(min = 58.dp).padding(vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Txt(title, size = 16.5f, w = 700, lh = 1.18f); if (!note.isNullOrEmpty()) Dim(note, size = 14.5f) }; Icon(Ic.GO, Modifier.graphicsLayer { rotationZ = k }, 16.dp, p.dim) }
+    if (open) Column(Modifier.fillMaxWidth().padding(bottom = 6.dp), content = content) }
 /** Two to four things to do with what stands above, in one row, or two by two when the letters are large. */
 class Do(val icon: Ic, val text: String, val on: Boolean = false, val go: () -> Unit)
 @Composable fun Acts(l: List<Do>, m: Modifier = Modifier, low: Boolean = false) { val per = if (l.size > 2 && LocalDensity.current.fontScale > 1.3f) 2 else l.size.coerceAtLeast(1); Column(m.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { l.chunked(per).forEach { r -> Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) { r.forEach { Act(it.icon, it.text, Modifier.weight(1f).fillMaxHeight(), it.on, low, it.go) }; repeat(per - r.size) { Spacer(Modifier.weight(1f)) } } } } }

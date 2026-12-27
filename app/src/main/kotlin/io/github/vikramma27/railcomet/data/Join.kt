@@ -45,7 +45,7 @@ object Join {
         var last: No? = null
         for (base in listOfNotNull(known, home).distinct()) when (val r = at(c, base)) { is Ok -> return r; is No -> { last = r; if (r.kind in setOf("off", "quota")) return r } }
         val moved = if (last?.kind != "key") sign()?.takeIf { it != home && it != known } else null
-        return moved?.let { at(c, it) } ?: last ?: No("unpaired", t("Railcomet has not reached its server yet. It tries again by itself.", "Railcomet இன்னும் அதன் சர்வரை அடையவில்லை. தானாக மீண்டும் முயலும்."))
+        return moved?.let { at(c, it) } ?: last ?: No("unpaired", if (Repo.memory.value.contact != null) t("Railcomet has lost the link to its server. It tries again by itself.", "Railcomet சர்வருடனான இணைப்பை இழந்தது. தானாக மீண்டும் முயலும்.") else t("Railcomet has not reached its server yet. It tries again by itself.", "Railcomet இன்னும் அதன் சர்வரை அடையவில்லை. தானாக மீண்டும் முயலும்."))
     }
     private suspend fun at(c: Context, base: String): Got<Pair<String, String>> {
         val s = Server(base, ""); val q = when (val r = s.get("/v1/hello", Question.serializer())) { is Ok -> r.kept.data.challenge; is No -> return r }; val me = phone(c)

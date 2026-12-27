@@ -60,7 +60,7 @@ class UseTest : Phone() {
         ask("Chennai to Madurai"); see("Trains between", "Chennai Egmore (MS)", "(MAS)"); shot("use-search-pair"); tap("Chennai Egmore (MS)"); opened(P.ROUTE, "MS"); assertEquals("MS" to "MDU", Nav.route); see("Vaigai Express"); ask("Chennai"); see("Chennai Egmore", "MGR Chennai Central"); assertEquals("MS", act.dir?.found?.first())
     }
     @Test fun trainsAreFilteredByTimeAndClass() {
-        open(); go(P.ROUTE, "MS", "MDU", "2027-01-05"); see("Madurai Tejas Express"); find("Pandian Express"); up(); tap("Filter"); tap("12-18"); find("Vaigai Express"); not("Pandian Express"); up(); tap("Any time"); tap("AC chair"); find("Vaigai Express"); not("Pandian Express"); shot("use-filter"); up(); tap("06-12"); see("Filter 2"); find("Madurai Tejas Express"); not("Vaigai Express")
+        open(); go(P.ROUTE, "MS", "MDU", "2027-01-05"); see("Madurai Tejas Express"); find("Pandian Express"); up(); tap("Filter"); tap("12-18"); find("Vaigai Express"); not("Pandian Express"); up(); tap("Any time"); tap("AC chair"); find("Vaigai Express"); not("Pandian Express"); shot("use-filter"); up(); tap("06-12"); see("Filter, 2 set"); find("Madurai Tejas Express"); not("Vaigai Express")
         up(); tap("00-06"); see("No trains match", "Clear the time or class filter"); up(); tap("Swap direction"); opened(P.ROUTE, "MDU")
     }
 
@@ -68,9 +68,17 @@ class UseTest : Phone() {
     private fun board(p: String?, said: Boolean = false, usual: Boolean = false, no: String = "12637", at: Int = 1300) { Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow(no, "Pandian Express", "MS", "MDU", schDep = Made.ist(at).toString(), platform = p, platformConfirmed = said, platformUsual = usual)))); wait { Repo.forget(); Repo.board("MS") } }
     @Test fun thePlatformSaysHowSureItIs() {
         Fake.lives = mapOf("12637" to Made.live("12637", null, null, null, state = "not_started").copy(stops = listOf(LiveStop("MS", platform = "5")))); keep(); wait { Repo.live("12637", LocalDate.parse(Made.DAY)) }; board("0"); open(); go(P.PLATFORM, "MS", "12637", Made.DAY); see("Platform 5 expected", "RailRadar"); shot("use-platform-expected")
-        board("4", said = true); main { ui.now = Repo.now() }; see("Platform 4 announced", "Another report says platform 5"); shot("use-platform-announced"); go(P.TRAIN, "12637", Made.DAY); find("Platform 4 announced"); go(P.PLATFORM, "TBM", "12637", Made.DAY); see("Platform not known yet", "Nobody has named it"); shot("use-platform-unknown")
+        board("4", said = true); main { ui.now = Repo.now() }; see("Platform 4 announced", "Another report says platform 5"); shot("use-platform-announced"); go(P.TRAIN, "12637", Made.DAY); find("Platform 4 announced"); go(P.PLATFORM, "TBM", "12637", Made.DAY); see("Platform not known yet", "Nobody has named the platform yet"); shot("use-platform-unknown")
         Fake.lives = emptyMap(); wait { Repo.db.items().clear("live") }; Repo.lives.value = emptyMap(); board("5", usual = true); go(P.PLATFORM, "MS", "12637", Made.DAY); see("Platform 5 usual, not announced", "Today it can be another")
         board("5", said = true); Fake.events = listOf(Made.event(Kind.CANCELLED, "12637")); wait { Repo.sync() }; main { ui.now = Repo.now(); ui.card = null }; until("no platform for a train that does not run") { words().none { "platform 5" in it.lowercase() } }; see("Cancelled")
+    }
+    /** Whoever knows only one of the two stands in the wrong place, so both are said together wherever the journey is shown. */
+    @Test fun thePlatformStandsBesideTheCoach() {
+        keep(); wait { Repo.saveTicket(night) }; until("the ticket") { Repo.tickets.value.size == 1 }; rakes("12637", Rake("12637", rake)); board("5"); open(); wait { Repo.board("MS"); Seen.coach("12637") }; main { ui.open = true; ui.now = Repo.now() }; see("Platform 5 expected. Your coach S5"); shot("use-pair-home")
+        go(P.TICKET, "n1"); find("Where to stand at Chennai Egmore"); see("Platform 5 expected. Your coach S5"); shot("use-pair-ticket"); go(P.TICKETS); see("Platform 5?, Coach S5, Berth 42"); shot("use-pair-tickets")
+        board("5", said = true); main { ui.now = Repo.now() }; go(P.PLATFORM, "MS", "12637", Made.DAY); see("Platform 5 announced. Your coach S5, 7 of 11"); shot("use-pair-platform"); go(P.HOME); see("Platform 5 announced. Your coach S5"); tap("Platform 5 announced. Your coach S5"); opened(P.PLATFORM, "MS")
+        // Two days ahead nobody can name a platform, so nobody is made to look for one.
+        wait { Repo.saveTicket(night.copy(date = "2027-01-07")) }; until("the later day") { Repo.tickets.value.single().date == "2027-01-07" }; go(P.TICKET, "n1"); not("Where to stand"); go(P.TICKETS); see("Coach S5, Berth 42")
     }
     @Test fun aLateChangeOfPlatformIsTold() {
         keep(); wait { Repo.saveTicket(night) }; until("the ticket") { Repo.tickets.value.size == 1 }; fun word() = notes().singleOrNull()?.let { title(it.id).orEmpty() + ". " + big(it.id).orEmpty() }.orEmpty()
@@ -111,7 +119,7 @@ class UseTest : Phone() {
     }
     @Test fun localTrainsAndTheMetro() {
         val m = Repo.now().ist().let { it.hour * 60 + it.minute }; Fake.legs = mapOf("MSB|TBM" to Legs(listOf(Leg("40101", "Chennai Beach - Tambaram Local", "SUB", "MSB", "TBM", m + 12, m + 66), Leg("40099", "Chennai Beach - Tambaram Local", "SUB", "MSB", "TBM", m - 40, m + 14))), "TBM|MSB" to Legs(listOf(Leg("40102", "Tambaram - Chennai Beach Local", "SUB", "TBM", "MSB", m + 20, m + 75))))
-        open(); go(P.LOCAL); see("South line", "West line", "North line", "MRTS"); tap("South line"); find(hm(m + 12)); see("Towards Tambaram", "40101"); not("40099"); shot("use-local"); tap("Swap"); find("40102"); up(); tap("See tomorrow"); find("40102"); up()
+        open(); go(P.LOCAL); see("South line", "West line", "North line", "MRTS"); tap("South line"); find(hm(m + 12)); see("Towards Tambaram", "40101"); not("40099"); shot("use-local"); up(); tap("Choose other stations"); see("From", "To"); tap("Done"); tap("Swap"); find("40102"); up(); tap("See tomorrow"); find("40102"); up()
         // Local trains from Chennai Central have a station code of their own. Whoever types "Chennai Central" gets both.
         Fake.legs = mapOf("MASS|AVD" to Legs(listOf(Leg("43001", "Chennai Central Suburban - Avadi EMU", "SUB", "MASS", "AVD", m + 9, m + 59))), "MAS|AVD" to Legs(listOf(Leg("12685", "Mangaluru Central Express", "SF", "MAS", "AVD", m + 30, m + 56))))
         ask("Chennai Central to Avadi"); see("(MAS)", "(MASS)"); tap("(MAS)"); opened(P.ROUTE, "MAS"); find("Mangaluru Central Express"); find("Local trains"); shot("use-central"); tap("Local trains"); opened(P.ROUTE, "MASS"); find("Chennai Central Suburban - Avadi EMU")

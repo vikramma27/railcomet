@@ -110,8 +110,12 @@ object Planner {
         val f = Facts(now, set.early, set.quiet, b?.first, null, null, Ahead.link(all.filter { !it.hush }, o), Repo.trips.value.any { it.train == o.train.no && it.start == o.start.toString() && it.on }, mem.told, Repo.track(o.train, o.start, o.from.code, now)?.let { it.words + "." }, b?.second); if (b == null) return Outlook(o, f, emptyList(), null, sky, null)
         // What the road is like now says nothing about tonight, so for later the usual traffic at that hour is asked for.
         val est = Ahead.road(b.first.km(o.from), now); val leave = Ahead.goal(o, set.early).minusSeconds((est + 10) * 60L); val soon = leave.epochSecond - now.epochSecond < 3 * 3600; val d = if (ask && !f.riding && far in 0..7 * 86_400) drive(b.first, o.from, if (soon) null else Ahead.goal(o, set.early)) else null
-        val ways = Ahead.ways(b.first, o.from, maxOf(now, leave), Repo.city, Repo.metro, Repo.stations, d?.first); val at = maxOf(now, leave); return Outlook(o, f.copy(way = ways.firstOrNull { it.by == set.by } ?: ways.first(), rain = sky?.data?.rain(at)), ways, b.first, sky, d?.second)
+        val ways = Ahead.ways(b.first, o.from, maxOf(now, leave), Repo.city, Repo.metro, Repo.stations, d?.first); val at = maxOf(now, leave); val g = f.copy(rain = sky?.data?.rain(at)); return Outlook(o, g.copy(way = ways.firstOrNull { it.by == set.by } ?: ways.maxByOrNull { Ahead.go(o, g.copy(way = it))?.epochSecond ?: 0L } ?: ways.first()), ways, b.first, sky, d?.second)
     }
+
+    /** When the first reminder for a ticket will come, in words. Said right after it was saved, so that its owner knows that somebody thinks ahead. */
+    fun first(c: Context, k: Ticket): String? { val set = Repo.settings.value; if (!set.ahead || k.hush || !Notify.may(c)) return null; val now = Repo.now(); val o = journeys(now, listOf(k)).firstOrNull() ?: return null
+        val at = Ahead.upcoming(o, Facts(now, set.early, set.quiet, told = Repo.memory.value.told)).firstOrNull()?.second ?: return null; return t("The first reminder comes ${Ahead.date(at.ist().toLocalDate())}, ${hm(at)}", "முதல் நினைவூட்டல்: ${Ahead.date(at.ist().toLocalDate())}, ${hm(at)}") }
 
     // ---- Looking, and saying it
     private val doors = listOf("go", "day", "ticket", "tatkal", "times", "link", "wake")

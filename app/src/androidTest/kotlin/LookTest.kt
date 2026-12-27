@@ -43,7 +43,7 @@ class LookTest : Phone() {
     }
     /** States that the tour does not meet: bad news about the owner's own train, the filters, a cancelled ticket, a locked one and news that comes while the app is open. */
     @Test fun i_states() { full(); val bad = ArrayList<String>(); fun keep(n: String) { shot("state-$n"); bad += reachable("state $n"); bad += synchronized(Ui.cut) { Ui.cut.toList() }.map { "state $n: cut off: $it" }; Ui.cut.clear() }
-        go(P.ROUTE, "MS", "MDU"); tap("Filter"); see("Time of leaving"); tap("06-12"); see("Filter 1"); keep("filters")
+        go(P.ROUTE, "MS", "MDU"); tap("Filter"); see("Time of leaving"); tap("06-12"); see("Remove the filter 06-12"); keep("filters")
         main { Nav.go(Page(P.HOME)); ui.card = Repo.alerts.value.first { it.train == "12637" } }; calm(); keep("news-inside"); main { ui.card = null }
         Fake.events = Fake.events + Made.event(Kind.CANCELLED, "12635", ago = 30); wait { Repo.sync() }; until("the bad news") { Repo.alerts.value.any { it.train == "12635" && it.kind == Kind.CANCELLED } }; main { ui.card = null }; go(P.HOME); see("Cancelled", "Other trains", "Call 139"); not("Wake me"); keep("home-cancelled"); go(P.ALERTS); keep("alerts-cancelled"); go(P.TRAIN, "12635", Made.DAY); keep("train-cancelled"); go(P.PLATFORM, "MS", "12635"); see("It does not come to Chennai Egmore", "Find another train"); not("Stand under"); keep("platform-cancelled")
         wait { Repo.saveTicket(Made.TICKET.copy(cancelled = true)) }; main { ui.open = true }; go(P.TICKETS); keep("tickets-cancelled"); go(P.TICKET, "t1"); keep("ticket-cancelled"); main { ui.open = false }; go(P.TICKETS); keep("tickets-locked"); assertEquals("", bad.joinToString("\n")) }
