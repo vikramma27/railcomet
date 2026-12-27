@@ -39,6 +39,7 @@ import java.util.UUID
 @Serializable data class Memory(
     val cursor: String? = null, /** The day the owner was last told that a source needs them. */ val care: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
     val autoDay: String? = null, val autoUsed: Int = 0, val autoFull: Boolean = false, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
+    /** Saved data had to be given up. Kept until the owner has read it, because it may happen while nobody is looking. */ val lost: Boolean = false,
 )
 @Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false)
 @Serializable data class Paper(val id: String, val name: String, val mime: String, val size: Long, val addedAt: String)
@@ -84,6 +85,7 @@ object Repo {
             }
             watch("watch", Watch.serializer(), watches); watch("alert", Alert.serializer(), alerts); watch("ticket", Ticket.serializer(), tickets); watch("paper", Paper.serializer(), papers); watch("trip", Trip.serializer(), trips); watch("recent", Recent.serializer(), recents); watch("news", NewsItem.serializer(), news)
             watches.value = list("watch", Watch.serializer()); alerts.value = list("alert", Alert.serializer()); tickets.value = list("ticket", Ticket.serializer()); trips.value = list("trip", Trip.serializer())
+            if (Db.lost) { remember { it.copy(lost = true) }; io.github.vikramma27.railcomet.alerts.Notify.lost(a) }
             link(a); ready.complete(Unit); Push.start(a)
         }
     }
@@ -283,11 +285,13 @@ object Repo {
     @Serializable private data class Pack(val items: List<Triple<String, String, String>>, val files: Map<String, String>)
     suspend fun backup(pw: CharArray): ByteArray = withContext(Dispatchers.Default) { val l = listOf("watch", "ticket", "paper", "trip", "recent", "mast", "train").flatMap { k -> items.all(k).filter { k != "mast" || "\"OpenCelliD\"" !in it.json }.map { Triple(it.kind, it.id, it.json) } } + Triple("set", "settings", J.encodeToString(Settings.serializer(), settings.value.copy(phone = "")))
         val files = (tickets.value.mapNotNull { it.pdf } + papers.value.map { it.id }).distinct().mapNotNull { id -> Vault.load(app, id)?.let { id to android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) } }.toMap(); Vault.pack(J.encodeToString(Pack.serializer(), Pack(l, files)).toByteArray(), pw) }
+    /** The owner knows that saved data was given up. */
+    suspend fun heard() { Db.lost = false; remember { it.copy(lost = false) } }
     /** Null means the password is wrong or the file is damaged; nothing is changed then. */
     suspend fun restore(file: ByteArray, pw: CharArray): Int? = withContext(Dispatchers.Default) {
         val p = Vault.unpack(file, pw)?.let { runCatching { J.decodeFromString(Pack.serializer(), it.toString(Charsets.UTF_8)) }.getOrNull() } ?: return@withContext null
         p.files.forEach { (id, b) -> if (id.matches(Regex("[A-Za-z0-9-]{1,80}"))) Vault.save(app, id, android.util.Base64.decode(b, android.util.Base64.NO_WRAP)) }
         val allowed = setOf("watch", "ticket", "paper", "trip", "recent", "mast", "train"); items.put(p.items.filter { it.first in allowed }.map { Item(it.first, it.second, it.third, System.currentTimeMillis()) })
-        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> val phone = settings.value.phone; set { n.copy(phone = phone, welcomed = true) } } }; tt.plus(list("train", Train.serializer())); table.value++; Push.start(app); p.items.size
+        p.items.firstOrNull { it.first == "set" }?.let { s -> decode(Settings.serializer(), s.third)?.let { n -> val phone = settings.value.phone; set { n.copy(phone = phone, welcomed = true) } } }; tt.plus(list("train", Train.serializer())); table.value++; heard(); Push.start(app); p.items.size
     }
 }

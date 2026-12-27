@@ -61,14 +61,18 @@ object Notify {
         post(c, SUMMARY, base(c, if (l.any { it.sound }) URGENT else HUSH).setContentTitle(title).setContentText(Age.source(top.source, instant(top.eventAt), Repo.now())).setStyle(s).setContentIntent(open(c, "alerts")).setAutoCancel(true).build())
     }
     fun test(c: Context) = post(c, TEST, base(c, URGENT).setContentTitle(t("Test alert", "சோதனை அறிவிப்பு")).setContentText(t("Alerts from your server reach this phone.", "உங்கள் சர்வரின் அறிவிப்புகள் இந்த மொபைலை அடைகின்றன.")).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
-    fun care(c: Context, text: String) = post(c, HEALTH, base(c, CARE).setContentTitle(t("Railcomet needs a look", "Railcomet கவனம் தேவை")).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
+    private fun gone() = t("Saved data could not be opened", "சேமித்த தரவைத் திறக்க முடியவில்லை")
+    private fun again() = t("Railcomet had to start empty, so no alerts can arrive yet. Pair this phone again, then restore your backup file in More.", "Railcomet காலியாகத் தொடங்கியது; எனவே அறிவிப்புகள் இன்னும் வராது. இந்த மொபைலை மீண்டும் இணைத்து, 'மேலும்' பகுதியில் காப்புக் கோப்பை மீட்டெடுக்கவும்.")
+    /** May happen in the night while the app is closed, and without a server no alert would ever come, so this cannot wait for the owner to look. */
+    fun lost(c: Context) = care(c, again(), gone())
+    fun care(c: Context, text: String, title: String = t("Railcomet needs a look", "Railcomet கவனம் தேவை")) = post(c, HEALTH, base(c, CARE).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
 
-    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, PAIR, CLOCK, NONE }
+    enum class Fix { NOTIFICATIONS, CHANNEL, BATTERY, EXACT, FULLSCREEN, PAIR, CLOCK, SEEN, NONE }
     data class Problem(val title: String, val say: String, val fix: Fix, val grave: Boolean = true)
     /** What could keep an alert or an alarm from arriving, worst first. Shown in the app, because a notification could not say it. */
     fun problems(c: Context): List<Problem> {
         val m = c.getSystemService(NotificationManager::class.java); val out = ArrayList<Problem>(); val s = Repo.settings.value; val mem = Repo.memory.value
-        if (Db.lost) out += Problem(t("Saved data could not be opened", "சேமித்த தரவைத் திறக்க முடியவில்லை"), t("The phone's key store was reset. Restore your backup file in More.", "மொபைலின் பாதுகாப்புச் சாவி மாற்றப்பட்டது. 'மேலும்' பகுதியில் காப்புக் கோப்பை மீட்டெடுக்கவும்."), Fix.NONE)
+        if (Db.lost || mem.lost) out += Problem(gone(), again(), Fix.SEEN)
         if (!allowed(c) || !m.areNotificationsEnabled()) out += Problem(t("Notifications are off", "அறிவிப்புகள் அணைக்கப்பட்டுள்ளன"), t("No alert can reach you until you allow them.", "அனுமதிக்கும் வரை எந்த அறிவிப்பும் வராது."), Fix.NOTIFICATIONS)
         else for (id in listOf(URGENT, ALARM)) if (m.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) out += Problem(t("\"${m.getNotificationChannel(id).name}\" is muted", "\"${m.getNotificationChannel(id).name}\" அமைதியாக உள்ளது"), t("These alerts will not show.", "இந்த அறிவிப்புகள் தெரியாது."), Fix.CHANNEL)
         if (Build.VERSION.SDK_INT in 31..32 && !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) out += Problem(t("Exact alarms are not allowed", "துல்லிய அலாரம் அனுமதிக்கப்படவில்லை"), t("The wake-up alarm could ring late.", "எழுப்பும் அலாரம் தாமதமாக ஒலிக்கலாம்."), Fix.EXACT)
