@@ -81,7 +81,7 @@ export async function railwayPosts(ctx) {
   const { results } = await ctx.db.prepare('SELECT * FROM x_accounts').all();
   const known = new Map(results.map((r) => [r.id, r]));
   const read = [];
-  for (const account of due(ctx.now())) {
+  for (const account of due(ctx.now(), new Map(results.map((r) => [r.id, r.last_ok ?? 0])))) {
     const was = known.get(account.x) ?? {};
     let got = null;
     // About one answer in four fails there, mostly at random, so a second question right away usually helps.

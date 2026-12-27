@@ -15,6 +15,7 @@ run() {
   { grep -q "^OK (" "$f" && ! grep -qE "Process crashed|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED|^FAILURES" "$f"; } || { echo "PROBLEM in $1"; BAD=1; }; rm -f "$f.now"
 }
 P=io.github.vikramma27.railcomet
+restarted() { adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; clock; }
 clock; adb shell wm dismiss-keyguard; adb shell settings put global hide_error_dialogs 1
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk && adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 adb logcat -G 8M; adb logcat -c
@@ -23,6 +24,7 @@ case "${PART:-look}" in *-1) SHARD="-e numShards 2 -e shardIndex 0" ;; *-2) SHAR
 case "${PART:-look}" in
   look*) run look $P.LookTest ;;
   edge*) run edge $P.EdgeTest ;;
+  odd*) run odd $P.OddTest ;;
   trip)
     # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
     # Nothing may stand between the log and the loop: a filter would hold short lines back until the phone is switched off.
@@ -33,7 +35,7 @@ case "${PART:-look}" in
     K=railcomet.core; run core $(ls core/src/test/kotlin/railcomet/core/*Test.kt | sed "s|.*/|$K.|; s|\.kt$||" | paste -sd, -)
     # A real restart with a journey running
     run before $P.BeforeRestart
-    adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; clock; adb shell wm dismiss-keyguard
+    restarted; adb shell wm dismiss-keyguard
     # Android tells apps about the restart one after another, and this phone is slow.
     for i in $(seq 1 60); do adb shell dumpsys alarm | grep -q "$PKG" && break; sleep 3; done; echo "alarm seen after about $((i*3)) s"
     for i in $(seq 1 30); do adb shell dumpsys notification --noredact | grep -q "Continue your journey" && break; sleep 2; done
@@ -41,6 +43,17 @@ case "${PART:-look}" in
     grep -q "asked to continue: 0" $OUT/alarms-after-restart.txt && { echo "PROBLEM: nobody asked whether to follow the train again"; adb shell dumpsys notification --noredact | grep -A3 "pkg=$PKG" | head -30; BAD=1; }
     grep -q "$PKG" $OUT/alarms-after-restart.txt || { echo "PROBLEM: no alarm after the restart, before anyone opened the app"; BAD=1; }
     run after $P.AfterRestart
+    # The same with a PIN. Until it is typed, nothing the app has saved can be read, and the alarm must ring all the same.
+    run before-pin $P.BeforeRestart
+    adb shell locksettings set-pin 1234; restarted; sleep 10; adb shell dumpsys user | grep -iE "State:|unlock" | head -5
+    for i in $(seq 1 40); do adb shell dumpsys alarm | grep -qF "walarm*:early" && break; sleep 3; done
+    adb shell dumpsys alarm | grep -E "$PKG|walarm\*:early" | head -20 | tee $OUT/alarms-while-locked.txt; grep -qF "walarm*:early" $OUT/alarms-while-locked.txt || { echo "PROBLEM: no alarm while the phone is still locked"; BAD=1; }
+    # Four hours later, a few minutes before Madurai.
+    adb shell date @1799076600 >/dev/null; for i in $(seq 1 30); do adb shell dumpsys activity services $PKG | grep -q RingService && break; sleep 2; done
+    adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground" | head -6 | tee $OUT/ringing-while-locked.txt; grep -q RingService $OUT/ringing-while-locked.txt || { echo "PROBLEM: the alarm did not ring on the locked phone"; BAD=1; }
+    adb exec-out screencap -p > $OUT/ringing-while-locked.png
+    adb shell input keyevent 82; sleep 2; adb shell input text 1234; sleep 1; adb shell input keyevent 66; sleep 12; adb shell dumpsys user | grep -i "State:" | head -2; adb shell locksettings clear --old 1234
+    run after-pin $P.AfterLockedRing; clock; run muted $P.MutedTest
     adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
     run denied $P.DeniedTest ;;
 esac

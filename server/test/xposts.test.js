@@ -43,6 +43,9 @@ test('a railway post becomes a notice with its own words, its time and a link to
 
 test('the main account every five minutes, each division every fifteen, all by number and without any login', async () => {
   const w = world({ env: ON, replies: [['api.fxtwitter.com', nothingNewer]] });
+  for (let i = 0; i < 4; i++) await tick(w);
+  for (const a of ACCOUNTS) assert.ok(w.to(of(a)).length > 0, `${a.handle} is read within the first quarter of an hour`);
+  w.calls.length = 0;
   for (let i = 0; i < 12; i++) await tick(w);
   assert.equal(w.to(of(GM)).length, 12);
   for (const a of ACCOUNTS) assert.equal(w.to(of(a)).length, 60 / a.every, a.handle);
@@ -69,6 +72,15 @@ test('Southern Railway is always read first and every time, and no run has more 
   for (let i = 0; i < 12; i++) { const l = due(T0 + i * 5 * MINUTE); assert.equal(l[0].handle, 'GMSRailway'); assert.ok(l.length <= 6, `${l.length}`); }
   assert.deepEqual(ACCOUNTS.filter((a) => a.label === 'official').map((a) => a.handle), ['GMSRailway', 'DrmChennai', 'drmmadurai', 'DRMTPJ', 'SalemDRM', 'drm_tvc', 'DRMPalghat', 'cmrlofficial']);
   assert.equal(new Set(ACCOUNTS.map((a) => a.id)).size, ACCOUNTS.length); assert.equal(new Set(ACCOUNTS.map((a) => a.x)).size, ACCOUNTS.length);
+});
+
+test('an account whose turn failed is asked again five minutes later, the longest waiting first', () => {
+  const read = new Map(ACCOUNTS.map((a) => [a.x, T0 - MINUTE])), usual = due(T0, read).map((a) => a.handle);
+  assert.deepEqual(usual, due(T0).map((a) => a.handle), 'nobody is late, so nobody is asked out of turn');
+  const [one, two] = ACCOUNTS.filter((a) => !usual.includes(a.handle));
+  read.set(one.x, T0 - 25 * MINUTE); read.delete(two.x);
+  assert.deepEqual(due(T0, read).map((a) => a.handle), [...usual, two.handle, one.handle].slice(0, 6));
+  assert.equal(due(T0, new Map([['1', 1]])).length, 6, 'however many are late');
 });
 
 test('an account that is not the railway\'s own is always marked, and only its news about our region counts', async () => {

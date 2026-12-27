@@ -69,7 +69,7 @@ object Fake {
         fun no(code: Int, e: String, m: String) = code to """{"ok":false,"serverTime":"$now","error":"$e","message":"$m"}"""
         val last = path.substringBefore('?').substringAfterLast('/'); val q = path.substringAfter('?', "").split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }; val none = no(404, "not_found", "No answer for this one.")
         val (code, body) = when {
-            mode == "down" -> no(503, "down", "The rail services are not answering."); mode == "quota" -> no(429, "quota", "The free requests for today are used up."); mode == "key" -> no(401, "unauthorized", "no"); mode == "garbage" -> 200 to "<html>Service page</html>"
+            mode == "down" -> no(503, "down", "The rail services are not answering."); mode == "quota" -> no(429, "quota", "The free requests for today are used up."); mode == "key" -> no(401, "unauthorized", "no"); mode == "garbage" -> 200 to "<html>Service page</html>"; mode == "limit" -> 429 to "<html>error code: 1027</html>"
             path == "/v1/hello" -> ok("{\"challenge\":\"a-question-${joins.size}\"}"); path == "/v1/join" -> { joins += sent; if (closed) no(403, "off", "New phones are not let in at the moment.") else ok("{\"pass\":\"${pass ?: "p1.anybody"}\",\"kind\":\"guest\",\"why\":null}") }
             pass != null && key != pass -> no(401, "unauthorized", "no")
             path.startsWith("/v1/events") -> ok("""{"events":${J.encodeToString(kotlinx.serialization.builtins.ListSerializer(RailEvent.serializer()), if ((q["since"]?.toIntOrNull() ?: 0) < rev) events else emptyList())},"cursor":"$rev"}"""); path.startsWith("/v1/config") -> no(503, "not_configured", "Push is not set up."); path.startsWith("/v1/health") -> ok(J.encodeToString(Healths.serializer(), health))
@@ -91,7 +91,7 @@ abstract class Phone {
     val ui get() = act.ui
 
     @Before fun clean() = runBlocking {
-        Ui.quietForTests = true; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Auto.apps = Pass.X; Fake.reset(); Join.home = null; Repo.rest = 0; for (x in Repo.db.items().all("trip")) Journeys.end(ctx, x.id); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast", "later")) Repo.db.items().clear(k); Repo.forget()
+        Ui.quietForTests = true; Repo.disk = {}; Repo.full.value = false; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Auto.apps = Pass.X; Fake.reset(); Join.home = null; Repo.rest = 0; for (x in Repo.db.items().all("trip")) Journeys.end(ctx, x.id); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast", "later")) Repo.db.items().clear(k); Repo.forget()
         Repo.set { Settings(server = Fake.url, token = "a-made-up-password-for-tests", news = false, phone = it.phone, theme = "day", welcomed = true) }; Repo.remember { Memory(fresh = false, contact = Instant.now().toString(), newsAt = Instant.now().toString()) }; Repo.lives.value = emptyMap(); Repo.table.value++
         Repo.put("watch", "w-down", Watch.serializer(), Watch("w-down", WatchType.ROUTE, from = "MS", to = "MDU", pinned = true)); 
         // A new app looks for news at once, so some may still arrive after the clearing above.

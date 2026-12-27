@@ -19,6 +19,15 @@ class DeniedTest : Phone() {
 class BeforeRestart : Phone() {
     @Test fun leaveAJourneyRunning() { open(); wait { Made.ALL.forEach { Repo.keepTrain(it) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")); val t = Journeys.save("12635", LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU"), "D4")!!; Repo.saveTrip(t.copy(tracking = true, lastAt = Repo.now().toString())); Repo.saveTicket(Made.TICKET) }; until("saved") { Repo.trips.value.any { it.tracking } }; Thread.sleep(4000); assertTrue("still being followed when the phone goes off", Repo.trips.value.single().tracking); assertNotNull(ctx.getSystemService(AlarmManager::class.java).nextAlarmClock); Thread.sleep(1500) }
 }
+/** The alarm rang while the phone was still locked after a restart. Now it is unlocked. */
+class AfterLockedRing {
+    private val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+    @Test fun theJourneyKnowsThatItRang() { kotlinx.coroutines.runBlocking { Repo.ready.await() }; val end = System.currentTimeMillis() + 40_000; while (Repo.trips.value.singleOrNull()?.rang != true && System.currentTimeMillis() < end) Thread.sleep(500); assertTrue("noted as soon as it could be", Repo.trips.value.single().rang); io.github.vikramma27.railcomet.trip.RingService.stop(ctx) }
+}
+/** Android lets an app turn one of its own channels down, but never up again, so this comes last. */
+class MutedTest : Phone() {
+    @Test fun aMutedKindOfAlertIsSaid() { nm.createNotificationChannel(android.app.NotificationChannel(Notify.LATE, nm.getNotificationChannel(Notify.LATE).name, android.app.NotificationManager.IMPORTANCE_NONE)); assertEquals(Notify.LATE, Notify.muted(ctx)); val p = Notify.problems(ctx).single { it.fix == Notify.Fix.CHANNEL }; assertTrue(p.title, "muted" in p.title); assertFalse("less grave than a muted alarm", p.grave); open(false); go(P.CHECKS); find("is muted"); shot("odd-muted") }
+}
 class AfterRestart {
     private val ctx = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
     /** Nobody opened the app after the restart, so what is found here was put back by the app itself. */

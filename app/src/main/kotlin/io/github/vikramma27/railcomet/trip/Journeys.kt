@@ -38,7 +38,7 @@ object Journeys {
         // An alarm for a station that is not in the list of stops could never ring.
         if (Repo.schedule(train) !is Ok || (Repo.tt.train(train)?.index(plan.stop) ?: -1) < 0) return null; val id = "$train|$start"; val had = Repo.trip(id)
         val s = Repo.tt.train(train)?.let { Repo.statusOf(it, start) }; val trip = Repo.changeTrip(id, Trip(id, train, start.toString(), from, to, plan)) { it.copy(from = from, to = to, plan = plan, on = plan.on, rang = false, hold = null, rungBy = null, delay = s?.delay ?: it.delay, delayAt = if (s?.delay != null) s.said?.time?.toString() else it.delayAt, coach = coach ?: it.coach) } ?: return null
-        arm(Repo.app, trip); if (had == null || had.plan.stop != plan.stop || !had.on) Repo.scope.launch { Repo.again() }; return trip
+        Early.drop(Repo.app, id); arm(Repo.app, trip); if (had == null || had.plan.stop != plan.stop || !had.on) Repo.scope.launch { Repo.again() }; return trip
     }
     /** Another journey that is being followed goes on. */
     suspend fun end(c: Context, id: String) { val other = now.value?.let { it.fresh && it.trip.id != id } == true; Repo.dropTrip(id); disarm(c, id); Notify.cancel(c, about(id)); if (!other) { TripService.stop(c); now.value = null } }
@@ -58,7 +58,7 @@ object Journeys {
         var m = from; while (m.isBefore(eta)) { if (WakeRule.check(tr, t.plan, m).ring) return m; m = m.plusSeconds(60) }; return maxOf(from, WakeRule.byClock(tr.due(t.plan.stop)?.let { startOf(t).plusSeconds((it * 60).toLong()) } ?: eta, t.delay, instant(t.delayAt), t.plan.minutes + 15))
     }
     fun arm(c: Context, t: Trip) {
-        val am = c.getSystemService(AlarmManager::class.java); if (!t.on || t.rang) return disarm(c, t.id); val at = backstop(t, Repo.now())?.let { a -> instant(t.hold)?.let { maxOf(a, it) } ?: a } ?: return disarm(c, t.id); val shift = Repo.memory.value.skew ?: 0
+        val am = c.getSystemService(AlarmManager::class.java); if (!t.on || t.rang) return disarm(c, t.id); if (Early.rang(c, t.id)) return; val at = backstop(t, Repo.now())?.let { a -> instant(t.hold)?.let { maxOf(a, it) } ?: a } ?: return disarm(c, t.id); val shift = Repo.memory.value.skew ?: 0
         val show = PendingIntent.getActivity(c, 3, Intent(c, MainActivity::class.java).putExtra("go", "alarm:${t.id}"), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE); val ms = maxOf(at.minusSeconds(shift).toEpochMilli(), System.currentTimeMillis() + 3000); Early.set(c, t.id, ms, tracker(t)?.eta(t.plan.stop)?.plusSeconds(1800 - shift)?.toEpochMilli() ?: (ms + 3_600_000))
         if (exact(am)) am.setAlarmClock(AlarmManager.AlarmClockInfo(ms, show), intent(c, t.id, "ring")) else am.setWindow(AlarmManager.RTC_WAKEUP, ms - 5 * 60_000, 5 * 60_000, intent(c, t.id, "ring"))
         val go = Repo.tt.train(t.train)?.stop(t.from)?.at?.let { startOf(t).plusSeconds((it + t.delay) * 60L) }; if (go != null && go.isAfter(Repo.now()) && !t.tracking) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, go.minusSeconds(shift).toEpochMilli(), intent(c, t.id, "board"))
@@ -71,9 +71,10 @@ object Journeys {
     }
     private fun disarm(c: Context, id: String) { val am = c.getSystemService(AlarmManager::class.java); am.cancel(intent(c, id, "ring")); am.cancel(intent(c, id, "board")); Early.drop(c, id) }
     /** Puts every alarm back, and asks the owner to continue a journey the restart interrupted. */
+    /** It rang while the phone was still locked after a restart, when nothing could be noted yet. */
+    suspend fun catchUp(c: Context) { for (t in Repo.trips.value) if (Early.rang(c, t.id)) Repo.changeTrip(t.id) { it.copy(rang = true, rungBy = Guide.TIMETABLE) }.also { disarm(c, t.id) } }
     suspend fun rearm(c: Context, boot: Boolean = false) {
-        // It rang while the phone was still locked after a restart, when nothing could be noted yet.
-        for (t in Repo.trips.value) if (Early.rang(c, t.id)) Repo.changeTrip(t.id) { it.copy(rang = true, rungBy = Guide.TIMETABLE) }
+        catchUp(c)
         for (t in Repo.trips.value) { val eta = tracker(t)?.eta(t.plan.stop) ?: continue
             if (Repo.now().isAfter(eta.plusSeconds(6 * 3600))) { disarm(c, t.id); Repo.dropTrip(t.id); continue }; arm(c, t)
             val quiet = now.value?.let { it.trip.id == t.id && it.fresh } != true && (instant(t.lastAt)?.isBefore(Repo.now().minusSeconds(600)) ?: true)

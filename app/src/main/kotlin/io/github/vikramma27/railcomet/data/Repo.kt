@@ -125,13 +125,22 @@ object Repo {
     // ---- Saving and reading
     private suspend fun <T> read(kind: String, id: String, s: KSerializer<T>): T? = items.get(kind, id)?.let { decode(s, it.json) }
     private fun <T> decode(s: KSerializer<T>, json: String): T? = runCatching { J.decodeFromString(s, json) }.onFailure { Log.w("Railcomet", "a saved item could not be read") }.getOrNull()
-    private suspend fun <T> write(kind: String, id: String, s: KSerializer<T>, v: T) { try { disk(); items.put(Item(kind, id, J.encodeToString(s, v), System.currentTimeMillis())) } catch (e: Exception) { if (noRoom(e)) full.value = true; throw e }; if (full.value) full.value = false }
+    /** What the owner puts in must be saved, or they are told. What the app only keeps for later is not worth stopping for: on a full phone it goes on without. */
+    private val dear = setOf("ticket", "trip", "watch", "paper", "settings")
+    private suspend fun <T> write(kind: String, id: String, s: KSerializer<T>, v: T): Boolean = store(kind in dear || id in dear) { items.put(Item(kind, id, J.encodeToString(s, v), System.currentTimeMillis())) }
+    private suspend fun store(must: Boolean, f: suspend () -> Unit): Boolean {
+        try { disk(); f() } catch (e: Exception) { if (!noRoom(e)) throw e; full.value = true; if (must) throw e; Log.w("Railcomet", "no room to save"); return false }
+        if (full.value) full.value = false; return true
+    }
+    /** Alerts that found no room. They are remembered here, or the same one would ring again at every look. */
+    private val homeless = java.util.concurrent.ConcurrentHashMap<String, Alert>()
+    private suspend fun keepAlert(a: Alert) { if (write("alert", a.key, Alert.serializer(), a)) homeless.remove(a.key) else homeless[a.key] = a }
     private suspend fun <T> list(kind: String, s: KSerializer<T>): List<T> = items.all(kind).mapNotNull { decode(s, it.json) }
     private val turns = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     /** Reads a list for the screen again. Only one reading at a time, so an older one never replaces a newer one: a storm of notices does not flicker, and a station that was just changed does not come back for a moment. */
     private suspend fun <T> renew(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) = turns.getOrPut(kind) { Mutex() }.withLock { to.value = list(kind, s) }
     private fun <T> watch(kind: String, s: KSerializer<T>, to: MutableStateFlow<List<T>>) { scope.launch { items.flow(kind).collect { renew(kind, s, to); if (kind == "trip" || kind == "watch") scope.launch { NextTrain.refresh(app) } } } }
-    suspend fun <T> put(kind: String, id: String, s: KSerializer<T>, v: T) = write(kind, id, s, v)
+    suspend fun <T> put(kind: String, id: String, s: KSerializer<T>, v: T) { write(kind, id, s, v) }
     suspend fun drop(kind: String, id: String) = items.drop(kind, id)
     suspend fun set(f: (Settings) -> Settings) = setLock.withLock { val n = f(settings.value); settings.value = n; Lang.tamil = n.tamil; write("set", "settings", Settings.serializer(), n) }
     suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
@@ -248,7 +257,7 @@ object Repo {
     /** All in one step, so a file with hundreds of trains is added once and not hundreds of times. */
     suspend fun keepTrains(raw: List<Train>) = withContext(Dispatchers.Default) { val at = System.currentTimeMillis(); val l = raw.map { net.measured(it) }; trainLock.withLock { save(l, at); tt.plus(l) }; table.value++ }
     private val trainLock = Mutex()
-    private suspend fun save(l: List<Train>, at: Long) = items.put(l.map { Item("train", it.no, J.encodeToString(Train.serializer(), it), at) })
+    private suspend fun save(l: List<Train>, at: Long) { store(false) { items.put(l.map { Item("train", it.no, J.encodeToString(Train.serializer(), it), at) }) } }
     private val bookLock = Mutex()
     /** The printed timetable the owner keeps on their server. Every phone fetches it by itself, once a day at most, and drops it again when it is taken off the server. A fuller list from a service, or a file the owner added, always stays. */
     suspend fun fetchTimetable(now: Boolean = false) {
@@ -378,11 +387,11 @@ object Repo {
         val wait = LinkedHashSet<String>(); for ((i, no) in nos.withIndex()) { if (i >= 10) { wait += nos.drop(i); break }; val r = full(no); if (r is No && r.kind !in setOf("not_found", "bad_data")) { wait += nos.drop(i); break } }; return wait
     }
     private suspend fun tell(events: List<RailEvent>) {
-        if (events.isEmpty()) return; val shown = list("news", NewsItem.serializer()).filter { it.official }.toMutableList(); for (n in events.mapNotNull { News.original(it) }) if (shown.none { it.id != n.id && News.twin(it, n) }) { shown += n; put("news", n.id, NewsItem.serializer(), n) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key }); val out = ArrayList<Decision>(); val now = now(); val all = watched(); val redo = LinkedHashSet<String>(); val off = LinkedHashSet<Int>()
+        if (events.isEmpty()) return; val shown = list("news", NewsItem.serializer()).filter { it.official }.toMutableList(); for (n in events.mapNotNull { News.original(it) }) if (shown.none { it.id != n.id && News.twin(it, n) }) { shown += n; put("news", n.id, NewsItem.serializer(), n) }; val eng = engine(); val known = LinkedHashMap(list("alert", Alert.serializer()).associateBy { it.key } + homeless); val out = ArrayList<Decision>(); val now = now(); val all = watched(); val redo = LinkedHashSet<String>(); val off = LinkedHashSet<Int>()
         for (e in events.filter { it.parsed }.sortedBy { it.at }) { val d = eng.decide(e, all, known.values, now, settings.value.quiet) ?: continue
             // An alert can lose some of its days to a newer word, or all of them.
-            for (k in d.gone) { known.remove(k)?.let { off += it.notif }; items.drop("alert", k); out.removeAll { it.alert.key == k } }; for (a in d.rest) { known[a.key] = a; put("alert", a.key, Alert.serializer(), a); redo += a.key; val i = out.indexOfFirst { it.alert.key == a.key }; if (i >= 0) out[i] = out[i].copy(alert = a) }; if (d.fresh) redo += d.alert.key
-            known[d.alert.key] = d.alert; put("alert", d.alert.key, Alert.serializer(), d.alert); val was = out.firstOrNull { it.alert.key == d.alert.key }; if (was != null) out -= was; out += if (was == null) d else d.copy(notify = d.notify || was.notify, sound = d.sound || was.sound) }
+            for (k in d.gone) { known.remove(k)?.let { off += it.notif }; homeless.remove(k); items.drop("alert", k); out.removeAll { it.alert.key == k } }; for (a in d.rest) { known[a.key] = a; keepAlert(a); redo += a.key; val i = out.indexOfFirst { it.alert.key == a.key }; if (i >= 0) out[i] = out[i].copy(alert = a) }; if (d.fresh) redo += d.alert.key
+            known[d.alert.key] = d.alert; keepAlert(d.alert); val was = out.firstOrNull { it.alert.key == d.alert.key }; if (was != null) out -= was; out += if (was == null) d else d.copy(notify = d.notify || was.notify, sound = d.sound || was.sound) }
         renew("alert", Alert.serializer(), alerts); val news = out.filter { it.notify }; val sum = eng.summary(news)
         off -= known.values.map { it.notif }.toSet(); off.forEach { Notify.cancel(app, it) }
         if (sum != null) Notify.summary(app, sum, news) else news.forEach { Notify.alert(app, it) }
