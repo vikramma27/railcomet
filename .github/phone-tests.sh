@@ -32,8 +32,10 @@ case "${PART:-look}" in
     run before $P.BeforeRestart
     adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; clock; adb shell wm dismiss-keyguard
     # Android tells apps about the restart one after another, and this phone is slow.
-    for i in $(seq 1 60); do adb shell dumpsys alarm | grep -q "$PKG" && break; sleep 3; done; echo "alarm seen after about $((i*3)) s"; sleep 12
+    for i in $(seq 1 60); do adb shell dumpsys alarm | grep -q "$PKG" && break; sleep 3; done; echo "alarm seen after about $((i*3)) s"
+    for i in $(seq 1 30); do adb shell dumpsys notification --noredact | grep -q "Continue your journey" && break; sleep 2; done
     adb shell dumpsys alarm | grep -A3 "$PKG" | head -20 > $OUT/alarms-after-restart.txt; adb shell dumpsys notification --noredact | grep -c "Continue your journey" | sed 's/^/asked to continue: /' | tee -a $OUT/alarms-after-restart.txt
+    grep -q "asked to continue: 0" $OUT/alarms-after-restart.txt && { echo "PROBLEM: nobody asked whether to follow the train again"; adb shell dumpsys notification --noredact | grep -A3 "pkg=$PKG" | head -30; BAD=1; }
     grep -q "$PKG" $OUT/alarms-after-restart.txt || { echo "PROBLEM: no alarm after the restart, before anyone opened the app"; BAD=1; }
     run after $P.AfterRestart
     adb shell pm revoke $PKG android.permission.RECEIVE_SMS; adb shell pm revoke $PKG android.permission.POST_NOTIFICATIONS; adb shell pm revoke $PKG android.permission.ACCESS_FINE_LOCATION; adb shell pm revoke $PKG android.permission.ACCESS_COARSE_LOCATION
