@@ -53,7 +53,7 @@ class EdgeTest : Phone() {
     @Test fun stoppedHalfwayNothingIsLost() {
         val x = unknown("16001"); Fake.trains = Made.ALL + x; Fake.events = listOf(Made.event(Kind.CANCELLED, x.no, name = x.name)); Fake.hold = "/v1/schedule/${x.no}"; wait { Repo.lookAgain() }
         val job = Repo.scope.launch { Repo.sync("push") }; until("the question about the train") { Fake.asked.any { it.startsWith("/v1/schedule/${x.no}") } }; job.cancel(); Fake.hold = null; wait { job.join() }
-        assertEquals("not told yet", 0, notes().size); assertNull("so not marked as read", Repo.memory.value.cursor); wait { Repo.sync() }; until("the alert") { notes().size == 1 }; assertEquals("9", Repo.memory.value.cursor)
+        assertEquals("not told yet", 0, notes().size); assertNull("so not marked as read", Repo.memory.value.cursor); wait { Repo.sync() }; until("the alert") { notes().size == 1 }; assertEquals("now it is", "${Fake.rev}", Repo.memory.value.cursor)
     }
     /** A post reaches the app only once, so it must survive the app being stopped while it looks up the train. */
     @Test fun aPostSurvivesTheAppBeingStopped() {
