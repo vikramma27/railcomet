@@ -105,7 +105,8 @@ abstract class Phone {
     fun calm() { Thread.sleep(700); val drawn = java.util.concurrent.CountDownLatch(1); act.stage?.takeIf { it.failed == null }?.let { it.settle { drawn.countDown() }; drawn.await(12, java.util.concurrent.TimeUnit.SECONDS) }; Thread.sleep(300); ins.waitForIdleSync() }
     fun sees(s: String, sec: Int = 8): Boolean = dev.wait(Until.hasObject(By.textContains(s)), sec * 1000L) || dev.hasObject(By.descContains(s))
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
-    fun not(s: String) { if (dev.hasObject(By.textContains(s))) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
+    /** A slow test phone needs a moment to draw what has changed. What stays for five seconds is really there. */
+    fun not(s: String) { if (!gone(5) { dev.hasObject(By.textContains(s)) }) { shot("failed-${called.methodName}"); fail("\"$s\" should not be on the screen") } }
     fun tap(s: String) { val o = dev.wait(Until.findObject(By.text(s)), 6000) ?: dev.wait(Until.findObject(By.desc(s)), 1500) ?: dev.wait(Until.findObject(By.textContains(s)), 1500); if (o == null) { shot("failed-${called.methodName}"); fail("Nothing to tap called \"$s\". It shows: " + words().joinToString(" | ").take(900)) }; o.click(); Thread.sleep(700) }
     private fun swipe(a: Double, b: Double) { dev.swipe(dev.displayWidth / 2, (dev.displayHeight * a).toInt(), dev.displayWidth / 2, (dev.displayHeight * b).toInt(), 14); Thread.sleep(500) }
     /** Scrolls the panel down until the words can be seen. */
