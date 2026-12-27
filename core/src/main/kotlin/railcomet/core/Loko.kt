@@ -18,7 +18,8 @@ object Loko {
     fun read(text: String, pnr: String): Pnr? = runCatching {
         val o = J.parseToJsonElement(text).jsonObject; if (o.word("pnr") != pnr) return null
         val no = o.word("train_number")?.takeIf { Regex("\\d{5}").matches(it) } ?: return null; val day = LocalDate.parse(o.word("doj") ?: return null, DAY)
-        fun station(k: String) = (o[k] as? JsonObject)?.word("code")?.uppercase()?.takeIf(CODE::matches); val from = station("boarding_station") ?: return null; val to = station("destination_station") ?: return null
+        fun station(k: String) = (o[k] as? JsonObject)?.word("code")?.uppercase()?.takeIf(CODE::matches)
+        val from = station("boarding_station") ?: return null; val to = station("destination_station") ?: return null
         val l = o["passengers"]!!.jsonArray; if (l.size !in 1..12 || o.word("passenger_count")?.let { it != "${l.size}" } == true) return null
         val people = l.map { x -> val p = x.jsonObject; val now = p.word("current_status"); val then = p.word("booking_status"); if (now == null && then == null) return null
             // Where nothing has been given yet the railway writes 0 or a dash. That is never a seat.

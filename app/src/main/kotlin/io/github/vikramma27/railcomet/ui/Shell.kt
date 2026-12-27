@@ -109,7 +109,8 @@ val LocalRoom = staticCompositionLocalOf { Room() }
 val LocalCredit = staticCompositionLocalOf<(() -> Unit)?> { null }
 @Composable fun LokoBy(open: () -> Unit) = Box(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = open), Alignment.CenterStart) { Txt(Loko.credit, size = 14.5f, w = 600, c = LocalPal.current.act) }
 /** Whether a seat or a status on this page came from Loko. */
-@Composable private fun credited(ui: Ui, pg: Page): Boolean { val l by Repo.tickets.collectAsState(); fun by(k: Ticket?) = k != null && k.checkedBy == Loko.NAME; if (l.none(::by)) return false
+@Composable private fun credited(ui: Ui, pg: Page): Boolean { val l by Repo.tickets.collectAsState(); fun by(k: Ticket?) = k != null && k.checkedBy == Loko.NAME
+    if (l.none { by(it) }) return false
     return when (pg.p) { P.TICKETS -> true; P.TICKET -> ui.open && by(l.firstOrNull { it.id == pg.a }); P.TRAIN, P.ALARM -> by(Repo.ticketOn(pg.a, pg.b, l)); P.PLATFORM -> by(Repo.ticketOn(pg.b, pg.c, l)); P.PLAN -> by(l.firstOrNull { it.id == pg.a } ?: Repo.mine(ui.now)?.ticket); P.HOME, P.HELP -> by(Repo.mine(ui.now)?.ticket); else -> false } }
 /** The body of a panel for long lists. */
 @Composable fun Lazy(state: LazyListState = rememberLazyListState(), above: Float = 0f, content: LazyListScope.() -> Unit) { val by = LocalCredit.current; val room = LocalRoom.current; val k = rememberRise(); val still = LocalStill.current; val D = LocalDensity.current; val foot = (if (WindowInsets.ime.getBottom(D) > 0) 0.dp else LocalTabs.current) + 24.dp
