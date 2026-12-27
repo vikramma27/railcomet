@@ -55,7 +55,9 @@ private fun Modifier.glass(r: Int) = clip(RoundedCornerShape(r.dp)).background(G
 @Composable fun Shell(ui: Ui, stage: Stage?, dir: Director?) {
     val set by Repo.settings.collectAsState(); val min = ui.now.ist().let { it.hour * 60 + it.minute }; val day = when (set.theme) { "day" -> true; "night" -> false; else -> min in 370..1019 }; val still = ui.still; val ring by RingService.ringing.collectAsState()
     val page = Nav.page; var shown by remember { mutableStateOf(page) }; val out = remember { Animatable(0f) }; val holder = rememberSaveableStateHolder(); val D = LocalDensity.current; var focus by remember { mutableStateOf<String?>(null) }
-    val keys = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current; val held = androidx.compose.ui.platform.LocalFocusManager.current; LaunchedEffect(shown) { if (shown.p != P.SEARCH) { held.clearFocus(true); keys?.hide() } }
+    val held = androidx.compose.ui.platform.LocalFocusManager.current; val view = androidx.compose.ui.platform.LocalView.current
+    // A keyboard that is still opening ignores being closed, so it is asked again, unless someone has tapped a new field by then.
+    LaunchedEffect(shown) { if (shown.p != P.SEARCH) { held.clearFocus(true); val m = view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java); for (wait in listOf(0L, 300L, 700L, 1500L, 2000L)) { delay(wait); if (!m.isAcceptingText) m.hideSoftInputFromWindow(view.windowToken, 0) } } }
     LaunchedEffect(page) { if (shown != page) { ui.big = false; focus = null; if (still) shown = page else { out.animateTo(1f, tween(260, easing = FastOutLinearInEasing)); if (shown.p.world != page.p.world) delay(420); shown = page; out.animateTo(0f, tween(550, easing = Ease)) } } else if (out.value != 0f) out.animateTo(0f, tween(300)) }
     BackHandler(enabled = ring != null || ui.moment != null || ui.big || Nav.stack.size > 1) { when { ring != null -> {}; ui.moment != null -> ui.moment = null; ui.big -> ui.big = false; else -> Nav.back() } }
     CompositionLocalProvider(LocalPal provides if (day) Day else Night) {
