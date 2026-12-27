@@ -45,7 +45,9 @@ Menu names can differ a little between software versions.
 2. Tap **Try the alarm sound** once.
 3. On the train, tap **I'm on the train, follow it**.
 
-The alarm rings at whichever comes first. Without GPS it uses the phone masts that came with the app, and without those it uses the timetable and rings early. It cannot ring if the phone is switched off. If the phone restarts on the way, unlock it once so that Railcomet can put the alarm back.
+The alarm rings at whichever comes first. Without GPS it uses the phone masts that came with the app, and without those it uses the timetable and rings early. If the ride is late, the alarm moves with it. If it rings with time to spare, **Ring again in … minutes** puts it off.
+
+It cannot ring if the phone is switched off. If the phone restarts on the way it still rings by the timetable, even before you type your PIN. Unlock it once so that Railcomet can follow the train again. **Total silence** in Do Not Disturb also silences alarms; the app warns you about that beforehand.
 
 An SMS that arrives after a restart, before you unlock the phone for the first time, is missed. Share it to Railcomet instead.
 

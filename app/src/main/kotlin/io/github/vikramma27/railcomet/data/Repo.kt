@@ -189,24 +189,25 @@ object Repo {
     fun server(): Server? { val s = settings.value; return if (s.server != null && s.token != null) Server(s.server, s.token) else null }
     /** Whether there is a server at all to ask. */
     val reachable get() = server() != null || Join.home != null
-    private val joinLock = Mutex(); @Volatile private var joined = 0L; @Volatile private var refused: Pair<Long, No>? = null
+    private val joinLock = Mutex(); @Volatile private var joined = 0L; /** When this phone was last not let in, and why. */
+    val refused = MutableStateFlow<Pair<Long, No>?>(null)
     /** A pass is asked for at most this often. The phone tests do not wait. */
     @Volatile var rest = 30_000L
     /** Why this phone has not been let in. Null while it is in, or while the first try is still on its way. */
-    fun shut(): No? = if (server() != null) null else if (!online.value || refused != null || !reachable) outside else null
+    fun shut(): No? = if (server() != null) null else if (!online.value || refused.value != null || !reachable) outside else null
     /** The owner does not want to wait for the next try. */
-    suspend fun retry() { refused = null; joined = 0; enter(); sync() }
+    suspend fun retry() { refused.value = null; joined = 0; enter(); sync() }
     /** Why there is no answer when this phone has not been let in yet. */
-    private val outside: No get() = if (!online.value) No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை.")) else refused?.second ?: No("unpaired", t("Railcomet has not reached its server yet. It tries again by itself.", "Railcomet இன்னும் அதன் சர்வரை அடையவில்லை. தானாக மீண்டும் முயலும்."))
+    private val outside: No get() = if (!online.value) No("offline", t("No connection to the server.", "சர்வருடன் இணைப்பு இல்லை.")) else refused.value?.second ?: No("unpaired", t("Railcomet has not reached its server yet. It tries again by itself.", "Railcomet இன்னும் அதன் சர்வரை அடையவில்லை. தானாக மீண்டும் முயலும்."))
     /** The way to the server. A new phone is let in here by itself. [old] is a pass the server no longer takes. */
     suspend fun enter(old: Server? = null): Server? {
         if (old == null) server()?.let { return it }; if (!online.value || (Join.home == null && settings.value.server == null)) return null
         return joinLock.withLock {
             server()?.let { if (old == null || it.token != old.token || System.currentTimeMillis() - joined < rest) return@withLock it }
-            if (refused?.let { System.currentTimeMillis() - it.first < rest / 2 } == true) return@withLock null
+            if (refused.value?.let { System.currentTimeMillis() - it.first < rest / 2 } == true) return@withLock null
             when (val r = Join.go(app, settings.value.server)) {
-                is No -> { refused = System.currentTimeMillis() to r; null }
-                is Ok -> { refused = null; joined = System.currentTimeMillis(); val (base, pass) = r.kept.data; set { it.copy(server = base, token = pass) }; remember { it.copy(contact = Instant.now().toString(), say = null, registered = null, pushToken = null, tableAt = if (old == null) null else it.tableAt) }
+                is No -> { refused.value = System.currentTimeMillis() to r; null }
+                is Ok -> { refused.value = null; joined = System.currentTimeMillis(); val (base, pass) = r.kept.data; set { it.copy(server = base, token = pass) }; remember { it.copy(contact = Instant.now().toString(), say = null, registered = null, pushToken = null, tableAt = if (old == null) null else it.tableAt) }
                     scope.launch { Push.register(app); if (old == null) { fetchTimetable(true); fillBooks(6) } }; server() }
             }
         }
@@ -381,8 +382,8 @@ object Repo {
     private suspend fun take(e: List<RailEvent>) { if (e.isNotEmpty()) syncLock.withLock { withContext(NonCancellable) { tell(e) } } }
     /** Station and route watches need a train's stops. Only trains known to use a watched place, or named after one, are looked up. */
     private suspend fun needTrains(e: List<RailEvent>): Set<String> {
-        val w = watches.value.filter { !it.muted }; val want = watched().filter { !it.muted }.mapNotNull { it.train }.toSet() + books.values.flatMap { it.legs.keys + it.seen.keys }; val names = w.flatMap { listOfNotNull(it.station, it.from, it.to) }.distinct().mapNotNull { stations[it]?.name?.lowercase()?.takeIf { n -> n.length > 3 } }
-        val nos = e.filter { it.trainNo != null && thin(it.trainNo!!) && it.days.let { d -> d.isEmpty() || d.any { x -> !x.isBefore(now().ist().toLocalDate().minusDays(1)) } } && (it.trainNo in want || (it.trainName + " " + it.original).lowercase().let { s -> names.any { n -> n in s } }) }.map { it.trainNo!! }.distinct().sortedBy { if (it in want) 0 else 1 }
+        val w = watches.value.filter { !it.muted }; val want = watched().filter { !it.muted }.mapNotNull { it.train }.toSet() + books.values.flatMap { it.legs.keys + it.seen.keys }; val names = w.flatMap { listOfNotNull(it.station, it.from, it.to) }.mapNotNull { stations.mark(it) }.toSet()
+        val nos = e.filter { it.trainNo != null && thin(it.trainNo!!) && it.days.let { d -> d.isEmpty() || d.any { x -> !x.isBefore(now().ist().toLocalDate().minusDays(1)) } } && (it.trainNo in want || Fuzzy.sound(it.trainName.orEmpty() + " " + it.original).let { s -> names.any { n -> n in s } }) }.map { it.trainNo!! }.distinct().sortedBy { if (it in want) 0 else 1 }
         // In a cyclone a hundred trains can be cancelled at once. Ten are asked about each time; the others wait their turn and are not lost. A train no service knows is not asked for again.
         val wait = LinkedHashSet<String>(); for ((i, no) in nos.withIndex()) { if (i >= 10) { wait += nos.drop(i); break }; val r = full(no); if (r is No && r.kind !in setOf("not_found", "bad_data")) { wait += nos.drop(i); break } }; return wait
     }

@@ -41,7 +41,9 @@ export function due(now, read = null) {
   if (!read?.size) return mine;
   const at = (a) => read.get(a.x) ?? 0;
   const late = ACCOUNTS.filter((a) => !mine.includes(a) && now - at(a) > (a.every + 3) * 60_000).sort((a, b) => at(a) - at(b));
-  return [...mine, ...late].slice(0, MOST);
+  // The service rests after a few failures in a row, and whoever comes last then goes without. So the one that has waited longest comes first, right after the main one.
+  const [main, ...others] = mine;
+  return [main, ...late, ...others].slice(0, MOST);
 }
 
 /** Places of Tamil Nadu, Kerala and Puducherry, and the bigger ones just outside whose trains come here. */

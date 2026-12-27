@@ -79,7 +79,7 @@ test('an account whose turn failed is asked again five minutes later, the longes
   assert.deepEqual(usual, due(T0).map((a) => a.handle), 'nobody is late, so nobody is asked out of turn');
   const [one, two] = ACCOUNTS.filter((a) => !usual.includes(a.handle));
   read.set(one.x, T0 - 25 * MINUTE); read.delete(two.x);
-  assert.deepEqual(due(T0, read).map((a) => a.handle), [...usual, two.handle, one.handle].slice(0, 6));
+  assert.deepEqual(due(T0, read).map((a) => a.handle), [usual[0], two.handle, one.handle, ...usual.slice(1)].slice(0, 6));
   assert.equal(due(T0, new Map([['1', 1]])).length, 6, 'however many are late');
 });
 

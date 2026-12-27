@@ -62,6 +62,11 @@ class StationIndex(val all: List<Station>) {
         val near = all.filter { Fuzzy.distance(s, Fuzzy.sound(it.name), 1) <= 1 }
         return near.singleOrNull()?.code
     }
+    /**
+     * What the name of a train or a notice would say of this station: "Madurai", never "Madurai Junction", and "Chennai" for its two big ones.
+     * Only good for choosing which trains are worth a closer look.
+     */
+    fun mark(code: String?): String? = byCode[code]?.let { s -> Fuzzy.sound(s.name.replace(Regex("(?i)\\b(?:central|egmore|town|cantonment|cantt\\.?)"), " ")).takeIf { it.length > 3 } ?: Fuzzy.sound(s.name).takeIf { it.length > 3 } }
     fun search(q: String, limit: Int = 8): List<Station> {
         val n = Fuzzy.norm(q); if (n.isEmpty()) return emptyList()
         val code = q.trim().uppercase()

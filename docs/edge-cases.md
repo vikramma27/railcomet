@@ -47,6 +47,17 @@ Every situation in the product document has a designed state and a test. Tests e
 | Server off, or a new message address | Shows the last contact and registers the new address | `longSilenceFromTheServerShows` (phone), `phones: register, refresh…` (server) |
 | Wrong clock or another time zone | Uses the server's time and Indian time everywhere | `wrongClockUsesTheServersTime` (phone), `indianTimeAnywhere` (rules) |
 | Large letters, screen reader, dark mode | Nothing is cut, every button has a name and is big enough, status always has a word | `b_day`, `c_night`, `d_tamil`, `e_largeLetters`, `f_largeTamil`, `i_states` on every page (phone) |
+| A ticket whose train you never put on a list | The trains on your tickets and of your alarms are watched by themselves, for the day you travel and no other. A notice that came before the ticket still counts | `theTrainOfATicketIsWatchedByItself` (phone) |
+| A cyclone names more trains than can be asked about at once | The rest are asked about in the next rounds. None is lost and none is asked for twice | `aHeapOfUnknownTrainsLosesNone` (phone) |
+| No service knows a train number, for example after it was renumbered | Says so, suggests a search by stations, and does not use up the free allowance by asking all day | `aNumberNobodyKnowsIsSaidAndNotAskedForAllDay` (phone), `a train number no source knows…` (server) |
+| A rumour says a train stops short | Marked "Not confirmed". No stop is struck out and no alarm page warns | `aRumourStrikesNoStopOut` (phone) |
+| Several trains run again after separate alerts | One notification says so, and the old ones go | `goodNewsClearsTheOldOnes` (phone) |
+| A cancelled train runs again on one of its days | The other days stay cancelled, on the lock screen too | `oneDayComesBackAndTheOtherStaysCancelled` (phone), `AlertsTest` (rules) |
+| An old link to an alert that was removed | Says so instead of an empty page | `aLinkToAnAlertThatIsGoneSaysSo` (phone) |
+| The kind "Late trains" or "News" is muted in Android | Said under "Will alerts reach me?", less urgently than a muted alarm | `aMutedKindOfAlertIsSaid` (phone) |
+| The phone's date is wrong, so no safe connection is possible | Says that the date is wrong, not that there is no internet | `aWrongDateIsNotCalledNoConnection` (phone) |
+| The free server has reached its daily limit or is full | Says that it is a limit and when it goes on. Saved tickets, alarms and timetables work as always | `theServersOwnLimitIsSaidAsOne` (phone), `installs` tests (server) |
+| The phone's storage is full | Says so when something of yours cannot be saved. What the app only keeps for later is left out, and the alarm rings all the same | `aFullPhoneStillRingsAndSaysWhy` (phone) |
 
 ## Journey and alarm
 
@@ -71,6 +82,15 @@ Every situation in the product document has a designed state and a test. Tests e
 | The phone is busy with messages for other apps when the alarm is due | The alarm message is marked urgent, so Android delivers it first | `theAlarmMessageIsUrgent` (phone) |
 | The alarm is due while the encrypted storage is still opening after a restart | It rings after six seconds at the latest, and the station's name follows | `ringsEvenWhileTheStorageIsStillOpening` (phone) |
 | A journey is ended the moment after it was saved | It goes, and so does its alarm | `aJourneyEndedAtOnceIsGoneWithItsAlarm` (phone) |
+| Two journeys on the same train, a week apart | Each has its own alarm page, coach and notification. Ending one leaves the other alone | `twoJourneysOnOneTrainStayApart` (phone) |
+| A night train is joined after midnight | The alarm page shows the date you really board | `theDayOfBoardingIsShownWhenANightTrainIsJoinedAfterMidnight` (phone) |
+| It is not certain on which day a two-day train left its first station | The full timetable is asked for. Until it is certain, both days are looked out for | `theRunIsNeverGuessed` (phone) |
+| The train's stop list does not name your station | No alarm is set that could never ring, and the page says why | `anAlarmThatCouldNeverRingIsRefused` (phone) |
+| The train is cancelled or no longer reaches your station | The alarm page says so. Only you switch the alarm off | `theAlarmPageSaysWhenTheTrainDoesNotRunOrStopsShort` (phone) |
+| The ticket is changed or cancelled after its alarm was set | A notification and the alarm page say so. Deleting a ticket asks about its alarm | `changesOfTheTicketReachTheAlarm`, `deletingATicketAsksAboutItsAlarm` (phone) |
+| "Total silence" also silences alarms | Said before you need the alarm, with a button to the setting | `totalSilenceIsSaidBeforeTheAlarmIsNeeded` (phone) |
+| The alarm rings with time to spare | "Ring again in … minutes", only when the station is not near and its distance is not certain | `anEarlyAlarmCanBePutOff` (phone) |
+| The phone restarts at night and nobody types its PIN | The alarm still rings. Before the PIN the phone only knows a time and a number, nothing about the journey | a real restart with a PIN, `theJourneyKnowsThatItRang`, `theEarlyListNamesNothing` (phone) |
 | The phone has no alarm sound | Tries the ringtone, then a tone that needs no file | `ringsEvenWhenThePhoneHasNoAlarmSound` (phone) |
 | Coach order changed or reversed | Marked as expected until confirmed | `coach order` (server), the platform page in every look test (phone) |
 
@@ -100,6 +120,9 @@ Every situation in the product document has a designed state and a test. Tests e
 | Private details | Encrypted, never logged, sent only when you ask for the status | `databaseAndSettingsAreNotReadable` (phone), `a PNR is never logged…` (server) |
 | Official page not working | Offers 139 and copies the details | `pnrCheckUpdatesAndFailsPolitely` (phone) |
 | You change or delete a ticket while its PNR is being checked | Your change stays, and a deleted ticket does not come back | `aLateAnswerNeverUndoesWhatYouDidToTheTicket` (phone) |
+| A booking and its cancellation arrive in the same second | They are read one after the other and end as one cancelled ticket | `aBookingAndItsCancellationInTheSameSecond` (phone) |
+| The railway's own message lacks a part | The ticket is kept and says what to fill in. A half message from anybody else is not | `aRailwayMessageWithAPartMissingIsKeptAndAPrivateOneIsNot` (phone) |
+| An old backup is restored on a phone that knows more by now | Nothing newer is undone, and no journey starts to be followed by itself | `anOldBackupUndoesNothing` (phone) |
 
 ## Timetables
 
@@ -117,4 +140,5 @@ Every situation in the product document has a designed state and a test. Tests e
 - Real masts along the line, real GPS inside a coach, and how loud each phone's alarm is.
 - How Samsung, Oppo and Poco treat apps in the background. The page "Will alerts reach me?" gives the steps for each brand and sends a test alert.
 - How Play Protect treats the downloaded app on a real phone in India. The setup guide has a way in by USB cable.
+- What happens when Android closes the app at the very moment you choose a file in its file picker. The app then opens as usual and you choose the file again.
 - How soon a real notice arrives. That is what the trial week measures.

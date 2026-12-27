@@ -41,6 +41,10 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **Push messages carry no facts**, only "come and look".
 - **Install and open, nothing else.** (Owner, 27 Dec 2026.) Codes, pairing and a server address to type in are gone. The app knows its server, and the server recognises the genuine app by the phone's own key hardware and by its signing key. Nobody registers. Phones that cannot prove this get in with smaller limits, so that a stranger's program cannot use up the free allowance.
 - **The server refuses anyone who is neither the owner nor an installed app.**
+- **The free server takes about 300 proved phones and 100 others.** All installs share its free allowance, and nothing may ever cost money. A phone beyond that is told so and works from what it has.
+- **The alarm rings after a restart even before the phone's PIN is typed.** For that a time and a number are kept outside the encrypted storage. They say nothing about the journey.
+- **The app never switches off an alarm by itself**, not even when the ticket or the train is cancelled. It says so and leaves the choice to you.
+- **On which day a train started is never guessed.** While it is not certain, the app looks out for both days, and the alarm page shows the date you really board.
 - **Phone masts come with the app.** (Owner, 27 Dec 2026.) They are from the Mozilla Location Service's last export, which is public domain, so nobody needs an account elsewhere.
 - **The start page asks for every permission in one go**, says what each is for, and accepts a no.
 - **Only the railway's own SMS sender names can change a ticket.** A message that somebody passed on can add one, marked as passed on. See `coaches.md`.

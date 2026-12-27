@@ -16,6 +16,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.composed
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -193,6 +196,8 @@ fun Modifier.fadeEnds(st: ScrollState, by: Dp = 24.dp) = graphicsLayer(compositi
         Box(Modifier.onPlaced { val x = it.positionInParent().x.toInt(); if (spots[k] != x) spots[k] = x }.give(src).heightIn(min = 48.dp).clip(s).background(c).border(1.dp, if (on) p.act else p.line, s).selectable(on, src, LocalIndication.current, role = Role.RadioButton) { f.tick(); pick(v) }.padding(horizontal = 15.dp, vertical = 8.dp), Alignment.Center) { Txt(w, size = 16f, w = 600, c = if (on) p.on else p.ink) } } } }
 /** A small button that opens something or takes something away. */
 @Composable fun Pick(text: String, icon: Ic, on: Boolean, say: String = text, onClick: () -> Unit) { val p = LocalPal.current; val s = RoundedCornerShape(24.dp); val src = remember { MutableInteractionSource() }; val f = feel(); Row(Modifier.give(src).heightIn(min = 44.dp).clip(s).background(if (on) p.act.copy(alpha = .16f) else p.card).border(1.dp, if (on) p.act else p.line, s).clickable(src, LocalIndication.current, role = Role.Button) { f.tick(); onClick() }.semantics { contentDescription = say }.padding(14.dp, 7.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(icon, size = 17.dp, c = p.act, w = 2.3f); Txt(text, size = 15.5f, w = 600, c = if (on) p.act else p.ink) } }
+/** Scrolls something into view when it appears because of a tap, so that the answer to the tap is never below the edge. */
+fun Modifier.comeUp(on: Boolean): Modifier = composed { val r = remember { BringIntoViewRequester() }; LaunchedEffect(on) { if (on) { withFrameNanos { }; r.bringIntoView() } }; bringIntoViewRequester(r) }
 /** Several choices at once, such as days. One line while the letters are normal, more when they are large. */
 @Composable fun Toggles(all: List<String>, on: (Int) -> Boolean, tap: (Int) -> Unit) { val p = LocalPal.current; val normal = LocalDensity.current.fontScale < 1.2f; val s = RoundedCornerShape(24.dp); val f = feel()
     val one: @Composable (Int, Modifier) -> Unit = { i, m -> val o = on(i); val src = remember { MutableInteractionSource() }; Box(m.give(src).heightIn(min = 48.dp).clip(s).background(if (o) p.act else p.card).border(1.dp, if (o) p.act else p.line, s).toggleable(o, src, LocalIndication.current, role = Role.Checkbox) { f.turn(!o); tap(i) }.padding(horizontal = if (normal) 1.dp else 15.dp, vertical = 8.dp), Alignment.Center) { Txt(all[i], size = if (normal) 15f else 16f, w = 600, c = if (o) p.on else p.ink) } }

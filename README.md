@@ -6,6 +6,7 @@ A personal Android app that warns its owner about train cancellations, delays, c
 
 - Every fact shows its source and how old it is. Silence from a source never means "on time".
 - No accounts, analytics or advertising. Tickets, ID copies and the watchlist stay encrypted on the phone.
+- Install it and open it. The app finds its server by itself; nobody sets anything up.
 - API keys live only as secrets on the owner's own server, never in this repository or the APK.
 - Everything runs on free plans with no billable account.
 

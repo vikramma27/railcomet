@@ -64,7 +64,7 @@ async function newestPosts(ctx, account, was) {
   const posts = [];
   let cursor = null, top = was.newest ?? 0;
   for (let page = 0; page < 3; page++) {
-    const got = await callSource(ctx, xposts, xposts.posts.ask(account, was.newest, cursor), (_, json) => xposts.posts.read(json), { user: false, timeout: 15_000 });
+    const got = await callSource(ctx, xposts, xposts.posts.ask(account, was.newest, cursor), (_, json) => xposts.posts.read(json), { user: false, timeout: 22_000 });
     if (!got) break; // nothing newer
     posts.push(...got.posts);
     top = Math.max(top, got.top);

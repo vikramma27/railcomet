@@ -33,7 +33,7 @@ class OddTest : Phone() {
     }
     private suspend fun withMain(f: suspend () -> Unit) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { f() }
     @Test fun deletingATicketAsksAboutItsAlarm() {
-        keep(); wait { Repo.saveTicket(Made.TICKET) }; alarm(); open(); main { ui.open = true }; go(P.TICKET, "t1"); find("Delete this ticket"); tap("Delete this ticket"); find("Delete only the ticket"); see("Delete the ticket and its alarm"); shot("odd-delete"); tap("Delete the ticket and its alarm"); until("both gone") { Repo.tickets.value.isEmpty() && Repo.trips.value.isEmpty() }
+        keep(); wait { Repo.saveTicket(Made.TICKET) }; alarm(); open(); main { ui.open = true }; go(P.TICKET, "t1"); find("Delete this ticket"); tap("Delete this ticket"); see("Delete the ticket and its alarm", "Delete only the ticket"); shot("odd-delete"); tap("Delete the ticket and its alarm"); until("both gone") { Repo.tickets.value.isEmpty() && Repo.trips.value.isEmpty() }
     }
     @Test fun theDayOfBoardingIsShownWhenANightTrainIsJoinedAfterMidnight() { keep(); open(); go(P.ALARM, "12637", Made.DAY, "MDU"); see("4 Jan 2027, 21:40"); alarm("12637", from = "VM"); see("5 Jan 2027, 00:10"); shot("odd-after-midnight") }
     /** The printed book leaves out small stations, and a train that runs for two days may have left the day before. */

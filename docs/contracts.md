@@ -64,13 +64,35 @@ All times of day are Indian Standard Time. Instants are ISO 8601 with an offset 
 
 ## 3. Server API
 
-Every route needs `Authorization: Bearer <APP_TOKEN>`. Without it the answer is 401 with no detail. Every answer carries `serverTime`.
+Every route except the three under "Getting in" needs `Authorization: Bearer <pass>`. Without it the answer is 401 with no detail. Every answer carries `serverTime`.
+
+### Getting in
+
+Nobody types anything. An app fetches its own pass the first time it starts.
+
+| Route | Purpose |
+|---|---|
+| `GET /v1/up` | Whether the server works: `{"ok","state":"ok\|partly\|down","parts":{}}`. No pass needed, nothing private in it. The uptime watch reads it |
+| `GET /v1/hello` | `{"challenge"}`, a question that is good for ten minutes |
+| `POST /v1/join` `{"challenge","phone","chain":[]}` | `{"pass","kind","why"}`. `phone` is a hash that only this app on this phone can form, `chain` the certificates in which the phone's key hardware signs the question together with that hash |
+
+| Kind | Who | Requests a day | Questions to railway services a day |
+|---|---|---|---|
+| `owner` | the first five proved phones until `OWNER_UNTIL`; they also get the private timetable | 8000 | 400 |
+| `phone` | proved to run the genuine app on real hardware | 2000 | 80 |
+| `guest` | the same app without that proof | 1200 | 40 |
+
+The free plan carries about 300 proved phones and 100 guests that were active in the last 14 days. A further phone is told that the server is full and works from what it has. The server keeps for each install a made-up name, its kind, the day it came, when it was last seen and how much it asked. It keeps no name, number, place, ticket or watch list, and forgets a phone after four months of silence.
+
+The app finds the server's address in the app itself and, should it ever move, in `server.json` on the web page.
+
+### Asking
 
 | Route | Purpose |
 |---|---|
 | `GET /v1/health` | State, last success, last error and remaining quota of every source |
 | `GET /v1/config` | Firebase client settings, so none are stored in the app |
-| `POST /v1/devices` `{"id","token"}` | Register or refresh a phone's push token (at most 5 phones) |
+| `POST /v1/devices` `{"id","token"}` | Register or refresh a push token. The owner's phones (at most 5) are written to one by one. All others get `{"topic"}` and are woken together |
 | `DELETE /v1/devices/:id` | Forget a phone |
 | `POST /v1/test-push` `{"id"}` | Send one test message to that phone |
 | `GET /v1/events?since=<cursor>` | `{"events":[],"cursor":"..."}`, oldest first, at most 200 |
@@ -80,8 +102,8 @@ Every route needs `Authorization: Bearer <APP_TOKEN>`. Without it the answer is 
 | `POST /v1/pnr` `{"pnr"}` | PNR status. Never logged or stored |
 | `GET /v1/schedule/:train` | One train's timetable, in the `trains.json` shape. Cached 7 days |
 | `GET /v1/timetable?have=<version>` | The owner's private timetable: `{"version","trains":[]}`. `trains` is null when the phone has this version, both are null when there is none |
-| `PUT /v1/timetable` | Replaces it. The body is an array in the `trains.json` shape, at most 1.5 MB |
-| `DELETE /v1/timetable` | Takes it away; the phones drop it the next time they ask |
+| `PUT /v1/timetable` | Only from the owner's PC. Replaces it. The body is an array in the `trains.json` shape, at most 1.5 MB |
+| `DELETE /v1/timetable` | Only from the owner's PC. Takes it away; the phones drop it the next time they ask |
 | `GET /v1/between?from=&to=&date=` | Trains between two stations on a date. Cached 7 days |
 | `GET /v1/seats?train=&from=&to=&date=&class=&quota=` | Seat availability |
 | `GET /v1/fare?train=&from=&to=&class=&quota=` | Fare |

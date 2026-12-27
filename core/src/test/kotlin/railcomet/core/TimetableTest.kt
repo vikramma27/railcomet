@@ -28,6 +28,13 @@ class TimetableTest {
         assertEquals(listOf("1"), c.next("MSB", "TBM", mon, 0).map { it.first.no }); assertEquals(listOf("H"), c.next("MSB", "TBM", LocalDate.of(2027, 1, 14), 0).map { it.first.no }); assertTrue(c.next("TBM", "MSB", mon, 0).isEmpty())
     }
     @Test fun aNewEditionReplacesTheOldInOneStep() { val t = Timetable(listOf(DAYTRAIN, NIGHT), STN); t.swap(setOf("12635"), listOf(MAIL.copy(name = "New"))); assertNull(t.train("12635")); assertNotNull(t.train("12637")); assertEquals("New", t.train(MAIL.no)!!.name); t.swap(emptySet(), emptyList()); assertEquals(2, t.size) }
+    /** Notices write "Madurai Express", never "Madurai Junction". A train on a watched route must not be missed for that. */
+    @Test fun stationsAreFoundTheWayNoticesWriteThem() {
+        val s = StationIndex(listOf(Station("MDU", "Madurai Junction", lat = 10.0, lon = 78.0), Station("MS", "Chennai Egmore", lat = 10.0, lon = 78.0), Station("MAS", "MGR Chennai Central", lat = 10.0, lon = 78.0), Station("TPJ", "Tiruchchirappalli Junction", lat = 10.0, lon = 78.0), Station("MSB", "Chennai Beach", lat = 10.0, lon = 78.0), Station("ED", "Erode Junction", lat = 10.0, lon = 78.0), Station("TN", "Tuticorin", lat = 10.0, lon = 78.0), Station("AB", "Ab", lat = 10.0, lon = 78.0)))
+        fun hit(c: String, text: String) = s.mark(c)!! in Fuzzy.sound(text); val note = "Train No. 16127 Chennai \u2013 Guruvayur Express is cancelled"
+        assertTrue(hit("MS", note)); assertTrue(hit("MAS", note)); assertFalse(hit("MDU", note)); assertTrue(hit("MDU", "16867 Villupuram - Madurai MEMU")); for (x in listOf("Trichy", "Tiruchchirappalli", "Tiruchirappalli", "Thiruchirapalli")) assertTrue(x, hit("TPJ", "$x - Karaikal Passenger"))
+        assertTrue(hit("TN", "Mysuru-Thoothukudi Express")); assertTrue(hit("ED", "Erode Jolarpettai MEMU")); assertFalse("a suburban stop is not all of Chennai", hit("MSB", note)); assertNull("too short to mean anything", s.mark("AB")); assertNull(s.mark("XX"))
+    }
     @Test fun printedBooksAreRecognised() { for ((s, y) in listOf("tag2026:19,20" to 2026, "tag2027" to 2027, "tag2026" to 2026, "railradar" to null, "tag" to null, "tag20261:3" to null, "mytag2026:1" to null, null to null)) assertEquals("$s", y, Timetable.edition(DAYTRAIN.copy(src = s))) }
     @Test fun dateWords() { val d = LocalDate.of(2027, 1, 5); assertEquals("5 Jan 2027", span(listOf(d))); assertEquals("5 Jan to 7 Jan 2027", span(listOf(d, d.plusDays(1), d.plusDays(2)))); assertEquals("5 Jan and 9 Jan 2027", span(listOf(d, d.plusDays(4)))) }
 }
