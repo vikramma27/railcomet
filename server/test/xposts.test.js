@@ -157,6 +157,16 @@ test('a service that fails at random is asked again in every round, not less and
   assert.equal((await w.health('x-posts')).state, 'down', 'after half an hour it is one');
 });
 
+test('"too often" is over with the minute, however much went wrong before', async () => {
+  const w = world({ env: ON, replies: [['api.fxtwitter.com', broken], ['syndication', json({}, 429)]] });
+  await tick(w); await tick(w);
+  w.replies = [['api.fxtwitter.com', json({}, 429)], ['syndication', json({}, 429)]];
+  for (let i = 0; i < 6; i++) { const before = w.to(of(GM)).length, all = w.to('api.fxtwitter.com').length; await tick(w); assert.equal(w.to(of(GM)).length - before, 1, `round ${i + 1}: the main account is asked about`); assert.equal(w.to('api.fxtwitter.com').length - all, 1, 'and nobody else'); }
+  w.replies = set(feed([fx(LATE, { at: w.time - 18 * MINUTE })]));
+  await tick(w);
+  assert.equal((await w.events()).length, 1, 'read five minutes later, not a quarter of an hour');
+});
+
 test('X\'s page cuts long posts: the whole text is fetched, or waited for, and at last shown as cut', async () => {
   const key = id(), start = LATE.slice(0, 270), long = () => embed([tweet(start + ' https://t.co/abc', { key, at: T0 - MINUTE })]);
   const w = world({ env: { ...ON }, replies: [['/status/', json({ code: 200, status: fx(LATE, { key }) })], ['api.fxtwitter.com', broken], ['syndication', long()]] });

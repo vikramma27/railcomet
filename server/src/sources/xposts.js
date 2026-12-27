@@ -83,8 +83,9 @@ function whole(p) {
 
 export const xposts = {
   id: 'x-posts', name: 'Railway posts on X (FxTwitter)', label: 'official', home: 'https://docs.fxembed.com/api/introduction', keyName: null,
-  // They allow 1,000 a minute. This asks for about five every five minutes.
-  quota: { minute: 16, day: 3500, auto: 3500 }, unmetered: true, alwaysThere: true, longestRest: 15, burst: 3,
+  // They allow 1,000 a minute for one address. This asks for about five every five minutes, but Cloudflare's addresses are shared,
+  // so "too often" is about others and over with the minute. Resting for longer only made special trains late.
+  quota: { minute: 16, day: 3500, auto: 3500 }, unmetered: true, alwaysThere: true, longestRest: 15, burst: 3, byTheMinute: true,
   address: open,
   posts: {
     /** `with_replies` because the plain list has failed for everyone since 10 December 2026. */

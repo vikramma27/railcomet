@@ -92,6 +92,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The server answers but no longer looks for news, or cannot read the railway's posts | Noticed too, and named | `aServerThatStoppedLookingIsNoticed` (phone) |
 | Cloudflare's timer stops | The next phone or watch that asks sets off what is due | `up.test.js` (server). Tried on the real server on 27 December 2026: 43 minutes after its last round, one visit had it reading the railway's posts again 14 seconds later |
 | Some accounts do not answer while it catches up | Four are read side by side, and what has come within 14 seconds is kept. Cloudflare ends such work after 30 seconds, which the first trial on the real server ran into | `a source that never answers…`, `an answer that comes too late…` (server) |
+| The reader of railway posts says "asked too often" | Its limit counts by the minute and by address, and Cloudflare's addresses are shared. The next round five minutes later asks again, the General Manager's account first | `"too often" is over with the minute…` (server) |
 | GitHub's own timer starts nothing | Each check sets off the next one after ten minutes. A push to `main` starts the row again if it breaks | Watched on GitHub, 27 Dec 2026 |
 | GitHub's watch does not run | The server notices after three hours, and the list of sources shows it | `up.test.js` (server) |
 

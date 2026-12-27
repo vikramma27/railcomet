@@ -54,7 +54,8 @@ export async function noteSuccess(ctx, source, seen = {}) {
 export async function noteFailure(ctx, source, row, err, user = false) {
   const now = ctx.now(), fails = (row.fails ?? 0) + 1;
   let wait = err.until ? err.until - now : (WAIT[err.wait ?? err.kind] ?? WAIT.down)(fails, ctx.random);
-  if (err.again) wait = Math.max(wait, Math.min(60, 2 ** (fails - 1)) * MINUTE); // still too often: wait twice as long each time
+  // Where only the minute counts, and others share this server's address, the next run may ask again.
+  if (err.again && !source.byTheMinute) wait = Math.max(wait, Math.min(60, 2 ** (fails - 1)) * MINUTE); // still too often: wait twice as long each time
   if (source.longestRest) wait = Math.min(wait, source.longestRest * MINUTE);
   // A service that fails at random is asked a few times in a row before it rests. The first rests end with the next run, later ones grow.
   if (source.burst && err.kind === 'down' && !err.wait && !err.again) wait = fails % source.burst ? 0 : Math.min(12, 3 * 2 ** Math.max(0, fails / source.burst - 4)) * MINUTE;
