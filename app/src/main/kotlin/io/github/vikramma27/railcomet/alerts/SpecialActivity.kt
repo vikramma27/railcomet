@@ -76,7 +76,7 @@ class SpecialActivity : Activity() {
             // It comes out of the dark, brakes and stands there; from then on only its light breathes.
             val gone = 1 - Poster.part(s, 0f, 6.5f); val near = 1 / (7.7f + 120 * gone * gone)
             p.sky(k, W, H, 11, .5f, eye / H, 150) { i -> if (still) 1f else .55f + .45f * Poster.wave(s * (.13f + i % 7 * .03f) + i * .37f) }; p.hills(k, W, eye + 2 * d, H * .075f, 5, 0xff0b1430.toInt(), eye + 4 * d)
-            p.track(k, W, H, eye, near, 9 * gone * gone, if (still) 0f else Poster.wave(s * .22f).let { it * it * it }); if (x == null) { if (!still) postInvalidateOnAnimation(); return }
+            p.track(k, W, H, eye, near, 9 * (1 - gone * gone), if (still) 0f else Poster.wave(s * .22f).let { it * it * it }); if (x == null) { if (!still) postInvalidateOnAnimation(); return }
             val c = x.card; var y = roof + H * .075f; val a = Poster.ease(Poster.part(s, .1f, .7f)); fun shade(col: Int, v: Float) = Color.argb((Color.alpha(col) * v).toInt().coerceIn(0, 255), Color.red(col), Color.green(col), Color.blue(col))
             val lab = p.fit(if (Lang.tamil) x.label else x.label.uppercase(), room, 17f * grow, 11f, 800, shade(0xffffbe3d.toInt(), a), .1f); p.put(k, lab, pad, y); y += 14 * d
             if (c.from != null && c.to != null) {
