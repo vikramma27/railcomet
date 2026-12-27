@@ -19,7 +19,9 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **Southern Railway's website is not read automatically** until its Public Relations Office allows it. Requests went to them and to CRIS on 27 Dec 2026. No reply so far. To switch it on after a yes, set `SR_PERMISSION` to `granted` on the server.
 - **Posts by Southern Railway and its six divisions on X are read by the server, without any X account.** (Owner, 27 Dec 2026, who named the free projects FxEmbed, allnodes/FxTwitter, peeper and xview for this.) The server asks FxEmbed's public service, FxTwitter, whose makers allow such use. If that fails twice, it tries the page X serves for showing an account on other websites. X's own terms do not allow automatic reading without its permission. This is therefore the owner's decision for one person's use, and two switches turn it off: `SOURCE_XPOSTS = "off"` and `SOURCE_XEMBED = "off"`.
 - **No login to X, and no copy of FxEmbed of our own.** Running one needs the sign-in cookies of a real X account, which could get that account locked and would put a password-like secret on a server. peeper asks the same FxTwitter service, allnodes/FxTwitter is an old copy of FxEmbed, and xview cannot list an account's posts.
-- **Only seven accounts count, by X's own number for them.** A renamed account is still followed, and a copycat with the same name is not. Answers to passengers are left out, and greetings and quizzes wake nobody.
+- **Accounts count by X's own number for them.** A renamed account is still followed, and a copycat with the same name is not. Answers to passengers are left out, and greetings and quizzes wake nobody. @GMSRailway is always read first, in every round. (Owner, 27 Dec 2026: mandatory.)
+- **Chennai Metro and one unofficial account were added.** (Owner, 27 Dec 2026, asked for more accounts, also unofficial ones.) 43 accounts were looked at; the reasons are in `x-accounts.md`. Whatever comes from the unofficial one is called "Not confirmed" and never changes what the app says about a train.
+- **A post that names your train always reaches you**, in its own words, also when the app cannot read it for certain. The app then makes no claim of its own.
 - **The server passes posts on in their own words and the phone reads them.** The rules for reading notices are then in one place, with one set of tests. Posts the phone cannot read with confidence appear under News as they were written, never as an alert.
 - **The notification of the X app** stays as a second way in, only if the owner allows it, for when the server's way fails.
 - **News** is read by the phone from Google News' public feed and is always marked unconfirmed. It never overrides a notice.
@@ -37,7 +39,12 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **The watch list stays on the phone.** The server sends out every event it knows and the phone picks its own.
 - **A PNR leaves the phone only when the owner asks to check it.** The server passes it on and forgets it.
 - **Push messages carry no facts**, only "come and look".
-- **The server refuses anyone without the owner's token** and holds at most five phones.
+- **Install and open, nothing else.** (Owner, 27 Dec 2026.) Codes, pairing and a server address to type in are gone. The app knows its server, and the server recognises the genuine app by the phone's own key hardware and by its signing key. Nobody registers. Phones that cannot prove this get in with smaller limits, so that a stranger's program cannot use up the free allowance.
+- **The server refuses anyone who is neither the owner nor an installed app.**
+- **Phone masts come with the app.** (Owner, 27 Dec 2026.) They are from the Mozilla Location Service's last export, which is public domain, so nobody needs an account elsewhere.
+- **The start page asks for every permission in one go**, says what each is for, and accepts a no.
+- **Only the railway's own SMS sender names can change a ticket.** A message that somebody passed on can add one, marked as passed on. See `coaches.md`.
+- **A seat is drawn only when it is certain.** (Owner, 27 Dec 2026, asked that nothing about seats may go wrong.) Otherwise the app shows the railway's own words and says why nothing is drawn. See `coaches.md`.
 
 ## Building
 

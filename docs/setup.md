@@ -1,80 +1,58 @@
-# Setting up Railcomet
+# Installing Railcomet
 
-About ten minutes. You need your phone and, once, the PC that holds the `setup` folder.
+Install it, open it, tap **Allow all and start**. There is nothing else to set up: no account, no code, no server, no download of maps or masts.
 
-## 1. Install the app
+## 1. Install
 
-1. On the phone, open <https://github.com/vikramma27/railcomet/releases/latest>.
-2. Tap **railcomet-1.0.N.apk**.
-3. When the phone asks, allow your browser to install apps, go back, and tap **Install**.
-4. If Play Protect says it does not know the app, choose **More details**, then **Install anyway**. It says this for every app that is not from the Play Store.
-5. If Play Protect blocks the app because it can read SMS or notifications, install it with a USB cable instead. On the PC, run:
+1. On the phone, open <https://vikramma27.github.io/railcomet/> and tap **Get the app**.
+2. When the phone asks, allow your browser to install apps, go back, and tap **Install**.
+3. If Play Protect says it does not know the app, choose **More details**, then **Install anyway**. It says this for every app that is not from the Play Store.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File "setup\install-phone.ps1"
-   ```
+Newer versions install over the old one the same way. Your tickets and settings stay. If you had installed the separate add-on of an early version, uninstall it.
 
-   It downloads the newest version, checks it, and says what to switch on. Google's page names downloads from browsers, chat apps and file managers as what it blocks; it does not mention cable installs.
+## 2. Open
 
-If you had installed the separate add-on of an earlier version, uninstall it. The app does its work now.
+1. The first page says **Connected. Nothing to set up.** Without internet it says that it connects by itself later, and it does.
+2. Tap **Allow all and start**. The phone asks for one permission after the other, and the page says what each is for.
+3. Refuse what you do not want. Everything else still works, and **More** has a page where you can change your mind.
 
-Later versions install over the old one the same way. Your tickets and settings stay.
+| It asks for | Because |
+|---|---|
+| Notifications | Alerts about your trains |
+| Precise location | The alarm before your station, and stations near you. Your position never leaves the phone |
+| Booking messages | Turns the railway's SMS into tickets. Codes and other messages are never read or kept |
+| Work while the phone sleeps, exact alarms, alarm over the lock screen | Alerts and the alarm come on time |
+| Keep these permissions, start by itself | Some phones switch apps off that were not opened for a while |
+| Railway posts in the X app (optional) | A second way to hear of changes. The server reads the railway's posts anyway |
 
-## 2. Connect it to your server
+If Android says a setting is **restricted**, let it refuse once. Then tap **Open App info**, the three dots at the top right, **Allow restricted settings**, and try again. The app shows these steps when it happens.
 
-1. On the PC, open PowerShell in the folder that holds `setup` and run:
+## 3. Phones that close apps
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File "setup\pair-phone.ps1"
-   ```
-
-2. On the phone, open Railcomet, then **More**, **Your server**, **Scan the code**. Point it at the square on the PC.
-3. The phone says **Connected**. Close the window on the PC.
-4. Tap **Send a test alert**. A notification should arrive within a few seconds.
-5. The timetable you keep on the server, if any, comes to the phone by itself.
-
-Do this on each phone. Up to five phones can be connected.
-
-## 3. Let alerts and alarms through
-
-Open **More**, **Will alerts reach me?** It lists everything that could stop an alert and opens the right setting when you tap it. These are the ones that matter most:
+Open **More**, **Will alerts reach me?** It lists everything that could stop an alert and opens the right setting when you tap it.
 
 | Phone | Setting |
 |---|---|
-| Samsung | Settings, Apps, Railcomet, Battery: **Unrestricted**. Also Settings, Battery, Background usage limits: add Railcomet to **Never auto sleeping apps** |
-| Oppo | Settings, Apps, Railcomet, Battery usage: allow **background activity** and **auto launch**. In the list of recent apps, lock Railcomet |
-| Poco | Settings, Apps, Railcomet: turn on **Autostart** and set Battery saver to **No restrictions**. In the list of recent apps, lock Railcomet |
+| Samsung | Battery: **Unrestricted**. Also Settings, Battery, Background usage limits: add Railcomet to **Never auto sleeping apps** |
+| Oppo, OnePlus, Realme | Battery usage: allow **background activity** and **auto launch**. In the list of recent apps, lock Railcomet |
+| Poco, Xiaomi, Redmi | Turn on **Autostart** and set Battery saver to **No restrictions**. In the list of recent apps, lock Railcomet |
 
 Menu names can differ a little between software versions.
 
-## 4. Optional: booking SMS and railway posts
-
-The server already reads the posts of Southern Railway, its divisions, the Chennai Metro and one unofficial account on X. You need no X account and no X app for that.
-
-The phone can pick up two more things by itself: tickets from booking SMS, and posts by Southern Railway that the X app shows, as a second way for when the server cannot reach them. Both are off until you allow them, and everything else works without them.
-
-1. Open **More**, **Booking SMS and posts**.
-2. Tap **Allow SMS**, then **Allow notifications to be read**.
-3. If Android says the setting is restricted, let it refuse once. Then tap **Open App info**, the three dots at the top right, **Allow restricted settings**, and try again.
-4. Only if you want the second way for posts: install the X app, follow **@GMSRailway** and switch on its bell for all posts.
-
-An SMS that arrives after a restart, before you unlock the phone for the first time, is missed. Share it to Railcomet instead.
-
-## 5. Before a journey
+## 4. Before a journey
 
 1. Open the train and tap **Wake me**. Choose your stop, the distance and the minutes.
 2. Tap **Try the alarm sound** once.
 3. On the train, tap **I'm on the train, follow it**.
 
-The alarm rings at whichever comes first. Without GPS it uses phone masts, and without those it uses the timetable and rings early. It cannot ring if the phone is switched off. If the phone restarts on the way, unlock it once so that Railcomet can put the alarm back.
+The alarm rings at whichever comes first. Without GPS it uses the phone masts that came with the app, and without those it uses the timetable and rings early. It cannot ring if the phone is switched off. If the phone restarts on the way, unlock it once so that Railcomet can put the alarm back.
 
-### Phone masts, for places without GPS
+An SMS that arrives after a restart, before you unlock the phone for the first time, is missed. Share it to Railcomet instead.
 
-Railcomet learns where the masts are while GPS works, so its first trip on a line has none to go by and falls back to the timetable. To have them from the start:
-
-1. Make a free account at <https://opencellid.org> and download the files for India (country codes 404 and 405).
-2. Copy them to the phone, then open **More**, **Settings and language**, **Import an OpenCelliD file**. Railcomet keeps only the masts near railway lines.
-
-## 6. Make a backup
+## 5. Make a backup
 
 **More**, **Backup file**. Choose a password and save the file somewhere that is not this phone. Nobody can open it without the password, including you.
+
+## If the download is blocked
+
+Play Protect may refuse apps that can read SMS when they come from a browser. Google's page names downloads from browsers, chat apps and file managers as what it blocks; it does not mention installing by USB cable. Whoever runs the project has a script for that.

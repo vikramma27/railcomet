@@ -31,7 +31,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The same special train told with and without its days | One alert, which takes over the days | `aSpecialTrainWithAndWithoutItsDays` (rules) |
 | The post service fails | Asked once more at once, then X's own page, then less often, never longer than 15 minutes apart. Posts from that time still come | `one failed answer…`, `trouble of any kind…`, `FxTwitter fails…` (server) |
 | Many posts at once, or days without the server | Older pages are read back to the last known post, up to seven days | `many new posts…`, `after days without the server…` (server) |
-| An account is renamed, copied or shares another's post | Known by X's number, so it is followed, ignored or told once | `a renamed account…`, `only the seven official accounts…`, `a post shared by a division…` (server) |
+| An account is renamed, copied or shares another's post | Known by X's number, so it is followed, ignored or told once | `a renamed account…`, `only the chosen accounts…`, `a post shared by a division…` (server) |
 | A post that was cut short | The whole text is fetched. If that fails, it is shown as cut and a missing day is not guessed | `X's page cuts long posts…` (server), `aPostThatWasCutShortIsNotGuessedAt` (rules) |
 | A train leaves after midnight | It stays the train of the day it was due, and the new day is written out | `leavingAfterMidnightStaysTheSameDaysTrain` (rules) |
 | Three offices announce the same special train | One alert, with the railway's own words on top | `aSpecialTrainToldByThreeOfficesIsOneAlert` (rules) |
@@ -82,7 +82,16 @@ Every situation in the product document has a designed state and a test. Tests e
 | Same ticket twice | Joined into one | `sharedMessageBecomesATicketOnce` (phone), `duplicatesMerge` (rules) |
 | Cancelled or changed after import | Shows when it was imported, and never as the status now | `cancelledTicketIsShownAsCancelled` (phone) |
 | SMS permission refused | Sharing and files still work, and a page says how to allow it later | `refusalsAreExplained`, `sharedMessageBecomesATicketOnce`, `ticketPdfIsReadAndKeptEncrypted` (phone) |
-| Booking SMS arrives | Becomes a ticket by itself. A message with an OTP or a password, or from anyone else, is never read | `aRealBookingSmsBecomesATicketByItself` (phone), `bookingMessagesPass`, `everythingElseStays` (app rules) |
+| Booking SMS arrives | Becomes a ticket by itself. A message with an OTP or a password is never read | `aRealBookingSmsBecomesATicketByItself` (phone), `bookingMessagesPass`, `everythingElseStays` (app rules) |
+| A message about a ticket from somebody who is not the railway | A complete booking is added and marked as passed on. It never changes or cancels a ticket | `aRealBookingSmsBecomesATicketByItself` (phone), `lookalikesAreNotTheRailway`, `passedOnByAFriend` (app rules) |
+| A fake "claim your refund" message | Nothing is read from it, and the app says why | `pastesWithSeveralTicketsAndTraps` (phone) |
+| Several tickets in one message | All are added | `pastesWithSeveralTicketsAndTraps` (phone) |
+| Confirmed, RAC, waiting, child without a berth and cancelled on one ticket | Each passenger has a status, and the ticket says how many have which | `everyBerthIsShownInItsPlace` (phone), `BookingsTest`, `TicketsTest` (rules) |
+| "RAC 5" or "WL 38" looks like a seat number | It is a place in a queue and is never drawn as a seat | `everyBerthIsShownInItsPlace` (phone), `BookingsTest` (rules) |
+| Two people with the same RAC berth | Shown as shared, which is right | `everyBerthIsShownInItsPlace` (phone) |
+| Cancelled, but the message does not say for whom | The ticket asks, and keeps the seats until it is answered | `everyBerthIsShownInItsPlace` (phone) |
+| A coach type whose numbers nobody has published, or that is built in several ways | No drawing, and the reason | `CoachTest` (rules), `everyBerthIsShownInItsPlace` (phone) |
+| Moved to another class or coach when the chart is made | The new place counts, and the ticket says what was booked | `everyBerthIsShownInItsPlace` (phone), `TicketsTest` (rules) |
 | Android says the setting is restricted | The page gives the steps and opens the right place | `theAutomaticPageSaysWhatIsOn`, `refusalsAreExplained` (phone) |
 | No fingerprint, or it changed | The phone's PIN opens them | `phonePinOpensTicketsWhenThereIsNoFingerprint` (phone) |
 | Lost or new phone | An encrypted backup file you keep | `backupBringsEverythingBack`, `damagedAndForeignFilesAreRefused` (phone) |
