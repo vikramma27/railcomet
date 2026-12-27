@@ -25,7 +25,7 @@ case "${PART:-look}" in
   edge*) run edge $P.EdgeTest ;;
   trip)
     # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
-    ( while :; do adb logcat -v raw -s RailcometSms:I < /dev/null | tr -d '\r' | while IFS= read -r l; do case "$l" in ---*|"") ;; *) adb emu sms send 5556767 "$l" < /dev/null ;; esac; done; sleep 1; done ) > $OUT/sms.txt 2>&1 & SMS=$!
+    ( while :; do adb logcat -v raw -s RailcometSms:I < /dev/null | tr -d '\r' | while IFS= read -r l; do case "$l" in ---*|"") ;; *) bash .github/send-sms.sh "$l" < /dev/null ;; esac; done; sleep 1; done ) > $OUT/sms.txt 2>&1 & SMS=$!
     run trip $P.TripTest; kill $SMS 2>/dev/null ;;
   restart)
     # A real restart with a journey running
