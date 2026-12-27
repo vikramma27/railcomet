@@ -92,6 +92,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The server answers but no longer looks for news, or cannot read the railway's posts | Noticed too, and named | `aServerThatStoppedLookingIsNoticed` (phone) |
 | Cloudflare's timer stops | The next phone or watch that asks sets off what is due | `up.test.js` (server). Tried on the real server on 27 December 2026: 43 minutes after its last round, one visit had it reading the railway's posts again 14 seconds later |
 | Some accounts do not answer while it catches up | Four are read side by side, and what has come within 14 seconds is kept. Cloudflare ends such work after 30 seconds, which the first trial on the real server ran into | `a source that never answers…`, `an answer that comes too late…` (server) |
+| GitHub's own timer starts nothing | Each check sets off the next one after ten minutes. A push to `main` starts the row again if it breaks | Watched on GitHub, 27 Dec 2026 |
 | GitHub's watch does not run | The server notices after three hours, and the list of sources shows it | `up.test.js` (server) |
 
 ## Journey and alarm
@@ -229,6 +230,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The printed list lacks small stops, or is from last year | The fuller list replaces it when you open the train. Until then the page says that the times may have changed | `thePrivateTimetableComesAndGoesByItself` (phone), `aStopMissingFromThePrintedBookIsStillMatched` (rules) |
 | Newer times arrive while an alarm is set | The alarm moves with them. A list that lacks your station is not taken until the journey is over | `newerTimesMoveTheAlarmAndNeverLoseIt` (phone) |
 | Distances missing in a timetable | Fills the gaps from the map and keeps the stops in order | `missingDistancesKeepTheOrderOfTheStops` (rules) |
+| The page changes while a finger still pulls the panel | The panel lets go and opens the new page, so the keyboard does not cover what was found | `aPageThatChangesUnderTheFinger` (phone) |
 | New trains arrive while a screen reads the list | Both carry on | `theListCanBeReadWhileTrainsComeIn` (rules) |
 | "Chennai Central to Avadi": the local trains there have a station code of their own | Both parts of Central are offered, and the page from Central leads to the local trains | `localTrainsAndTheMetro` (phone), `aCityMeansItsMainStation` |
 | A service refuses one kind of question on its free plan (RailRadar: PNR, seats, fares) | It is not asked that again, and goes on answering everything else | `one refused kind of question does not switch the service off for the others` (server) |
