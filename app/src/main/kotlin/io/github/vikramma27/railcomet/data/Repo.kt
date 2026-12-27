@@ -116,6 +116,10 @@ object Repo {
     suspend fun remember(f: (Memory) -> Memory) = setLock.withLock { val n = f(memory.value); memory.value = n; write("set", "memory", Memory.serializer(), n) }
     suspend fun recent(r: Recent) { put("recent", "${r.kind}|${r.id}", Recent.serializer(), r); val l = items.all("recent"); l.drop(12).forEach { items.drop("recent", it.id) } }
     suspend fun saveTrip(t: Trip) = put("trip", t.id, Trip.serializer(), t)
+    private val tripLock = Mutex()
+    /** Changes a journey as it is saved at this moment. The screen, the journey service and the alarm all do this, and none may undo what another has just written. A journey that was ended stays gone. */
+    suspend fun changeTrip(id: String, new: Trip? = null, f: (Trip) -> Trip): Trip? = tripLock.withLock { (read("trip", id, Trip.serializer()) ?: new)?.let(f)?.also { saveTrip(it) } }
+    suspend fun dropTrip(id: String) = tripLock.withLock { drop("trip", id) }
     suspend fun saveTicket(t: Ticket) = put("ticket", t.id, Ticket.serializer(), t)
     suspend fun saveWatch(w: Watch) { put("watch", w.id, Watch.serializer(), w); watches.value = list("watch", Watch.serializer()); scope.launch { fillBooks(); lookAgain(); sync() } }
     private val fresh = java.util.concurrent.atomic.AtomicInteger()
@@ -223,7 +227,7 @@ object Repo {
     /** Every train seen on a station's board is remembered for that station. */
     private suspend fun seenAt(c: String, b: Board) { if (watches.value.none { it.type == WatchType.STATION && it.station == c }) return; val now = Instant.now().toString(); val had = books[c] ?: Book(); val n = had.copy(seen = had.seen + b.rows.associate { it.trainNo to now }); books[c] = n; put("book", c, Book.serializer(), n) }
     /** The trips that are on use the newest known lateness for their timetable alarm. */
-    private suspend fun heard(no: String, l: Live) { for (t in trips.value) if (t.train == no && t.on && !t.rang && !t.tracking && (l.startDate == null || l.startDate == t.start) && l.delayMin != null && l.delayMin != t.delay) { val n = t.copy(delay = l.delayMin!!.coerceAtLeast(0)); saveTrip(n); io.github.vikramma27.railcomet.trip.Journeys.arm(app, n) } }
+    private suspend fun heard(no: String, l: Live) { for (t in trips.value) if (t.train == no && t.on && !t.rang && !t.tracking && (l.startDate == null || l.startDate == t.start) && l.delayMin != null && l.delayMin != t.delay) changeTrip(t.id) { if (it.tracking) it else it.copy(delay = l.delayMin!!.coerceAtLeast(0)) }?.let { io.github.vikramma27.railcomet.trip.Journeys.arm(app, it) } }
     /** Fetches what is new and tells the owner about what matters. Safe to call at any time and from anywhere. */
     suspend fun sync(why: String = "app"): Got<EventPage> {
         ready.await(); if (server() == null) return unpaired; busy.value = true

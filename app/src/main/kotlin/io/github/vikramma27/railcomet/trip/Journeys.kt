@@ -32,11 +32,11 @@ object Journeys {
     fun tracker(t: Trip): Tracker? { val x = Repo.tt.train(t.train, LocalDate.parse(t.start)) ?: return null; val r = Repo.route(x) ?: return null; return Tracker(r, x, startOf(t), t.delay) }
 
     suspend fun save(train: String, start: LocalDate, from: String, to: String, plan: AlarmPlan, coach: String?): Trip? {
-        if (Repo.schedule(train) !is Ok) return null; val id = "$train|$start"; val old = Repo.trips.value.firstOrNull { it.id == id }
-        val s = Repo.tt.train(train)?.let { Repo.statusOf(it, start) }; val trip = (old ?: Trip(id, train, start.toString(), from, to, plan)).copy(from = from, to = to, plan = plan, on = plan.on, rang = false, delay = s?.delay ?: old?.delay ?: 0, coach = coach ?: old?.coach)
-        Repo.saveTrip(trip); arm(Repo.app, trip); return trip
+        if (Repo.schedule(train) !is Ok) return null; val id = "$train|$start"
+        val s = Repo.tt.train(train)?.let { Repo.statusOf(it, start) }; val trip = Repo.changeTrip(id, Trip(id, train, start.toString(), from, to, plan)) { it.copy(from = from, to = to, plan = plan, on = plan.on, rang = false, delay = s?.delay ?: it.delay, coach = coach ?: it.coach) } ?: return null
+        arm(Repo.app, trip); return trip
     }
-    suspend fun end(c: Context, id: String) { Repo.trips.value.firstOrNull { it.id == id }?.let { t -> disarm(c, t); Repo.drop("trip", t.id) }; TripService.stop(c); now.value = null }
+    suspend fun end(c: Context, id: String) { Repo.trips.value.firstOrNull { it.id == id }?.let { t -> disarm(c, t); Repo.dropTrip(t.id) }; TripService.stop(c); now.value = null }
 
     private fun intent(c: Context, t: Trip, what: String) = PendingIntent.getBroadcast(c, (what + t.id).hashCode(), Intent(c, AlarmReceiver::class.java).setAction(what).putExtra("trip", t.id), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     /** The latest moment at which the alarm must ring if nothing better is known. */
@@ -61,13 +61,13 @@ object Journeys {
     /** Puts every alarm back, and asks the owner to continue a journey the restart interrupted. */
     suspend fun rearm(c: Context, boot: Boolean = false) {
         for (t in Repo.trips.value) { val eta = tracker(t)?.eta(t.plan.stop) ?: continue
-            if (Repo.now().isAfter(eta.plusSeconds(6 * 3600))) { disarm(c, t); Repo.drop("trip", t.id); continue }; arm(c, t)
+            if (Repo.now().isAfter(eta.plusSeconds(6 * 3600))) { disarm(c, t); Repo.dropTrip(t.id); continue }; arm(c, t)
             val quiet = now.value?.let { it.trip.id == t.id && it.fresh } != true && (instant(t.lastAt)?.isBefore(Repo.now().minusSeconds(600)) ?: true)
             if (t.tracking && !t.rang && (boot || quiet)) goOn(c, t, boot) }
     }
     /** Following has stopped without the owner wanting it. */
     suspend fun goOn(c: Context, t: Trip, boot: Boolean) {
-        Repo.saveTrip(t.copy(tracking = false)); ask(c, t, t("Continue your journey?", "பயணத்தைத் தொடரவா?"), if (boot) t("The phone restarted. The alarm is set from the timetable; tap to follow your train by GPS again.", "மொபைல் மீண்டும் தொடங்கியது. அலாரம் அட்டவணைப்படி உள்ளது; GPS மூலம் மீண்டும் பின்தொடர தட்டவும்.") else t("Android stopped following your train. The alarm is still set from the timetable; tap to follow by GPS again.", "Android பின்தொடர்வதை நிறுத்தியது. அலாரம் அட்டவணைப்படி உள்ளது; GPS மூலம் மீண்டும் பின்தொடர தட்டவும்."))
+        Repo.changeTrip(t.id) { it.copy(tracking = false) } ?: return; ask(c, t, t("Continue your journey?", "பயணத்தைத் தொடரவா?"), if (boot) t("The phone restarted. The alarm is set from the timetable; tap to follow your train by GPS again.", "மொபைல் மீண்டும் தொடங்கியது. அலாரம் அட்டவணைப்படி உள்ளது; GPS மூலம் மீண்டும் பின்தொடர தட்டவும்.") else t("Android stopped following your train. The alarm is still set from the timetable; tap to follow by GPS again.", "Android பின்தொடர்வதை நிறுத்தியது. அலாரம் அட்டவணைப்படி உள்ளது; GPS மூலம் மீண்டும் பின்தொடர தட்டவும்."))
     }
     fun ask(c: Context, t: Trip, title: String, text: String) = Notify.post(c, Notify.START_ID, Notify.base(c, Notify.LATE).setContentTitle(title).setContentText(text).setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(Notify.open(c, "track:${t.id}")).setAutoCancel(true).build())
     fun place(code: String) = Repo.stations.name(code)

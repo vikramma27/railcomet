@@ -50,6 +50,14 @@ class TripTest : Phone() {
     }
     @Test fun lostSignalNearTheStopRingsEarly() { val t = trip(45, km = 30.0, min = 25); open(false); main { act.track(t) }; Thread.sleep(3000); val early = Journeys.backstop(t, Repo.now()); assertNotNull(early); assertTrue("without any signal it rings before the chosen 25 minutes", early!!.isBefore(Repo.now().plusSeconds((45 - 25) * 60L))) }
     @Test fun aLateTrainMovesTheAlarm() { val t = trip(200); val before = Journeys.backstop(t, Repo.now())!!; Fake.lives = mapOf("12635" to Made.live(delay = 60)); wait { Repo.forget(); Repo.live("12635") }; until("the delay") { Repo.trips.value.first().delay == 60 }; val after = Journeys.backstop(Repo.trips.value.first(), Repo.now())!!; assertEquals(60.0, (after.epochSecond - before.epochSecond) / 60.0, 15.0) }
+    @Test fun anotherStationChosenOnTheWayIsUsedAtOnce() {
+        val t = trip(200); open(false); main { act.track(t) }; fix("TPJ"); main { act.track(t) }; Thread.sleep(2500); assertEquals("started twice, GPS is still known", Guide.GPS, Journeys.now.value?.where?.guide)
+        wait { Journeys.save("12635", java.time.LocalDate.parse(Made.DAY), "MS", "DG", AlarmPlan("DG", 20.0, 15, true), "D4") }; until("the new station", 10) { Journeys.now.value?.trip?.plan?.stop == "DG" }; assertNull(RingService.ringing.value)
+        Thread.sleep(66_000); val s = Repo.trips.value.single(); assertEquals("the journey service saves every minute and must not bring the old choice back", "DG", s.plan.stop); assertEquals(20.0, s.plan.km, .0); assertTrue(s.tracking)
+        until("the alarm for the new station", 60) { near("DG"); Thread.sleep(900); RingService.ringing.value != null }; assertEquals(Journeys.place("DG"), RingService.ringing.value!!.to); RingService.stop(ctx)
+        wait { Journeys.end(ctx, t.id) }; Thread.sleep(3000); assertTrue("an ended journey stays gone", Repo.trips.value.isEmpty())
+    }
+    @Test fun followingEndsAtTheStationWithTheAlarmOff() { val t = trip(90); wait { Journeys.save("12635", java.time.LocalDate.parse(Made.DAY), "MS", "MDU", AlarmPlan("MDU", 30.0, 25, false), "D4") }; open(false); main { act.track(t) }; until("following") { Repo.trips.value.any { it.tracking } }; until("the end of the journey", 60) { near("MDU"); Thread.sleep(900); Repo.trips.value.none { it.tracking } }; assertNull(RingService.ringing.value); until("sleep again", 20) { !sh("dumpsys power").substringAfter("Wake Locks:").substringBefore("Suspend Blockers").contains("railcomet:trip") } }
     /** The phone slept or lost its signal long ago, so what it last knew may not postpone the alarm. */
     @Test fun anOldPositionDoesNotHoldTheAlarmBack() {
         val t = trip(90); open(false); val k = Journeys.tracker(t)!!; val w = k.now(Repo.now()).copy(guide = Guide.GPS); val c = WakeRule.check(k, t.plan, Repo.now()).copy(ring = false, guide = Guide.GPS, minLeft = 90.0)

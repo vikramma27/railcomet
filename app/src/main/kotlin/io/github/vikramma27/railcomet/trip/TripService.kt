@@ -31,6 +31,7 @@ import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.data.Trip
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -40,7 +41,7 @@ import java.time.Instant
 
 /** Follows one trip with the screen off and mobile data off: GPS first, phone masts next, the timetable last. */
 class TripService : Service(), LocationListener {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var trip: Trip? = null; private var tracker: Tracker? = null; private var saved = 0L; private var slow = false; private var warned = false; private var speed: Double? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate); private var trip: Trip? = null; private var tracker: Tracker? = null; private var saved = 0L; private var slow = false; private var warned = false; private var loop: Job? = null; private var hear: Job? = null; private var speed: Double? = null
     override fun onBind(i: Intent?): IBinder? = null
     /** Without this the phone may sleep in a coach with no GPS, and nobody would listen to the masts. */
     private val lock by lazy { getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "railcomet:trip").apply { setReferenceCounted(false) } }
@@ -53,10 +54,17 @@ class TripService : Service(), LocationListener {
             val c = applicationContext; Repo.scope.launch { Repo.ready.await(); Repo.trips.value.firstOrNull { it.tracking && it.on && !it.rang }?.let { Journeys.goOn(c, it, false) } }; stopSelf(); return START_NOT_STICKY }
         scope.launch {
             Repo.ready.await(); val id = i?.getStringExtra("trip") ?: Repo.trips.value.firstOrNull { it.tracking }?.id; val t = Repo.trips.value.firstOrNull { it.id == id }; val k = t?.let { Journeys.tracker(it) }; if (t == null || k == null) { stopSelf(); return@launch }
-            trip = t.copy(tracking = true, lastAt = Repo.now().toString()); tracker = k; Repo.saveTrip(trip!!); listen(3000); while (trip != null) { lock.acquire(5 * 60_000L); look(); delay(if (slow) 60_000 else 15_000) }
+            // Started again for the same journey: what GPS has found so far is kept.
+            if (trip?.id == t.id) return@launch
+            trip?.let { o -> Repo.scope.launch { Repo.changeTrip(o.id) { it.copy(tracking = false) } } }; loop?.cancel(); saved = 0; slow = false; warned = false
+            val at = Repo.now().toString(); trip = t.copy(tracking = true, lastAt = at); tracker = k; Notify.cancel(this@TripService, Notify.START_ID); Repo.changeTrip(t.id) { it.copy(tracking = true, lastAt = at) }; listen(3000)
+            if (hear == null) hear = scope.launch { Repo.trips.collect { l -> l.firstOrNull { it.id == trip?.id }?.let { changed(it) } } }
+            loop = scope.launch { while (trip != null) { lock.acquire(5 * 60_000L); look(); delay(if (slow) 60_000 else 15_000) } }
         }
         return START_STICKY
     }
+    /** The owner chose another station, distance or time on the way. */
+    private fun changed(n: Trip) { val o = trip ?: return; if (n.plan == o.plan && n.on == o.on && n.from == o.from && n.coach == o.coach) return; trip = o.copy(plan = n.plan, on = n.on, from = n.from, to = n.to, coach = n.coach, rang = if (n.plan == o.plan) o.rang else n.rang); show() }
     private fun may(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
     @SuppressLint("MissingPermission") private fun listen(ms: Long) { if (!may(Manifest.permission.ACCESS_FINE_LOCATION)) return; lm.removeUpdates(this); if (LocationManager.GPS_PROVIDER in lm.allProviders) lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, ms, 0f, this, Looper.getMainLooper()) }
     override fun onLocationChanged(l: Location) {
@@ -87,11 +95,11 @@ class TripService : Service(), LocationListener {
         val to = Journeys.place(t0.plan.stop); val text = (if (c.kmLeft < 1) t("Arriving at $to", "$to வந்துகொண்டிருக்கிறது") else t("${c.kmLeft.toInt()} km to $to", "$to வரை ${c.kmLeft.toInt()} கி.மீ.")) + ". " + (w.warn ?: c.why)
         Notify.post(this, Notify.TRIP_ID, Notify.base(this, Notify.TRIP).setContentTitle(Repo.tt.train(t0.train)?.name ?: t0.train).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(Notify.open(this, "alarm:${t0.train}")).setProgress(1000, (w.km / k.route.length.coerceAtLeast(1.0) * 1000).toInt(), false).build())
         if (b != null && b <= 15 && !warned) { warned = true; Notify.care(this, t("Your battery is at $b%. The alarm needs the phone on. Charge it if you can.", "பேட்டரி $b% உள்ளது. அலாரத்திற்கு மொபைல் இயங்க வேண்டும். முடிந்தால் சார்ஜ் செய்யவும்.")) }
-        if (c.ring && !t0.rang) { trip = t0.copy(rang = true, lastKm = w.km, lastAt = now.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.saveTrip(s) }; RingService.start(this, t0.id) }
+        if (c.ring && !t0.rang) { trip = t0.copy(rang = true, lastKm = w.km, lastAt = now.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { if (it.plan == s.plan) it.copy(rang = true, lastKm = s.lastKm, lastAt = s.lastAt, guide = s.guide) else it } }; RingService.start(this, t0.id) }
         // Far from the stop, look less often and save the battery.
         val far = c.nextLook >= 300 && w.guide == Guide.GPS && c.kmLeft > 80; if (far != slow) { slow = far; listen(if (far) 45_000 else 3000) }
-        if (System.currentTimeMillis() - saved > 60_000) { saved = System.currentTimeMillis(); trip = trip!!.copy(delay = k.delayMin, lastKm = w.km, lastAt = w.at.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.saveTrip(s); Journeys.arm(this@TripService, s) } }
-        val eta = k.eta(t0.plan.stop); if (trip!!.rang && (c.kmLeft < .3 || (eta != null && now.isAfter(eta.plusSeconds(3600))))) { val done = trip!!; trip = null; Repo.scope.launch { Repo.saveTrip(done.copy(tracking = false)) }; stopSelf() }
+        if (System.currentTimeMillis() - saved > 60_000) { saved = System.currentTimeMillis(); trip = trip!!.copy(delay = k.delayMin, lastKm = w.km, lastAt = w.at.toString(), guide = w.guide); val s = trip!!; Repo.scope.launch { Repo.changeTrip(s.id) { it.copy(delay = s.delay, lastKm = s.lastKm, lastAt = s.lastAt, guide = s.guide) }?.let { Journeys.arm(applicationContext, it) } } }
+        val eta = k.eta(t0.plan.stop); if ((trip!!.rang || !t0.plan.on) && (c.kmLeft < .3 || (eta != null && now.isAfter(eta.plusSeconds(3600))))) { trip = null; Repo.scope.launch { Repo.changeTrip(t0.id) { it.copy(tracking = false) } }; stopSelf() }
     }
     /** How full the battery is, or null while it is charging, when there is nothing to warn about. */
     private fun battery(): Int? { val i = ContextCompat.registerReceiver(this, null, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED) ?: return null; if (i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) return null; val of = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100); val at = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1); return if (at < 0 || of <= 0) null else (at * 100 / of).coerceIn(1, 100) }

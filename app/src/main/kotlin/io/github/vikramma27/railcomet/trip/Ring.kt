@@ -44,7 +44,7 @@ class RingService : Service() {
         val n = Notify.base(this, Notify.ALARM).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setCategory(NotificationCompat.CATEGORY_ALARM).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setOngoing(true).setFullScreenIntent(open, true).setContentIntent(open).addAction(0, t("Stop the alarm", "அலாரத்தை நிறுத்து"), stop).build()
         try { ServiceCompat.startForeground(this, Notify.ALARM_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0) } catch (e: Exception) { Notify.post(this, Notify.ALARM_ID, n) }
         if (ringing.value == null) play(); ringing.value = Ring(id, to, trip?.coach, now?.check?.kmLeft, now?.check?.minLeft, now?.check?.why ?: if (test) t("Test only", "சோதனை மட்டும்") else t("From the timetable, so it may be early", "அட்டவணைப்படி, சற்று முன்னதாக இருக்கலாம்"), test)
-        if (trip != null && !trip.rang) Repo.scope.launch { Repo.saveTrip(trip.copy(rang = true)) }
+        if (trip != null && !trip.rang) Repo.scope.launch { Repo.changeTrip(trip.id) { if (it.plan == trip.plan) it.copy(rang = true) else it } }
         return START_NOT_STICKY
     }
     private fun play() {
