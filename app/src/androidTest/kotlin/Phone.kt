@@ -92,7 +92,7 @@ abstract class Phone {
 
     @Before fun clean() = runBlocking {
         Ui.quietForTests = true; Repo.disk = {}; Repo.full.value = false; Repo.ready.await(); RingService.stop(ctx); TripService.stop(ctx); Journeys.now.value = null; Auto.apps = Pass.X; Fake.reset(); Join.home = null; Repo.rest = 0; for (x in Repo.db.items().all("trip")) Journeys.end(ctx, x.id); for (k in listOf("watch", "alert", "ticket", "paper", "trip", "recent", "news", "live", "legs", "board", "coach", "train", "book", "mast", "later")) Repo.db.items().clear(k); Repo.forget()
-        Repo.set { Settings(server = Fake.url, token = "a-made-up-password-for-tests", news = false, phone = it.phone, theme = "day", welcomed = true) }; Repo.remember { Memory(fresh = false, contact = Instant.now().toString(), newsAt = Instant.now().toString()) }; Repo.lives.value = emptyMap(); Repo.table.value++
+        Repo.set { Settings(server = Fake.url, token = "a-made-up-password-for-tests", news = false, phone = it.phone, theme = "day", welcomed = true) }; Repo.remember { Memory(fresh = false, contact = Instant.now().toString(), newsAt = Instant.now().toString()) }; Repo.lives.value = emptyMap(); Repo.boards.value = emptyMap(); Repo.table.value++
         Repo.put("watch", "w-down", Watch.serializer(), Watch("w-down", WatchType.ROUTE, from = "MS", to = "MDU", pinned = true)); 
         // A new app looks for news at once, so some may still arrive after the clearing above.
         fun left() = mapOf("alert" to Repo.alerts.value.size, "ticket" to Repo.tickets.value.size, "trip" to Repo.trips.value.size, "news" to Repo.news.value.size, "paper" to Repo.papers.value.size).filterValues { it > 0 }

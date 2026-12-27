@@ -36,7 +36,8 @@
             <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /><data android:mimeType="application/pdf" /><data android:mimeType="image/*" /></intent-filter>
         </activity>
         <service android:name=".trip.TripService" android:exported="false" android:foregroundServiceType="location" />
-        <!-- These two also work before the phone is unlocked after a restart. They know a time and nothing else then. -->
+        <!-- These three also work before the phone is unlocked after a restart. They know a time and nothing else then. -->
+        <activity android:name=".trip.WakeActivity" android:exported="false" android:directBootAware="true" android:excludeFromRecents="true" android:launchMode="singleInstance" android:taskAffinity="" />
         <service android:name=".trip.RingService" android:exported="false" android:directBootAware="true" android:foregroundServiceType="mediaPlayback" />
         <receiver android:name=".trip.EarlyReceiver" android:exported="false" android:directBootAware="true"><intent-filter><action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" /></intent-filter></receiver>
         <service android:name=".alerts.PushService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter></service>

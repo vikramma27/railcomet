@@ -13,7 +13,7 @@ const CASES = [
   ['railcore', 'RAILCORE_KEY', 'between', '/v1/between?from=BSL&to=ADI&date=2027-01-02', 'railcore-between', (b) => { b.data.trains = {}; }],
   ['railradar', 'RAILRADAR_KEY', 'live', '/v1/live/12002', 'railradar-live', (b) => { b.data.isLive = 'yes'; }],
   ['railradar', 'RAILRADAR_KEY', 'board', '/v1/board/INDB', 'railradar-board', (b) => { delete b.data.trains[0].live.startDate; }],
-  ['railradar', 'RAILRADAR_KEY', 'coach', '/v1/coach/12952', 'railradar-coach', (b) => { b.data.rake = null; }],
+  ['railradar', 'RAILRADAR_KEY', 'coach', '/v1/coach/12952', 'railradar-coach', (b) => { b.data.route[1].coachPosition = 'ENG'; }],
   ['railradar', 'RAILRADAR_KEY', 'pnr', 'PNR', 'railradar-pnr', (b) => { b.data.charting = null; }],
   ['railradar', 'RAILRADAR_KEY', 'seats', `/v1/seats?train=12952${Q}`, 'railradar-seats', (b) => { b.data.calendar[0].date = '29-10-2026'; }],
   ['railradar', 'RAILRADAR_KEY', 'fare', `/v1/fare?train=12952${Q}`, 'railradar-fare', (b) => { b.data.breakdown.totalFare = 'free'; }],

@@ -20,7 +20,7 @@ fun t(en: String, ta: String) = if (Lang.tamil) ta else en
 @Serializable data class Station(val code: String, val name: String, val ta: String? = null, val lat: Double, val lon: Double, val state: String? = null, val src: String? = null) {
     val label get() = if (Lang.tamil && ta != null) ta else name
 }
-@Serializable data class Stop(val c: String, val a: Int? = null, val d: Int? = null, val km: Double? = null) {
+@Serializable data class Stop(val c: String, val a: Int? = null, val d: Int? = null, val km: Double? = null, /** The platform it mostly uses. */ val p: String? = null) {
     /** Minutes after midnight of the starting day. */
     val at get() = d ?: a
     val arr get() = a ?: d

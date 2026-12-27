@@ -12,6 +12,12 @@ class TimetableTest {
         repeat(3000) { tt.plus(DAYTRAIN.copy(no = "${30000 + it}")) }; go.set(false); r.join(); assertNull(bad.get()); assertEquals(3001, tt.size)
     }
     @Test fun misspeltStations() { for ((q, c) in listOf("trichy" to "TPJ", "Thiruchirapalli" to "TPJ", "tirunelvelli" to "TEN", "villipuram" to "VM", "chenglpattu" to "CGL", "egmore" to "MS", "madras egmore" to "MS", "dindugal" to "DG", "மதுரை" to "MDU", "tuticorin" to "TN", "mdu" to "MDU")) assertEquals(q, c, STN.search(q).firstOrNull()?.code) }
+    /** The shortest name used to win, so "Chennai to Madurai" went from Chennai Park, where no such train has ever stopped. */
+    @Test fun aCityMeansItsMainStation() {
+        val s = StationIndex(listOf("MPK" to "Chennai Park", "MSF" to "Chennai Fort", "MSB" to "Chennai Beach", "MS" to "Chennai Egmore", "MAS" to "MGR Chennai Central", "TBM" to "Tambaram", "CGL" to "Chengalpattu Junction", "MES" to "Madurai East", "MDU" to "Madurai Junction", "TVCN" to "Thiruvananthapuram North", "TVC" to "Thiruvananthapuram Central", "TP" to "Tiruchchirapalli Fort", "TPJ" to "Tiruchchirappalli Junction", "SXT" to "Salem Town", "SA" to "Salem Junction", "ERN" to "Ernakulam Town", "ERS" to "Ernakulam Junction").map { (c, n) -> Station(c, n, lat = 10.0, lon = 78.0) })
+        for ((q, c) in listOf("chennai" to "MS", "Chenna" to "MS", "madras" to "MS", "சென்னை" to "MS", "madurai" to "MDU", "trichy" to "TPJ", "thiruvananthapuram" to "TVC", "trivandrum" to "TVC", "Tiruvanantapuram" to "TVC", "salem" to "SA", "ernakulam" to "ERS", "chennai park" to "MPK", "chengalpattu" to "CGL", "MPK" to "MPK")) assertEquals(q, c, s.search(q).firstOrNull()?.code)
+        assertEquals(listOf("MS", "MAS", "TBM", "MSB"), s.search("chennai", 4).map { it.code }); assertEquals(listOf("MS", "MAS"), s.ends("Chennai")); assertEquals(listOf("MPK"), s.ends("Chennai Park")); assertEquals(listOf("MDU"), s.ends("maduray")); assertEquals(emptyList<String>(), s.ends("zzzzzz"))
+    }
     /** Names as people type them in Tamil: the second word alone, the everyday name, and vowels typed as two signs. */
     @Test fun stationsInTamil() {
         val s = StationIndex(listOf(Station("CBE", "Coimbatore Junction", "கோயம்புத்தூர் சந்திப்பு", 11.0, 76.97), Station("KMU", "Kumbakonam", "கும்பகோணம்", 10.95, 79.39), Station("MSB", "Chennai Beach", "சென்னை கடற்கரை", 13.09, 80.29), Station("MS", "Chennai Egmore", "சென்னை எழும்பூர்", 13.08, 80.26), Station("TEN", "Tirunelveli Junction", "திருநெல்வேலி சந்திப்பு", 8.73, 77.71)))
@@ -19,6 +25,13 @@ class TimetableTest {
     }
     @Test fun noticeNames() { for ((q, c) in listOf("Dr MGR Chennai Central" to "MAS", "KSR Bengaluru" to "SBC", "Tiruchchirappalli" to "TPJ", "Villupuram Jn" to "VM", "Chennai Egmore" to "MS")) assertEquals(q, c, STN.resolve(q)); assertNull(STN.resolve("Nowhere Town")) }
     @Test fun trainsByNumberAndName() { assertEquals("12635", TT.search("vaigi").first().no); assertEquals("12635", TT.search("126").first().no); assertEquals("12637", TT.search("pandiyan").first().no); assertTrue(TT.search("zzzz").isEmpty()) }
+    /** Numbers as people type them, and as they come out of messages and other apps. */
+    @Test fun numbersInTheSearchBox() {
+        for (q in listOf("4512345678", "451-2345678", "451 234 5678", "PNR: 4512345678", "pnr no. 451-2345678", " 4512345678 ", "451\u20132345678", "PNR எண் 4512345678", "௪௫௧௨௩௪௫௬௭௮", "PNR 4512345678 for Madurai")) { assertEquals(q, "4512345678", Asked.pnr(q)); assertNull(q, Asked.train(q)) }
+        for (q in listOf("12635", "1 2 6 3 5", "126-35", "Train No. 12635", "train 12635", "ரயில் 12635", "12635 Vaigai Express", "VAIGAI EXP (12635)", "12635/MS-MDU")) { assertEquals(q, "12635", Asked.train(q)); assertNull(q, Asked.pnr(q)); assertEquals(q, "12635", TT.search(q).first().no) }
+        for (q in listOf("", "Vaigai", "PNR", "no", "451234567", "45123456789", "S5", "9:30")) { assertNull(q, Asked.pnr(q)); assertNull(q, Asked.train(q)) }; assertEquals("451234567", Asked.number("451-234567")); assertNull(Asked.number("Nagore")); assertNull(Asked.number("12635 Vaigai"))
+        assertEquals("the number first, then others of that name", listOf("12637"), TT.search("12637 Pandian").map { it.no }); assertEquals("a wrong number does not hide the name", "12635", TT.search("99999 Vaigai").first().no); assertTrue(TT.search("99999").isEmpty()); assertTrue(TT.search("4512345678").isEmpty())
+    }
     @Test fun betweenStations() { assertEquals(listOf("12635", "12637"), TT.between("MS", "MDU", mon).map { it.train.no }); assertEquals(listOf("12637"), TT.between("MS", "MDU", mon, "SL").map { it.train.no }); assertEquals(listOf("12635"), TT.between("MS", "MDU", mon, null, 720..900).map { it.train.no }); assertTrue(TT.between("MDU", "MS", mon).isEmpty()) }
     @Test fun afterMidnightBelongsToTheNextDay() { val h = TT.between("TPJ", "MDU", mon).first { it.train.no == "12637" }; assertEquals(mon.minusDays(1), h.start); assertEquals("02:35", hm(h.dep)) }
     @Test fun weeklyAndEffectiveDates() { assertTrue(TT.between("MAS", "SBC", LocalDate.of(2027, 1, 9)).any { it.train.no == "22365" }); assertFalse(TT.between("MAS", "SBC", mon).any { it.train.no == "22365" }); assertFalse("the timetable has ended", TT.between("MAS", "SBC", LocalDate.of(2027, 7, 3)).any { it.train.no == "22365" }) }

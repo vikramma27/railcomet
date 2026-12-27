@@ -17,6 +17,11 @@ class Route(val pts: List<DoubleArray>, val stops: List<Pair<String, Double>>) {
     val cum = DoubleArray(pts.size).also { for (i in 1 until pts.size) it[i] = it[i - 1] + Geo.km(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) }
     val length get() = cum.lastOrNull() ?: 0.0
     fun km(code: String) = stops.firstOrNull { it.first == code }?.second
+    /** How far the line turns at a stop, in degrees: near 0 where it runs straight on, near 180 where a train has to go back the way it came. Null when the map cannot tell. */
+    fun bend(code: String): Double? {
+        val k = km(code) ?: return null; if (k < .8 || k > length - .8) return null; val a = at(k - .8); val b = at(k); val c = at(k + .8); val s = cos(b[0] * Math.PI / 180)
+        val x = (b[1] - a[1]) * s; val y = b[0] - a[0]; val u = (c[1] - b[1]) * s; val v = c[0] - b[0]; val n = kotlin.math.hypot(x, y) * kotlin.math.hypot(u, v); return if (n < 1e-12) null else Math.toDegrees(kotlin.math.acos(((x * u + y * v) / n).coerceIn(-1.0, 1.0)))
+    }
     /** Where a stop of [x] lies. One that is not on the map is placed between its neighbours by the timetable, and never taken for the end of the line. */
     fun km(x: Train, code: String): Double? {
         km(code)?.let { return it }; val i = x.index(code); if (i < 0) return null; val me = x.stops[i]

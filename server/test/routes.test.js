@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { berth } from '../src/check.js';
+import { berth, platform, rake } from '../src/check.js';
 import { DAY } from '../src/time.js';
 import { dead, fixture, json, KEYS, world } from './kit.js';
 
@@ -84,7 +84,7 @@ test('board, from each source', async () => {
   const rr = world({ env: only('RAILRADAR_KEY'), replies: [['railradar', json(fixture('railradar-board'))]] });
   const b = (await rr.ask('/v1/board/INDB')).json.data.rows;
   assert.deepEqual([b[0].schArr, b[0].schDep, b[0].state], ['2026-11-02T13:35:00+05:30', '2026-11-02T13:45:00+05:30', 'running'], 'the date comes from the starting date and the day number');
-  assert.deepEqual([b[1].state, b[1].schDep, b[1].platform], ['cancelled', null, null]);
+  assert.deepEqual([b[1].state, b[1].schDep, b[1].platform, b[0].platformUsual], ['cancelled', null, null, true]);
 
   const ir = world({ env: only('IRCTCDEV_KEY'), at: Date.parse('2026-10-24T13:08:47+05:30'), replies: [['irctc.dev', json(fixture('irctcdev-board'))]] });
   const c = (await ir.ask('/v1/board/GKP')).json.data.rows;
@@ -104,9 +104,68 @@ test('a board read just after midnight puts late trains on the right day', async
 
 test('coach order', async () => {
   const rc = world({ env: only('RAILCORE_KEY'), replies: [['railcore', json(fixture('railcore-coach'))]] });
-  assert.deepEqual((await rc.ask('/v1/coach/12656')).json.data, { trainNo: '12656', coaches: ['ENG', 'SLRD', 'GEN', 'GEN', 'S5'], confirmed: false });
+  assert.deepEqual((await rc.ask('/v1/coach/12656')).json.data, { trainNo: '12656', coaches: ['ENG', 'SLRD', 'GEN', 'GEN', 'S5'], confirmed: false, turns: [] });
   const rr = world({ env: only('RAILRADAR_KEY'), replies: [['railradar', json(fixture('railradar-coach'))]] });
-  assert.deepEqual((await rr.ask('/v1/coach/12952')).json.data.coaches, ['ENG', 'EOG', 'B1', 'A1', 'H1', 'EOG'], 'put in order by position');
+  assert.deepEqual((await rr.ask('/v1/coach/12952')).json.data, { trainNo: '12952', coaches: ['ENG', 'EOG', 'B1', 'A1', 'H1', 'EOG'], confirmed: false, turns: ['BRC'] }, 'the order at the first halt, and where it turns round');
+});
+
+/** RailCore's answer with these coaches, and RailRadar's with those. */
+const two = (mine, theirs, { turns = [], back = null } = {}) => {
+  const a = fixture('railcore-coach'), b = fixture('railradar-coach');
+  a.data.coach_position = mine.split('-').map((n, i) => ({ coach_name: n, position_from_engine: i + 1 }));
+  a.data.reversal_stations = turns.map((t) => ({ station_code: t, station_name: t }));
+  b.data.train.number = '12656';
+  for (const s of b.data.route) { s.coachPosition = theirs; s.isReversal = s.station.code === back; s.isReversed = false; }
+  return world({ env: { ...only('RAILCORE_KEY'), ...only('RAILRADAR_KEY') }, replies: [['railcore', json(a)], ['railradar', json(b)]] });
+};
+
+test('two services are asked for a coach order, and the phone hears whether they agree', async () => {
+  const say = async (...a) => { const d = (await two(...a).ask('/v1/coach/12656')).json.data; return [d.second?.order, d.turns]; };
+  assert.deepEqual(await say('ENG-SLRD-GS-S1-S2-B1-SLRD', 'ENG-SLRD-GEN-GEN-S1-S2-B1-SLRD'), ['same', []], 'the number of unreserved coaches does not matter');
+  assert.deepEqual(await say('ENG-S1-S2-B1', 'ENG-B1-S2-S1'), ['reversed', []]);
+  assert.deepEqual(await say('ENG-S1-S2-B1-A1', 'ENG-S2-S1-A1-B1'), ['different', []]);
+  assert.deepEqual(await say('C2-C3-C4', 'C1-C2-C3-C4'), ['same', []], 'one more coach in the second list');
+  assert.deepEqual(await say('ENG-GS-GS', 'ENG-GEN-GEN'), [null, []], 'nothing to compare');
+  assert.deepEqual(await say('ENG-S1-S2', 'ENG-S1-S2', { turns: ['QLN'], back: 'BRC' }), ['same', ['QLN', 'BRC']]);
+  const w = two('C2-C3', 'C1-C2-C3'), d = (await w.ask('/v1/coach/12656')).json;
+  assert.deepEqual([d.source.id, d.data.second], ['railcore', { name: 'RailRadar', coaches: ['C1', 'C2', 'C3'], order: 'same' }]);
+  await w.ask('/v1/coach/12656');
+  assert.equal(w.calls.length, 2, 'both are kept');
+});
+
+test('a second opinion never costs the answer, nor the last questions of the day', async () => {
+  for (const bad of [dead(), json({ success: false, error: { code: 'TRAIN_NOT_FOUND' } }, 404), json({ success: true, data: {} })]) {
+    const w = two('ENG-S1-S2', 'ENG-S1-S2'); w.replies[1][1] = bad;
+    const r = await w.ask('/v1/coach/12656');
+    assert.deepEqual([r.status, r.json.data.coaches.length, r.json.data.second], [200, 3, undefined]);
+  }
+  const w = two('ENG-S1-S2', 'ENG-S1-S2');
+  await w.ask('/v1/health');
+  w.db.sql.prepare("INSERT OR REPLACE INTO sources(id, day_key, day_used, day_user, month_key, month_used) VALUES ('railradar', '2026-12-27', 90, 90, '2026-12-01', 440)").run();
+  assert.equal((await w.ask('/v1/coach/12656')).json.data.second, undefined);
+  assert.equal(w.calls.length, 1, 'the few that are left are for questions nobody else can answer');
+  // RailCore silent: RailRadar alone answers, and its answer is the first one.
+  const v = two('ENG-S1-S2', 'ENG-S2-S1'); v.replies[0][1] = dead();
+  assert.deepEqual((await v.ask('/v1/coach/12656')).json.data.coaches, ['ENG', 'S2', 'S1']);
+  // No order at any halt is an honest "nothing", not a broken service.
+  const n = two('ENG-S1-S2', null); n.replies[0][1] = json({ error: { code: 'COACH_POSITION_NOT_FOUND' } }, 404);
+  assert.deepEqual([(await n.ask('/v1/coach/12656')).status, n.source('railradar').fails], [404, 0]);
+});
+
+test('coach names are written as they are painted', () => {
+  assert.deepEqual(rake(['eng', 'S05', 'S-6', 'B 2', 'HA1', 'GEN', 'SLRD', 'EV1'], 'x'), ['ENG', 'S5', 'S6', 'B2', 'HA1', 'GEN', 'SLRD', 'EV1']);
+  assert.throws(() => rake(['ENG'], 'x')); assert.throws(() => rake(['ENG', ''], 'x')); assert.throws(() => rake(['ENG', null], 'x'));
+});
+
+test('a platform nobody knows is never shown as a number', async () => {
+  for (const [v, want] of [['2', '2'], [2, '2'], ['02', '2'], ['10a', '10A'], ['PF 4', '4'], ['PF4', '4'], ['Platform No. 7', '7'], ['3,4', '3/4'], ['3, 3', '3'], ['4/5', '4/5'],
+    ['0', null], ['00', null], [0, null], ['', null], [' ', null], ['-', null], ['--', null], ['NA', null], ['N/A', null], ['TBD', null], ['?', null], ['100', null], ['3,', null], ['-1', null], ['1-2', null], [null, null], [undefined, null]]) {
+    assert.equal(platform(v), want, `${v}`);
+  }
+  const b = fixture('railcore-board');
+  Object.assign(b.data.trains[0], { platform_number: '0' }); Object.assign(b.data.trains[1], { status: 'CANCELLED', platform_number: '5' });
+  const w = world({ env: only('RAILCORE_KEY'), replies: [['railcore', json(b)]] });
+  assert.deepEqual((await w.ask('/v1/board/NDLS')).json.data.rows.map((r) => [r.platform, r.platformConfirmed, r.platformUsual]), [[null, false, false], [null, false, false], ['16', true, false]]);
 });
 
 test('PNR, from each source, by POST only', async () => {
@@ -159,11 +218,12 @@ test('fare, and RailRadar is asked only when the phone gave a date', async () =>
 });
 
 test('schedule, from each source, in the trains.json shape', async () => {
+  const PF = fixture('railcore-schedule').data.stops.filter((s) => s.is_stop).slice(1).map((s) => s.platform_number);
   const rc = world({ env: only('RAILCORE_KEY'), replies: [['railcore', json(fixture('railcore-schedule'))]] });
   const a = (await rc.ask('/v1/schedule/12656')).json.data;
   assert.equal(rc.calls[0].url, 'https://ir.railcore.tech/v1/trains/12656/schedule');
   assert.deepEqual(a, { no: '12656', name: 'Navjeevan SF Express', type: null, days: '1111111', classes: ['1A', '2A', '3A', '3E', 'SL', 'GS'], validFrom: null, validTo: null, src: 'railcore',
-    stops: [{ c: 'MAS', a: null, d: 610, km: 0 }, { c: 'SPE', a: 683, d: 685, km: 83 }, { c: 'ADI', a: 1440 + 1080, d: null, km: 1892 }] });
+    stops: [{ c: 'MAS', a: null, d: 610, km: 0, p: '6' }, { c: 'SPE', a: 683, d: 685, km: 83, p: PF[0] }, { c: 'ADI', a: 1440 + 1080, d: null, km: 1892, p: PF[1] }] });
 
   const rr = world({ env: only('RAILRADAR_KEY'), replies: [['railradar', json(fixture('railradar-schedule'))]] });
   const b = (await rr.ask('/v1/schedule/19304')).json.data;

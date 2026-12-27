@@ -38,6 +38,11 @@ test('every kind of answer, as the app will receive it', async () => {
     assert.equal(r.status, 200, `${what} from ${id}: ${JSON.stringify(r.json).slice(0, 200)}`);
     keep(`${what}-${id}`, r.json);
   }
+  // Two services that hold the same train the other way round.
+  const b = fixture('railradar-coach'); b.data.train.number = '12656';
+  for (const s of b.data.route) s.coachPosition = 'ENG-S5-S4-S3';
+  const a = fixture('railcore-coach'); a.data.coach_position = ['ENG', 'S3', 'S4', 'S5'].map((n, i) => ({ coach_name: n, position_from_engine: i + 1 }));
+  keep('coach-two', (await world({ env: { RAILCORE_KEY: KEYS.RAILCORE_KEY, RAILRADAR_KEY: KEYS.RAILRADAR_KEY }, replies: [['railcore', json(a)], ['railradar', json(b)]] }).ask('/v1/coach/12656')).json);
   const all = { ...KEYS, FIREBASE_CLIENT: JSON.stringify({ projectId: 'demo-project', senderId: '1234567890', appId: '1:1234567890:android:abc', apiKey: 'demo-client-key' }), FCM_SERVICE_ACCOUNT: (await serviceAccount()).json };
   const w = world({ env: all, replies: [google(), ['fcm.googleapis.com', json({ name: 'projects/demo-project/messages/1' })], ['irctc.dev', json(list([row('12637'), row('12635', { part: ['TPJ', 'MDU'] })]))]] });
   keep('config', (await w.ask('/v1/config')).json);

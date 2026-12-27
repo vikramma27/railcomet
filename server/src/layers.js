@@ -3,6 +3,7 @@ import { Fail } from './answer.js';
 import { callSource, rows, SourceError, unusable } from './call.js';
 import { spend } from './installs.js';
 import { leftForUser } from './quota.js';
+import { together } from './rake.js';
 import { ORDER } from './sources/index.js';
 
 const EMPTY = 3600; // seconds to remember "no trains between these stations"
@@ -29,6 +30,21 @@ function verdict(errors) {
   return Object.assign(new Fail(error, none ? 'No source has anything for this. Check the number, the station or the date.' : say + '.'), { sure: none });
 }
 
+const SPARE = 8; // a second opinion is only asked for while this many of the day's questions are left
+
+/** Asks the next service too, where a second opinion is worth a question. Its silence changes nothing. */
+async function second(ctx, what, first, others, params) {
+  const all = await rows(ctx.db);
+  const s = others.find((x) => !unusable(ctx.env, x) && leftForUser(ctx.env, x, all.get(x.id) ?? {}, ctx.now()) >= SPARE);
+  if (!s) return first;
+  try {
+    return together(first, await callSource(ctx, s, s[what].ask(params), (_, json) => s[what].read(json, params, ctx.now()), { timeout: 5000 }), s.name);
+  } catch (e) {
+    if (!(e instanceof SourceError)) throw e;
+    return first;
+  }
+}
+
 /**
  * what: a key of ORDER. params: checked by the route, in a fixed order.
  * A PNR question is never kept: neither the question nor the answer touches the database.
@@ -53,10 +69,11 @@ export async function ask(ctx, what, params) {
     line = [...line].sort((a, b) => left.get(b) - left.get(a));
   }
   const errors = [];
-  for (const source of line) {
+  for (const [i, source] of line.entries()) {
     const call = source[what];
     try {
-      const data = await callSource(ctx, source, call.ask(params), (_, json) => call.read(json, params, ctx.now()));
+      let data = await callSource(ctx, source, call.ask(params), (_, json) => call.read(json, params, ctx.now()));
+      if (what === 'coach') data = await second(ctx, what, data, line.slice(i + 1), params);
       const fetchedAt = ctx.now();
       const nothing = what === 'between' && data.trains.length === 0;
       const keep = nothing ? Math.min(call.keep, EMPTY) : call.keep;

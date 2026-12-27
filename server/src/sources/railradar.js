@@ -1,6 +1,7 @@
 // RailRadar. Documented at https://railradar.in/docs and https://api.railradar.in/openapi.json
 // (read 27 Dec 2026). 500 requests a month, 30 a minute; failed requests count.
 import * as c from '../check.js';
+import { SourceError } from '../call.js';
 import { addDays, at, clock, istDate, MONTHS, toIst } from '../time.js';
 
 const BASE = 'https://api.railradar.in/v1';
@@ -49,7 +50,7 @@ export const railradar = {
           expArr: real ? c.optInstant(s.actualArrival, 'route.actualArrival') : null,
           expDep: real ? c.optInstant(s.actualDeparture, 'route.actualDeparture') : null,
           delayMin: real ? dep ?? arr : null,
-          platform: c.optStr(s.platform, 'route.platform'), platformConfirmed: false,
+          platform: c.platform(s.platform), platformConfirmed: false,
           done: real && (status === 'departed' || (i === all.length - 1 && status === 'at-station')),
         };
       });
@@ -89,7 +90,8 @@ export const railradar = {
             expArr: c.optInstant(lv.expectedArrivalTime, 'live.expectedArrivalTime'),
             expDep: c.optInstant(lv.departedAt ?? lv.expectedDepartureTime, 'live.expectedDepartureTime'),
             delayMin: c.optInt(lv.delayMinutes, 'live.delayMinutes'),
-            platform: c.optStr(st.platform, 'stop.platform'), platformConfirmed: false,
+            // Its documentation calls this the scheduled platform: the usual one, not today's.
+            ...c.track(type === 'cancelled' ? null : st.platform, false, true),
             state: { 'at-station': 'running', upcoming: 'running', departed: 'running', 'not-started': 'not_started', cancelled: 'cancelled' }[type] ?? 'unknown',
           };
         }),
@@ -99,16 +101,19 @@ export const railradar = {
 
   coach: {
     keep: 6 * 3600,
-    ask: (p) => get(`/trains/${enc(p.train)}/coaches`),
+    // The page about the train has the order at every halt in a few kilobytes. The one about its coaches says the same in up to 1.3 megabytes.
+    ask: (p) => get(`/trains/${enc(p.train)}`, { haltsOnly: 'true' }),
     read(j, p) {
       const d = data(j);
-      c.same(d.trainNumber, p.train, 'trainNumber');
-      const rake = c.arr(d.rake, 'rake', 60);
-      c.need(rake.length > 0, 'rake');
+      c.same(c.obj(d.train, 'train').number, p.train, 'train.number');
+      const halts = c.arr(d.route, 'route', 600).filter((s) => c.bool(s.isHalt, 'route.isHalt'))
+        .sort((a, b) => c.int(a.sequence, 'route.sequence') - c.int(b.sequence, 'route.sequence'));
+      const first = halts.findIndex((s) => s.isReversal === true || s.isReversed === true);
+      const said = halts.slice(0, first < 0 ? undefined : first).map((s) => c.optStr(s.coachPosition, 'route.coachPosition')).find(Boolean);
+      if (!said) throw new SourceError('not_found', 'RailRadar has nothing for this');
       return {
-        trainNo: p.train,
-        coaches: [...rake].sort((a, b) => c.int(a.position, 'rake.position') - c.int(b.position, 'rake.position')).map((r) => c.str(r.code, 'rake.code')),
-        confirmed: false,
+        trainNo: p.train, coaches: c.rake(said.split('-'), 'route.coachPosition'), confirmed: false,
+        turns: halts.filter((s) => s.isReversal === true).map((s) => c.code(c.obj(s.station, 'route.station').code, 'route.station.code')),
       };
     },
   },
@@ -189,7 +194,7 @@ export const railradar = {
           c: c.code(c.obj(s.station, 'route.station').code, 'route.station.code'),
           a: c.optTime(s.arrival, 'route.arrival'), d: c.optTime(s.departure, 'route.departure'),
           aDay: c.optInt(s.arrivalDay, 'route.arrivalDay'), dDay: c.optInt(s.departureDay, 'route.departureDay'),
-          km: c.optNum(s.distance, 'route.distance'),
+          km: c.optNum(s.distance, 'route.distance'), p: c.platform(s.platform),
         })), 'route'),
       };
     },

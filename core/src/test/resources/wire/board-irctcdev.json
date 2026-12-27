@@ -22,6 +22,7 @@
     "delayMin": 106,
     "platform": "6",
     "platformConfirmed": false,
+    "platformUsual": false,
     "state": "unknown"
    },
    {
@@ -36,6 +37,7 @@
     "delayMin": 131,
     "platform": "4",
     "platformConfirmed": true,
+    "platformUsual": false,
     "state": "unknown"
    },
    {
@@ -50,6 +52,7 @@
     "delayMin": 240,
     "platform": "4",
     "platformConfirmed": false,
+    "platformUsual": false,
     "state": "unknown"
    }
   ]

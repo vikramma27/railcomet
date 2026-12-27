@@ -47,8 +47,8 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    # Eight phones side by side, so the whole set takes as long as its longest part.
-    strategy: { fail-fast: false, matrix: { part: [look-1, look-2, edge-1, edge-2, odd-1, odd-2, trip, restart] } }
+    # Ten phones side by side, so the whole set takes as long as its longest part.
+    strategy: { fail-fast: false, matrix: { part: [look-1, look-2, edge-1, edge-2, odd-1, odd-2, use-1, use-2, trip, restart] } }
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/download-artifact@v8.0.2

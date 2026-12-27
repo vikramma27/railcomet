@@ -84,7 +84,7 @@ export function unroll(rows, f) {
     const a = step(r.a, aDay, 'arrival'), d = step(r.d, dDay, 'departure');
     need(a !== null || d !== null, f);
     if (r.km !== null) { need(r.km >= km, f + '.distance'); km = r.km; }
-    return { c: r.c, a, d, km: r.km };
+    return { c: r.c, a, d, km: r.km, ...(r.p ? { p: r.p } : {}) };
   });
 }
 
@@ -94,6 +94,18 @@ export function arrival(dep, arrClock, duration, days, f) {
   need(out >= dep && out % 1440 === arrClock, f);
   return out;
 }
+/** A platform as it is painted: "2", "10A", or "3/4" when it can be either. Anything else, such as 0 or a dash, means that nobody knows it yet. */
+export const platform = (v) => {
+  const l = String(v ?? '').split(/[,/&]/).map((x) => /^(?:(?:PLATFORM|PF)[\s.#:-]*(?:NO[\s.:-]*)?)?0*([1-9]\d?[A-Z]?)$/i.exec(x.trim())?.[1].toUpperCase());
+  return l.length <= 4 && l.every(Boolean) ? [...new Set(l)].join('/') : null;
+};
+/** The platform on a board with how sure it is. */
+export const track = (v, announced, usual) => { const p = platform(v); return { platform: p, platformConfirmed: p !== null && announced, platformUsual: p !== null && usual }; };
+/** Coach names as they are painted: "S5", never "S05" or "S-5". */
+export const rake = (list, f) => {
+  need(list.length > 1 && list.length <= 60, f);
+  return list.map((x) => str(x, f).trim().toUpperCase().replace(/^([A-Z]{1,3})[\s-]*0*(\d{1,2})$/, '$1$2'));
+};
 /** Coach, seat number and berth word, each on its own. The railway writes 0 and -1 where nothing has been given yet, and those are never shown as a seat. */
 export const berth = (coach, no, word) => {
   const c = String(coach ?? '').trim().toUpperCase(), n = Number(/^0*(\d{1,3})(?!\d)/.exec(String(no ?? '').trim())?.[1] ?? 0), w = String(word ?? '').trim().toUpperCase();

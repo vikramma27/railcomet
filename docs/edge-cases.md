@@ -90,9 +90,20 @@ Every situation in the product document has a designed state and a test. Tests e
 | The ticket is changed or cancelled after its alarm was set | A notification and the alarm page say so. Deleting a ticket asks about its alarm | `changesOfTheTicketReachTheAlarm`, `deletingATicketAsksAboutItsAlarm` (phone) |
 | "Total silence" also silences alarms | Said before you need the alarm, with a button to the setting | `totalSilenceIsSaidBeforeTheAlarmIsNeeded` (phone) |
 | The alarm rings with time to spare | "Ring again in … minutes", only when the station is not near and its distance is not certain | `anEarlyAlarmCanBePutOff` (phone) |
-| The phone restarts at night and nobody types its PIN | The alarm still rings. Before the PIN the phone only knows a time and a number, nothing about the journey | a real restart with a PIN, `theJourneyKnowsThatItRang`, `theEarlyListNamesNothing` (phone) |
+| The phone restarts at night and nobody types its PIN | The alarm still rings, fills the screen and stops with one button. Before the PIN the phone only knows a time and a number, nothing about the journey | a real restart with a PIN, `theJourneyKnowsThatItRang`, `theEarlyListNamesNothing` (phone) |
 | The phone has no alarm sound | Tries the ringtone, then a tone that needs no file | `ringsEvenWhenThePhoneHasNoAlarmSound` (phone) |
-| Coach order changed or reversed | Marked as expected until confirmed | `coach order` (server), the platform page in every look test (phone) |
+| Coach order changed or reversed | Two services are asked. If they agree it says so and stays "expected"; if they hold it the other way round, or differ, the page says to check the coach board on the platform | `coach` (server), `theCoachOrderSaysHowSureItIs` (phone) |
+| The train turns round on the way (Kollam) | After that station the order is shown the other way, engine in front again. A turn the track does not have, or at a station that is not on the way, is not believed | `PlatformsTest` (rules), `theOrderTurnsWhereTheTrainTurns` (phone, real map) |
+| Your coach is missing from the list, or only one service lists it | The other service's list is shown and named; if nobody has it, the page says so | `yourCoachIsLookedForInBothLists` (rules), `theCoachOrderSaysHowSureItIs` (phone) |
+| A train without an engine, or coaches written S05 or S-5 | Counted from the front; every spelling is the same coach | `coachNames`, `theOrderAsPublished` (rules) |
+| Platform announced, only expected, or only the usual one | Shown in these words, with the source and its age. What the station's board announces beats everything else | `whatTheStationAnnouncesCountsMost` (rules), `thePlatformSaysHowSureItIs` (phone) |
+| Two sources name different platforms | The better one is shown, and the other beside it | the same two tests |
+| Platform "0", "-" or empty | "Platform not known yet", never a number | `numbersAsServicesWriteThem` (rules), `platform` (server) |
+| Platform changed late | An alert with the new and the old number, also during quiet hours. A guess never takes an announcement back | `lateChangesAreTold` (rules), `aLateChangeOfPlatformIsTold` (phone) |
+| The last hour before boarding | The station's board is asked by itself, at most every quarter of an hour | `beforeBoardingTheStationIsAskedByItself` (phone) |
+| The same train of yesterday or tomorrow on the board | Its platform is not taken for yours | `anotherRunIsNotThisTrain` (rules) |
+| A number typed as 451-2345678, "PNR: ..." or "12635 Vaigai Express" | Read as what it is; seven digits say how many are needed | `numbersInTheSearchBox` (rules), `aPnrIsFoundHoweverItIsTyped` (phone) |
+| Only "Chennai" typed | Egmore and Central first, not the station with the shortest name; "Chennai to Madurai" offers both | `aCityMeansItsMainStation` (rules), `stationsAndPairsAreFound` (phone) |
 
 ## Tickets and documents
 

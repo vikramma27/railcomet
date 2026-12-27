@@ -25,7 +25,11 @@ class Timetable(trains: List<Train>, val stations: StationIndex) {
 
     fun search(q: String, limit: Int = 8): List<Train> {
         val n = q.trim(); if (n.isEmpty()) return emptyList()
-        if (n.all(Char::isDigit)) return all.filter { it.no.startsWith(n) || (n.length >= 3 && it.no.contains(n)) }.sortedBy { if (it.no.startsWith(n)) 0 else 1 }.distinctBy { it.no }.take(limit)
+        Asked.number(n)?.let { n -> return all.filter { it.no.startsWith(n) || (n.length >= 3 && it.no.contains(n)) }.sortedBy { if (it.no.startsWith(n)) 0 else 1 }.distinctBy { it.no }.take(limit) }
+        Asked.train(n)?.let { no -> return (all.filter { it.no == no } + Asked.without(n, no).let { if (it.length < 3) emptyList() else named(it, limit) }).distinctBy { it.no }.take(limit) }
+        return named(n, limit)
+    }
+    private fun named(n: String, limit: Int): List<Train> {
         return all.mapNotNull { t -> Fuzzy.score(n, t.name.replace(Regex("(?i)\\b(sf|superfast|express|exp|mail|special)\\b"), " ").ifBlank { t.name })?.let { it to t } ?: Fuzzy.score(n, t.name)?.let { it to t } }.sortedWith(compareBy({ it.first }, { it.second.no })).map { it.second }.distinctBy { it.no }.take(limit)
     }
 

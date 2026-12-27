@@ -25,6 +25,7 @@ case "${PART:-look}" in
   look*) run look $P.LookTest ;;
   edge*) run edge $P.EdgeTest ;;
   odd*) run odd $P.OddTest ;;
+  use*) run use $P.UseTest ;;
   trip)
     # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
     # Nothing may stand between the log and the loop: a filter would hold short lines back until the phone is switched off.
@@ -53,12 +54,10 @@ case "${PART:-look}" in
     adb shell dumpsys activity services $PKG | grep -E "ServiceRecord|isForeground" | head -6 | tee $OUT/ringing-while-locked.txt; grep -q RingService $OUT/ringing-while-locked.txt || { echo "PROBLEM: the alarm did not ring on the locked phone"; BAD=1; }
     sleep 4; adb exec-out screencap -p > $OUT/ringing-while-locked.png
     # Whoever is awake must be able to stop it without typing the PIN first.
-    for i in 1 2 3; do
-      adb shell uiautomator dump /sdcard/lock.xml >/dev/null 2>&1; adb shell cat /sdcard/lock.xml | tr '>' '\n' > $OUT/locked-screen.txt
-      XY=$(grep -i 'text="Stop the alarm"' $OUT/locked-screen.txt | head -1 | sed -E 's/.*bounds="\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]".*/\1 \2 \3 \4/' | awk 'NF==4{print int(($1+$3)/2), int(($2+$4)/2)}')
-      [ -n "$XY" ] && { adb shell input tap $XY; sleep 3; break; }; sleep 3
-    done
-    adb shell dumpsys activity services $PKG | grep -q "ServiceRecord.*RingService" && { echo "PROBLEM: the alarm cannot be stopped on the locked phone (button at: ${XY:-not found})"; BAD=1; }
+    adb shell dumpsys activity activities | grep -E "ResumedActivity|WakeActivity" | head -4 | tee $OUT/wake-page.txt; grep -q WakeActivity $OUT/wake-page.txt || { echo "PROBLEM: the alarm does not fill the screen of the locked phone"; BAD=1; }
+    # Android does not say what is on the screen before the first unlock, so the big button is pressed where it is drawn.
+    XY=$(adb shell wm size | sed -nE 's/.*: ([0-9]+)x([0-9]+).*/\1 \2/p' | tail -1 | awk '{print int($1/2), int($2*.87)}'); adb shell input tap $XY; sleep 3
+    adb shell dumpsys activity services $PKG | grep -q "ServiceRecord.*RingService" && { echo "PROBLEM: the alarm cannot be stopped on the locked phone (pressed at: $XY)"; BAD=1; }
     adb exec-out screencap -p > $OUT/stopped-while-locked.png
     adb shell input keyevent 82; sleep 2; adb shell input text 1234; sleep 1; adb shell input keyevent 66; sleep 12; adb shell dumpsys user | grep -i "State:" | head -2; adb shell locksettings clear --old 1234
     run after-pin $P.AfterLockedRing; clock; run muted $P.MutedTest

@@ -29,6 +29,8 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **The owner uses those times privately while permission is pending.** (Owner, 27 Dec 2026.) The Railway Board was asked by email the same day. A copy sits on the owner's own server behind its password, and only the owner's phones fetch it. If the answer is no, one command removes it and every phone drops it within a day.
 - **A fuller list always goes before the printed one.** The book leaves out small stops, so the app asks a service for the full list when a train is opened and keeps that.
 - **No metro times.** The operator's terms forbid copying them and it publishes no open feed. The app lists the lines and stations and links to the operator.
+- **Platforms carry how sure they are.** (Owner, 27 Dec 2026, asked for accurate platforms and coach positions.) "Announced" is only what the station's own board names; "expected" and "usual" are called that. The owner is told of a change only when another platform is announced.
+- **The coach order is asked from two services.** Nobody publishes an official one. On 27 Dec 2026 they disagreed on which end is in front for one of the trains looked at. So the page says whether they agree, and always that the board on the platform decides.
 - **irctc.dev answers are kept for one day only**, because its terms allow only temporary keeping.
 
 ## Privacy and safety
@@ -42,7 +44,7 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **Install and open, nothing else.** (Owner, 27 Dec 2026.) Codes, pairing and a server address to type in are gone. The app knows its server, and the server recognises the genuine app by the phone's own key hardware and by its signing key. Nobody registers. Phones that cannot prove this get in with smaller limits, so that a stranger's program cannot use up the free allowance.
 - **The server refuses anyone who is neither the owner nor an installed app.**
 - **The free server takes about 300 proved phones and 100 others.** All installs share its free allowance, and nothing may ever cost money. A phone beyond that is told so and works from what it has.
-- **The alarm rings after a restart even before the phone's PIN is typed.** For that a time and a number are kept outside the encrypted storage. They say nothing about the journey.
+- **The alarm rings after a restart even before the phone's PIN is typed.** For that a time and a number are kept outside the encrypted storage. They say nothing about the journey. A page of its own then fills the screen, because Android cannot open the app yet; its button stops the alarm without the PIN.
 - **The app never switches off an alarm by itself**, not even when the ticket or the train is cancelled. It says so and leaves the choice to you.
 - **On which day a train started is never guessed.** While it is not certain, the app looks out for both days, and the alarm page shows the date you really board.
 - **Phone masts come with the app.** (Owner, 27 Dec 2026.) They are from the Mozilla Location Service's last export, which is public domain, so nobody needs an account elsewhere.

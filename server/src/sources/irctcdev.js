@@ -70,7 +70,7 @@ export const irctcdev = {
             trainNo: c.str(t.trainNo, 'trainNo'), trainName: c.str(t.trainName, 'trainName'),
             from: route ? route[1] : null, to: route ? route[2] : null,
             schArr: A.sch, schDep: D.sch, expArr: A.exp, expDep: D.exp, delayMin: D.late ?? A.late,
-            platform: pf ? c.optStr(pf.number, 'platform.number') : null, platformConfirmed: pf ? c.bool(pf.isProvisional, 'platform.isProvisional') === false : false,
+            ...c.track(pf?.number, pf ? !c.bool(pf.isProvisional, 'platform.isProvisional') : false, false),
             // The board says late or on time, never where the train is.
             state: 'unknown',
           };

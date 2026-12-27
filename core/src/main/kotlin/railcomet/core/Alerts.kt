@@ -172,8 +172,8 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
     private val REPORTED = setOf(Kind.CANCELLED, Kind.PARTLY, Kind.DIVERTED, Kind.RESCHEDULED, Kind.REGULATED, Kind.DELAYED, Kind.RESTORED, Kind.PLATFORM)
     /** The same fact again. It is news only when it was a rumour until now and somebody who knows says it. */
     private fun better(was: Alert, now: Alert, title: String, hush: Boolean, why: String): Decision = if (was.source.label == Label.UNCONFIRMED && now.source.label != Label.UNCONFIRMED && was.kind in REPORTED) Decision(now.copy(title = title, state = AlertState.UPDATED, read = false), true, !hush, "confirmed") else Decision(now, false, false, why)
-    /** Unconfirmed words never break the silence of the night. */
-    private fun hush(e: RailEvent, now: Instant, quiet: Quiet) = quiet.on && Matcher.within(now.ist().let { it.hour * 60 + it.minute }, quiet.from, quiet.to) && (!e.kind.urgent || e.source.label == Label.UNCONFIRMED)
+    /** Unconfirmed words never break the silence of the night. A new platform for the train the owner is about to board does. */
+    private fun hush(e: RailEvent, now: Instant, quiet: Quiet) = quiet.on && Matcher.within(now.ist().let { it.hour * 60 + it.minute }, quiet.from, quiet.to) && (!(e.kind.urgent || (e.kind == Kind.PLATFORM && e.from != null)) || e.source.label == Label.UNCONFIRMED)
 
     /** Everyone who said the same, apart from [top], which is shown as the source. */
     private fun also(a: Alert, e: RailEvent, top: Source) = (a.also + a.source + e.source + e.otherSources).distinctBy { it.id }.filter { it.id != top.id }
@@ -194,6 +194,8 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
         if (a.train == null || a.train != e.trainNo) return false
         if (e.named || a.kind == Kind.NOTICE) return e.named && a.kind == Kind.NOTICE && a.original == e.original
         if (e.kind == Kind.SPECIAL && a.kind == Kind.SPECIAL && (a.dates.isEmpty() || e.dates.isEmpty())) return true
+        // A notice about the platforms of a station for weeks, and the board there today, are two matters.
+        if (e.kind == Kind.PLATFORM && a.kind == Kind.PLATFORM && a.from != e.from) return false
         if (e.kind == Kind.RESTORED) return a.state != AlertState.RESTORED && a.kind != Kind.SPECIAL && (e.dates.isEmpty() || a.dates.any { it in e.dates })
         val ga = if (a.kind == Kind.RESTORED) "run" else group(a.kind)
         return ga == group(e.kind) && (a.dates.any { it in e.dates } || (a.dates.isEmpty() && e.dates.isEmpty()))
@@ -213,14 +215,14 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
             Kind.CANCELLED -> t("$n cancelled", "$n ரத்து"); Kind.PARTLY -> t("$n runs only part of the way", "$n பகுதி தூரம் மட்டுமே ஓடும்")
             Kind.DELAYED -> if ((e.delayMin ?: 0) <= 0) t("$n is on time now", "$n இப்போது சரியான நேரத்தில்") else t("$n is ${e.delayMin} min late", "$n ${e.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> if (e.newTime != null) newTime(e.newTime, e.dates).let { t("$n now leaves at $it", "$n புறப்பாடு $it") } else t("$n leaves ${e.delayMin} min later", "$n ${e.delayMin} நிமிடம் தாமதமாகப் புறப்படும்")
             Kind.DIVERTED -> t("$n is diverted", "$n வேறு பாதையில்"); Kind.SPECIAL -> if (e.trainNo == null) e.trainName ?: e.text else t("New special: $n", "புதிய சிறப்பு ரயில்: $n"); Kind.REGULATED -> t("$n will be held on the way", "$n வழியில் நிறுத்தப்படும்")
-            Kind.PLATFORM -> t("$n: platform ${e.newTime}", "$n: நடைமேடை ${e.newTime}"); Kind.RESTORED -> t("$n runs again", "$n மீண்டும் ஓடும்"); Kind.BLOCK -> t("Work on the line near $st", "$st அருகே பாதைப் பணி"); Kind.NOTICE -> if (e.named) t("$n is named in a post", "$n பற்றி ஒரு பதிவு") else n
+            Kind.PLATFORM -> e.newTime.orEmpty().let { if (e.from != null) t("$n: now platform ${it.replace("/", " or ")}", "$n: இப்போது நடைமேடை ${it.replace("/", " அல்லது ")}") else t("$n: platform $it", "$n: நடைமேடை $it") }; Kind.RESTORED -> t("$n runs again", "$n மீண்டும் ஓடும்"); Kind.BLOCK -> t("Work on the line near $st", "$st அருகே பாதைப் பணி"); Kind.NOTICE -> if (e.named) t("$n is named in a post", "$n பற்றி ஒரு பதிவு") else n
         }
     }
     private fun body(e: RailEvent, m: Match): String {
         if (e.named) return e.text
         val d = if (m.days.isEmpty()) t("The notice gives no clear dates", "அறிவிப்பில் தெளிவான தேதி இல்லை") else span(m.days); val at = m.station?.let { stations.name(it) }
         val head = listOfNotNull(e.trainNo, d).joinToString(", ") + if (at != null && m.days.isNotEmpty() && m.watch.station != null && m.days != e.days) t(" at $at", ", $at") else ""
-        return when (e.kind) { Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED -> if (e.text.isBlank()) head else "$head. ${e.text}"; Kind.RESCHEDULED, Kind.SPECIAL -> head + (newTime(e.newTime, e.dates)?.let { t(". Leaves at $it", ". புறப்பாடு $it") } ?: ""); else -> head }
+        return when (e.kind) { Kind.PLATFORM -> if (e.from == null) head else "$head. ${e.text}"; Kind.PARTLY, Kind.DIVERTED, Kind.REGULATED -> if (e.text.isBlank()) head else "$head. ${e.text}"; Kind.RESCHEDULED, Kind.SPECIAL -> head + (newTime(e.newTime, e.dates)?.let { t(". Leaves at $it", ". புறப்பாடு $it") } ?: ""); else -> head }
     }
 }
 

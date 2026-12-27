@@ -93,7 +93,7 @@ class Director(private val ui: Ui, private val stage: Stage) {
     suspend fun grab() = withContext(Dispatchers.Default) {
         val m = Repo.mine(ui.now); val no = Nav.train ?: m?.train; val x = Repo.tt.train(no); val run = m?.start?.takeIf { no == m.train }; val s = x?.let { Repo.statusOf(it, run, ui.now) }; val code = Nav.station ?: (if (no == m?.train) m?.from else null) ?: x?.stops?.firstOrNull()?.c ?: Nav.route.first; val st = Repo.stations[code]
         val far = Repo.route(listOf(Nav.route.first, Nav.route.second))?.let { line(it, 2.35f) } ?: home; val train = if (x != null && s != null) near(x, s, if (s.phase == Phase.ON) null else x.stops.first().c) else null; val mid = train ?: st?.let { Look(it.lat, it.lon, 2.5f, 27f, 22f, .29f) } ?: far
-        val rake = no?.let { (Seen.coaches[it] as? Ok)?.kept?.data?.coaches }.orEmpty().map(::plate); val seat = Repo.ticketOn(no, run?.toString())?.takeIf { ui.open && it.seat != null }; val name = seat?.seat?.coach ?: ""; val list = if (rake.isNotEmpty()) rake else listOf("ENG", "", name, "")
+        val rake = standing(no, code, run?.toString())?.coaches.orEmpty().map(::plate); val seat = Repo.ticketOn(no, run?.toString())?.takeIf { ui.open && it.seat != null }; val name = seat?.seat?.coach?.let(::plate) ?: ""; val list = if (rake.isNotEmpty()) rake else listOf("ENG", "", name, "")
         stage.prepare(listOf(home, far, mid, st?.let { above(it, mid.head) } ?: mid), Platform(st?.name ?: "", st?.ta, list, if (rake.isNotEmpty()) coachAt(rake, no!!, run?.toString()) else 2, inside(seat).first, inside(seat).second, Platform.Mode.PLATFORM, true, seat != null, near = seat?.near.orEmpty()))
     }
     fun scrub(v: Float?) = stage.scrub(v)
@@ -115,11 +115,11 @@ class Director(private val ui: Ui, private val stage: Stage) {
     private fun ground(pg: Page) {
         stage.clock(clockMin()); val t = if (pg.p == P.PLATFORM) null else if (pg.p == P.TICKET) Repo.tickets.value.firstOrNull { it.id == pg.a } else null
         if (pg.p == P.PLATFORM) {
-            val st = Repo.stations[pg.a]; val no = pg.b; val rake = no?.let { (Seen.coaches[it] as? Ok)?.kept?.data }; val list = rake?.coaches.orEmpty(); val stops = no != null && Repo.tt.train(no)?.stop(pg.a ?: "") != null; val x = Repo.tt.train(no); val train = list.isNotEmpty() && stops && passed(x!!, pg.a!!, ui.now, day(pg.c)) == null; val new = train && played.add("${pg.a}|$no"); val head = x?.let { y -> path(y.stops.map { it.c })?.let { sp -> Repo.route(y)?.km(pg.a ?: "")?.let { sp.heading(sp.at(it)) + 24f } } } ?: 22f
+            val st = Repo.stations[pg.a]; val no = pg.b; val list = standing(no, pg.a, pg.c)?.coaches.orEmpty(); val stops = no != null && Repo.tt.train(no)?.stop(pg.a ?: "") != null; val x = Repo.tt.train(no); val train = list.isNotEmpty() && stops && passed(x!!, pg.a!!, ui.now, day(pg.c)) == null; val new = train && played.add("${pg.a}|$no"); val head = x?.let { y -> path(y.stops.map { it.c })?.let { sp -> Repo.route(y)?.km(pg.a ?: "")?.let { sp.heading(sp.at(it)) + 24f } } } ?: 22f
             stage.platform(Platform(st?.name ?: pg.a ?: "", st?.ta, if (train) list.map(::plate) else listOf("ENG", "", ""), if (train) coachAt(list, no!!, pg.c) else 1, null, null, if (train) Platform.Mode.PLATFORM else Platform.Mode.BOARD, train, false, new), if (train) .36f else .33f, st?.let { above(it, head) }); stage.seatTag(null); return
         }
         // Before unlocking, the scene says nothing about the ticket.
-        val seat = t?.seat?.takeIf { ui.open }; val st = Repo.stations[t?.from]?.takeIf { ui.open }; val rake = t?.train?.let { (Seen.coaches[it] as? Ok)?.kept?.data?.coaches }.orEmpty().map(::plate); val name = seat?.coach ?: ""; val list = if (seat != null && name in rake) rake else listOf("ENG", "", name, ""); val i = list.indexOf(name).coerceAtLeast(1); val (room, mine) = inside(t?.takeIf { ui.open })
+        val seat = t?.seat?.takeIf { ui.open }; val st = Repo.stations[t?.from]?.takeIf { ui.open }; val rake = standing(t?.train, t?.from, mine = seat?.coach)?.coaches.orEmpty().map(::plate); val name = seat?.coach?.let(::plate) ?: ""; val list = if (seat != null && name in rake) rake else listOf("ENG", "", name, ""); val i = list.indexOf(name).coerceAtLeast(1); val (room, mine) = inside(t?.takeIf { ui.open })
         stage.platform(Platform(st?.name ?: "", st?.ta, list, if (seat != null) i else 2, room, mine, Platform.Mode.SEAT, true, seat != null, near = if (mine != null) t?.near.orEmpty() else emptySet()), .3f, st?.let { above(it, 22f) }); stage.seatTag(mine?.let { n -> t?.where(seat)?.spot?.let { "$n ${shelf(it)}" } ?: t("Seat $n", "இருக்கை $n") }, false)
     }
 
@@ -144,9 +144,9 @@ class Director(private val ui: Ui, private val stage: Stage) {
 }
 fun ends(l: CityLine) = l.stations.first() to l.stations.last()
 fun lineColor(l: CityLine, i: Int): Long = l.color?.removePrefix("#")?.toLongOrNull(16) ?: when (l.id) { "south" -> 0xff6f61; "west" -> 0x58d68d; "north" -> 0x5dade2; "mrts" -> 0xf5b041; "blue" -> 0x4aa3ff; "green" -> 0x3ccb7f; "inter" -> 0xb9a3ff; "yellow" -> 0xffd23f; else -> listOf(0xff6f61, 0x58d68d, 0x5dade2, 0xf5b041)[i % 4].toLong() }
-/** Coach names as painted: the engine and unreserved coaches get short plain labels. */
-fun plate(c: String) = when (c.uppercase()) { "ENG", "LOCO", "L" -> "ENG"; "GEN", "GS", "GN", "UR", "UN" -> "GEN"; else -> c.uppercase() }
-fun coachWord(c: String) = when (plate(c)) { "ENG" -> t("Engine", "இன்ஜின்"); "GEN" -> t("Unreserved coach", "முன்பதிவில்லாப் பெட்டி"); "SLR", "SLRD", "LPR", "EOG", "PC" -> if (plate(c) == "PC") t("Pantry car", "உணவகப் பெட்டி") else t("Guard and luggage coach", "கார்டு, சரக்குப் பெட்டி"); else -> t("Coach $c", "பெட்டி $c") }
+/** How the coaches of a train stand at a station, as far as anybody has said. The scene and the words both go by this. */
+fun standing(no: String?, code: String?, start: String? = null, mine: String? = no?.let { mineCoach(it, start) }): Standing? { val r = (Seen.coaches[no ?: return null] as? Ok)?.kept?.data?.takeIf { it.coaches.isNotEmpty() } ?: return null; return Repo.standing(r, Repo.tt.train(no), code, mine) }
+fun coachWord(c: String) = when (plate(c)) { "ENG" -> t("Engine", "இன்ஜின்"); "GEN" -> t("Unreserved coach", "முன்பதிவில்லாப் பெட்டி"); "SLR", "SLRD", "LPR", "EOG", "PC" -> if (plate(c) == "PC") t("Pantry car", "உணவகப் பெட்டி") else t("Guard and luggage coach", "கார்டு, சரக்குப் பெட்டி"); else -> t("Coach ${plate(c)}", "பெட்டி ${plate(c)}") }
 /** The coach to walk to: the one picked, else the one on the ticket, else the middle of the train. */
 fun coachAt(l: List<String>, no: String, start: String? = null): Int { Nav.coach?.let { if (it in l.indices) return it }; mineCoach(no, start)?.let { c -> val i = l.indexOfFirst { plate(it) == plate(c) }; if (i >= 0) return i }; return l.size / 2 }
 /** The coach on the ticket for that very run. The chart can change it, so the ticket comes before what the journey was saved with. */

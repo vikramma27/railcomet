@@ -113,10 +113,10 @@ Failure: `{"ok":false,"serverTime":"...","error":"quota|down|not_found|not_confi
 
 `data` shapes:
 - live: `{"trainNo","trainName","startDate","state":"not_started|running|arrived|cancelled|unknown","delayMin","lastStation","lastStationTime","nextStation","lat","lon","reportedAt","stops":[{"code","schArr","schDep","expArr","expDep","delayMin","platform","platformConfirmed":false,"done":false}]}`; stop times are ISO instants.
-- board: `{"station","rows":[{"trainNo","trainName","from","to","schArr","schDep","expArr","expDep","delayMin","platform","state"}]}`
-- coach: `{"trainNo","coaches":["ENG","GS","D1"],"confirmed":false}`
+- board: `{"station","rows":[{"trainNo","trainName","from","to","schArr","schDep","expArr","expDep","delayMin","platform","platformConfirmed":true,"platformUsual":false,"state"}]}`. `platform` is "2", "10A" or "3/4", and null when nobody knows it: 0, a dash or anything else is never passed on. Confirmed: the station's own live board names it. Usual: only the timetable does. Neither: somebody expects it
+- coach: `{"trainNo","coaches":["ENG","GS","D1"],"confirmed":false,"turns":["QLN"],"second":{"name","coaches":[],"order":"same|reversed|different"}}`. `coaches` is the order from the engine where the train starts. `turns`: stations where a service says the engine changes ends; the phone checks that against the track. `second` is missing when no other service could be asked, and its `order` is null when there is too little to compare
 - pnr: `{"trainNo","trainName","date","from","to","class","chart":true,"passengers":[{"booking","current","coach","berth","spot"}]}`. `booking` and `current` are the railway's own words (`CNF/S5/42/UB`, `RAC/12/GN`, `WL/3`). `berth` is a number as text and `spot` the berth word; both are null while the railway gives none (it writes 0 or -1). The app also reads the older form with both in `berth` ("42 LB")
-- schedule: one train object as in `trains.json`
+- schedule: one train object as in `trains.json`. A stop can have `p`, its usual platform
 - between: `{"trains":[{"no","name","type","from","to","dep","arr","days","classes"}]}`; `dep` is minutes after midnight of the travel date at `from`, `arr` counts from the same midnight, `days` is for leaving `from`
 - seats: `{"days":[{"date","status","count"}]}`; fare: `{"total":0,"parts":[{"name","amount"}]}`
 
