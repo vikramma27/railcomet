@@ -29,8 +29,9 @@ class Timetable(trains: List<Train>, val stations: StationIndex) {
         Asked.train(n)?.let { no -> return (all.filter { it.no == no } + Asked.without(n, no).let { if (it.length < 3) emptyList() else named(it, limit) }).distinctBy { it.no }.take(limit) }
         return named(n, limit)
     }
+    private val plain = Regex("(?i)\\b(sf|superfast|express|exp|mail|special)\\b"); private val bare = java.util.concurrent.ConcurrentHashMap<String, String>()
     private fun named(n: String, limit: Int): List<Train> {
-        return all.mapNotNull { t -> Fuzzy.score(n, t.name.replace(Regex("(?i)\\b(sf|superfast|express|exp|mail|special)\\b"), " ").ifBlank { t.name })?.let { it to t } ?: Fuzzy.score(n, t.name)?.let { it to t } }.sortedWith(compareBy({ it.first }, { it.second.no })).map { it.second }.distinctBy { it.no }.take(limit)
+        return all.mapNotNull { t -> Fuzzy.score(n, bare.getOrPut(t.name) { t.name.replace(plain, " ").ifBlank { t.name } })?.let { it to t } ?: Fuzzy.score(n, t.name)?.let { it to t } }.sortedWith(compareBy({ it.first }, { it.second.no })).map { it.second }.distinctBy { it.no }.take(limit)
     }
 
     /** Trains from one station to another that leave [from] on [date]. */

@@ -3,11 +3,13 @@ import { Fail, failure, refused, send, success } from './answer.js';
 import { feed } from './events.js';
 import { onClock } from './cron.js';
 import { health } from './health.js';
-import { count, hello, holder, join } from './installs.js';
+import { callSource, SourceError } from './call.js';
+import { count, hello, holder, join, spend } from './installs.js';
 import { sha256 } from './hash.js';
 import { ask } from './layers.js';
 import { client, EVERYONE, pushProblem, sendTest, TOPIC } from './push.js';
 import { addDays, isDate, ist, istDate, MINUTE } from './time.js';
+import { tomtom } from './sources/index.js';
 import { condition } from './up.js';
 
 const PHONES = 5, PER_MINUTE = 120, WRONG_PER_MINUTE = 20;
@@ -80,6 +82,28 @@ const answer = async (ctx, what, params) => {
   const r = await ask(ctx, what, params);
   return success(ctx.now(), r.data, r.source, r.fetchedAt);
 };
+
+/** A point in India as [latitude, longitude]. What is wrong with it is never repeated: it may be somebody's home. */
+const point = (v) => { if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isFinite) || v[0] < 6 || v[0] > 37.5 || v[1] < 68 || v[1] > 97.5) throw wrong('That place is not in India.'); return v; };
+/**
+ * How long the way to a station takes. A place is never kept, counted or written down: neither the question nor the answer
+ * touches the database, and TomTom's terms do not allow keeping its answers anyway.
+ */
+async function way(ctx, request) {
+  const b = await body(request, 1000), now = ctx.now(), from = point(b.from), to = point(b.to), t = b.till ? Date.parse(b.till) : null;
+  if (Math.abs(from[0] - to[0]) > 3 || Math.abs(from[1] - to[1]) > 3) throw wrong('That is too far for this question.');
+  if (Number.isNaN(t) || (t !== null && t > now + 8 * 24 * 60 * MINUTE)) throw wrong('That time is not right.');
+  await spend(ctx);
+  try {
+    // An hour of arrival that is nearly here cannot be planned for any more. The way as it is now is the answer then.
+    const data = await callSource(ctx, tomtom, tomtom.way.ask({ from, to, till: t !== null && t > now + 2 * MINUTE ? t : null }), (_, json) => tomtom.way.read(json), { timeout: tomtom.way.timeout });
+    return success(now, data, tomtom, now);
+  } catch (e) {
+    if (!(e instanceof SourceError)) throw e;
+    throw new Fail(['off', 'key', 'plan'].includes(e.kind) ? 'not_configured' : e.kind, e.say + '.');
+  }
+}
+const spot = (v, a, b) => { const n = Number(v); if (!/^-?\d{1,3}(\.\d+)?$/.test(v ?? '') || n < a || n > b) throw wrong('That place is not in India.'); return n.toFixed(2); };
 
 async function register(ctx, request) {
   const b = await body(request), now = ctx.now();
@@ -183,6 +207,9 @@ const ROUTES = [
     if (typeof pnr !== 'string' || !/^\d{10}$/.test(pnr)) throw wrong('A PNR has ten digits.');
     return answer(ctx, 'pnr', { pnr });
   }],
+  ['POST', /^\/v1\/way$/, (ctx, _, __, request) => way(ctx, request)],
+  // The place of a station, never of a person. Two decimals are about a kilometre, so everybody near it shares one answer.
+  ['GET', /^\/v1\/sky$/, (ctx, _, q) => answer(ctx, 'sky', { lat: spot(q.get('lat'), 6, 37.5), lon: spot(q.get('lon'), 68, 97.5) })],
   ['GET', /^\/v1\/seats$/, (ctx, _, q) => answer(ctx, 'seats', trip(q, ctx.now(), false))],
   ['GET', /^\/v1\/fare$/, (ctx, _, q) => answer(ctx, 'fare', trip(q, ctx.now(), true))],
 ];

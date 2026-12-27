@@ -75,7 +75,7 @@ class UseTest : Phone() {
         Fake.lives = mapOf("12637" to Made.live("12637", null, null, null, state = "not_started").copy(stops = listOf(LiveStop("MS", platform = "5")))); keep(); wait { Repo.live("12637", LocalDate.parse(Made.DAY)) }; board("0"); open(); go(P.PLATFORM, "MS", "12637", Made.DAY); see("Platform 5 expected", "RailRadar"); shot("use-platform-expected")
         board("4", said = true); main { ui.now = Repo.now() }; see("Platform 4 announced", "Another report says platform 5"); shot("use-platform-announced"); go(P.TRAIN, "12637", Made.DAY); find("Platform 4 announced"); go(P.PLATFORM, "TBM", "12637", Made.DAY); see("Platform not known yet", "Nobody has named it"); shot("use-platform-unknown")
         Fake.lives = emptyMap(); wait { Repo.db.items().clear("live") }; Repo.lives.value = emptyMap(); board("5", usual = true); go(P.PLATFORM, "MS", "12637", Made.DAY); see("Platform 5 usual, not announced", "Today it can be another")
-        board("5", said = true); Fake.events = listOf(Made.event(Kind.CANCELLED, "12637")); wait { Repo.sync() }; main { ui.now = Repo.now(); ui.card = null }; until("no platform for a train that does not run") { words().none { "Platform 5" in it } }
+        board("5", said = true); Fake.events = listOf(Made.event(Kind.CANCELLED, "12637")); wait { Repo.sync() }; main { ui.now = Repo.now(); ui.card = null }; until("no platform for a train that does not run") { words().none { "platform 5" in it.lowercase() } }; see("Cancelled")
     }
     @Test fun aLateChangeOfPlatformIsTold() {
         keep(); wait { Repo.saveTicket(night) }; until("the ticket") { Repo.tickets.value.size == 1 }; fun word() = notes().singleOrNull()?.let { title(it.id).orEmpty() + ". " + big(it.id).orEmpty() }.orEmpty()

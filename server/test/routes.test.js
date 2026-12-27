@@ -335,7 +335,7 @@ test('with no keys at all, every question says so and the rest keeps working', a
   assert.equal((await w.ask('/v1/events')).status, 200);
   const h = await w.ask('/v1/health');
   assert.equal(h.status, 200);
-  assert.ok(h.json.data.sources.every((s) => (s.id.startsWith('x-') ? s.state === 'stale' : s.state === 'not_configured')), 'posts on X need no key');
+  assert.ok(h.json.data.sources.every((s) => (s.id.startsWith('x-') || s.id === 'open-meteo' ? s.state === 'stale' : s.state === 'not_configured')), 'posts on X and the weather need no key');
 });
 
 test('the private timetable: kept, handed out once per version, replaced and taken away', async () => {

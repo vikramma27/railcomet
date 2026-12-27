@@ -10,6 +10,7 @@ import io.github.vikramma27.railcomet.alerts.Notify
 import io.github.vikramma27.railcomet.alerts.Push
 import io.github.vikramma27.railcomet.widget.NextTrain
 import io.github.vikramma27.railcomet.trip.Journeys
+import io.github.vikramma27.railcomet.trip.Planner
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,8 +26,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import railcomet.core.*
 import java.time.Instant
 import java.time.LocalDate
@@ -35,6 +38,8 @@ import java.util.UUID
 @Serializable data class Settings(
     val tamil: Boolean = false, val theme: String = "auto", val calm: Boolean = false, val quiet: Quiet = Quiet(), val delayMin: Int = 10, val news: Boolean = true, val welcomed: Boolean = false, /** The page where some phones let an app start by itself was opened. Android cannot say whether it was switched on. */ val autostart: Boolean = false,
     val alarmKm: Double = 30.0, val alarmMin: Int = 25, val towers: Boolean = true, val server: String? = null, val token: String? = null, val phone: String = UUID.randomUUID().toString(),
+    /** Reminders before a journey, and how many minutes before the train its owner wants to be at the station. */ val ahead: Boolean = true, val early: Int = 30, /** The way they like to go there. */ val by: By? = null, /** Where they usually set off. */ val home: Spotted? = null,
+    /** Whether the phone's place may be sent to measure the traffic, and whether the PNR may be checked by itself once the chart is out. Null until its owner has been asked. */ val traffic: Boolean? = null, val chart: Boolean? = null,
 )
 /** What the app remembers about its own work. */
 @Serializable data class Memory(
@@ -46,6 +51,8 @@ import java.util.UUID
     /** The day the map last fell from the sky to the owner's train, which it does once on a day of travel. */ val shown: String? = null,
     /** Train numbers no service knew, and the day of the last question. */ val unknown: Map<String, String> = emptyMap(),
     /** The platforms known so far where the owner boards, by train, day and station. */ val tracks: Map<String, Shown> = emptyMap(),
+    /** What the reminders have said already, and where the phone last was. Neither is part of a backup. */ val told: Map<String, String> = emptyMap(), val spot: Spotted? = null,
+    /** What has been packed for a journey, by its name and the thing. */ val packed: Set<String> = emptySet(),
 )
 @Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false,
     /** When [delay] was true. */ val delayAt: String? = null, /** The owner put the alarm off until then. */ val hold: String? = null, /** What the alarm went by when it rang. */ val rungBy: Guide? = null)
@@ -165,7 +172,7 @@ object Repo {
     /** Only from inside [withTickets]. */
     suspend fun keep(t: Ticket) {
         val was = read("ticket", t.id, Ticket.serializer()); put("ticket", t.id, Ticket.serializer(), t); renew("ticket", Ticket.serializer(), tickets); fun plan(x: Ticket?) = x?.let { listOf(it.train, it.date, it.from, it.to, it.complete, it.cancelled) }
-        if (plan(was) == plan(t)) return
+        if (plan(was) == plan(t)) return; scope.launch { Planner.look(app) }
         // An alarm for a ticket that is gone would wake somebody who is not on the train, or tell them too late that they have no seat.
         if (t.cancelled && was?.cancelled == false) trips.value.on(t.train, t.day?.let { startOf(t.train!!, t.from, it, t.dep).toString() } ?: "")?.takeIf { it.on && !it.rang }?.let { Journeys.about(app, it, t("Your ticket for ${tt.train(it.train)?.name ?: it.train} was cancelled", "${tt.train(it.train)?.name ?: it.train} டிக்கெட் ரத்தானது"), t("The alarm for ${stations.name(it.plan.stop)} is still on. Tap to look at it.", "${stations.name(it.plan.stop)} அலாரம் இன்னும் இயங்குகிறது. பார்க்கத் தட்டவும்.")) }
         // The alarm belongs to one run and one stop. When the ticket now says something else, only its owner knows which is right.
@@ -309,6 +316,10 @@ object Repo {
     suspend fun coach(no: String): Got<Rake> { val r = soon("/v1/coach/$no", Rake.serializer(), 1800); if (r is Ok) put("coach", no, Kept.serializer(Rake.serializer()), r.kept) else read("coach", no, Kept.serializer(Rake.serializer()))?.let { return Ok(it.copy(data = it.data.copy(confirmed = false))) }; return r }
     suspend fun seats(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/seats?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Seats.serializer(), 600)
     suspend fun fare(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/fare?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Fare.serializer(), 86_400)
+    /** The road from here to a station, measured now, or as it usually is for being there at [till]. The place goes out rounded to about a hundred metres, and only after its owner has allowed it. Nobody keeps the answer: that is a rule of the service. */
+    suspend fun way(p: Spotted, to: Station, till: Instant? = null): Got<Drive> { fun r(v: Double) = Math.round(v * 1000) / 1000.0; return reach { it.post("/v1/way", buildJsonObject { putJsonArray("from") { add(r(p.lat)); add(r(p.lon)) }; putJsonArray("to") { add(to.lat); add(to.lon) }; if (till != null) put("till", till.toString()) }, Drive.serializer()) } }
+    /** The weather at a station. Only the station's place is sent. */
+    suspend fun sky(s: Station): Got<Sky> = soon("/v1/sky?lat=%.2f&lon=%.2f".format(java.util.Locale.ROOT, s.lat, s.lon), Sky.serializer(), 3600)
     /** Never remembered here either, unless it belongs to a ticket the owner saved. */
     suspend fun pnr(p: String): Got<Pnr> = reach { it.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
     /** Without a connection the last known list stays, and the page marks it as offline. */
@@ -322,6 +333,9 @@ object Repo {
     /** Where a timetable distance lies on the real track. */
     fun roadKm(x: Train, r: Route, km: Double): Double { val l = x.stops.mapNotNull { s -> s.km?.let { k -> r.km(s.c)?.let { k to it } } }; if (l.size < 2) return 0.0; val i = l.indexOfLast { it.first <= km }.coerceIn(0, l.size - 2); val (a, ra) = l[i]; val (b, rb) = l[i + 1]; return if (b <= a) ra else ra + (rb - ra) * ((km - a) / (b - a)).coerceIn(0.0, 1.0) }
     fun statusOf(x: Train, on: LocalDate? = null, now: Instant = now()): Status { val d = on ?: Status.run(x, now); return Status.of(x, d, lives.value[x.no], now, alerts.value.any { it.train == x.no && it.kind == Kind.CANCELLED && it.source.label != Label.UNCONFIRMED && it.state != AlertState.RESTORED && (d.toString() in it.dates) }) }
+
+    /** Whether the railway's notices have taken a train off the board of a station: it is cancelled that day, or does not come as far as here. */
+    fun gone(no: String, code: String, at: Instant?): Boolean = alerts.value.any { it.train == no } && Ahead.notices(alerts.value, tt.train(no) ?: Train(no, no), startOf(no, code, (at ?: now()).ist().toLocalDate()), code, tt).first
 
     // ---- What the owner cares about most right now
     data class Mine(val train: String, val start: LocalDate, val from: String?, val to: String?, val ticket: Ticket?, val trip: Trip?)
@@ -419,6 +433,8 @@ object Repo {
         // What is still on the lock screen must not go on saying something that is no longer true.
         val said = news.map { it.alert.key }.toSet(); for (k in redo) if (k !in said) known[k]?.let { Notify.again(app, it) }
         items.older("alert", System.currentTimeMillis() - 60L * 86_400_000)
+        // A train that is cancelled or leaves later changes when to set off.
+        if (known.values.any { a -> tickets.value.any { it.train == a.train } }) scope.launch { Planner.look(app) }
     }
     /** A public post of Southern Railway's General Manager, as the X app showed it. Read with the same strict rules as a press notice. It comes only once, so it is written down before anything else. */
     suspend fun post(text: String, at: Instant) { ready.await(); val e = notices.read(NoticeParser.event(Kind.NOTICE, null, null, emptyList(), text.trim(), Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now(), parsed = false)); e.forEach { put("later", it.id, RailEvent.serializer(), it) }; syncLock.withLock { weigh(emptyList()) } }

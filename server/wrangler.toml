@@ -46,6 +46,9 @@ SOURCE_SRPRESS = "on"
 # Posts by Southern Railway and its divisions on X: through FxTwitter, and X's own page as a backup.
 SOURCE_XPOSTS = "on"
 SOURCE_XEMBED = "on"
+# How long the way to the station takes with live traffic, and whether it will rain.
+SOURCE_TOMTOM = "on"
+SOURCE_OPENMETEO = "on"
 
 # The day of the month each monthly allowance starts again (1 to 31): the sign-up day,
 # if the service counts from there.

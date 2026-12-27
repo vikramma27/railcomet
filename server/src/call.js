@@ -73,8 +73,10 @@ const retryAfter = (headers) => {
 };
 
 /** What a refused answer means, in our words. */
-function refusal(source, status, headers, text, json, a, worked = false) {
+function refusal(source, status, headers, text, json, a, worked = false, now = 0) {
   const { name } = source;
+  const own = source.refusal?.(status, worked, now);
+  if (own) return new SourceError(...own);
   const code = source.codeOf?.(json) ?? null;
   if (looksLikePage(text) && status !== 401) {
     return status === 403
@@ -148,7 +150,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     if (res.status !== 200) {
       let json = null;
       try { json = JSON.parse(res.text); } catch { /* not JSON: judged by its status */ }
-      throw refusal(source, res.status, res.headers, res.text, json, a, row.last_ok > now - DAY);
+      throw refusal(source, res.status, res.headers, res.text, json, a, row.last_ok > now - DAY, now);
     }
     if (!page && looksLikePage(res.text)) throw new BadData('page');
     let json = null;

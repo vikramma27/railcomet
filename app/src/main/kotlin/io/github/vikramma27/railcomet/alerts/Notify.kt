@@ -27,7 +27,7 @@ import java.time.Instant
 
 /** Every notification the app shows, and every reason one might not get through. */
 object Notify {
-    const val URGENT = "urgent"; const val LATE = "late"; const val NEWS = "news"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"
+    const val URGENT = "urgent"; const val LATE = "late"; const val NEWS = "news"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"; const val AHEAD = "ahead"; const val GO = "go"
     private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13
 
     fun channels(c: Context) {
@@ -36,6 +36,8 @@ object Notify {
             NotificationChannel(URGENT, t("Cancelled, diverted, rescheduled", "ரத்து, வேறு பாதை, நேர மாற்றம்"), NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) },
             NotificationChannel(LATE, t("Late trains and platforms", "தாமதம் மற்றும் நடைமேடை"), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(NEWS, t("New special trains", "புதிய சிறப்பு ரயில்கள்"), NotificationManager.IMPORTANCE_DEFAULT),
+            NotificationChannel(GO, t("Time to leave, wrong station", "புறப்படும் நேரம், தவறான நிலையம்"), NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) },
+            NotificationChannel(AHEAD, t("Reminders before a journey", "பயணத்துக்கு முன் நினைவூட்டல்கள்"), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(HUSH, t("Quiet hours", "அமைதி நேரம்"), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(TRIP, t("Journey in progress", "நடப்புப் பயணம்"), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(ALARM, t("Wake-up alarm", "எழுப்பும் அலாரம்"), NotificationManager.IMPORTANCE_HIGH).apply { setBypassDnd(true); setSound(null, none); lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
@@ -84,7 +86,7 @@ object Notify {
     /** Do Not Disturb can silence alarms too: always in total silence, and otherwise when alarms are not among its exceptions. */
     fun silenced(c: Context): Boolean { val m = c.getSystemService(NotificationManager::class.java); val f = m.currentInterruptionFilter; return f == NotificationManager.INTERRUPTION_FILTER_NONE || (Build.VERSION.SDK_INT >= 30 && f == NotificationManager.INTERRUPTION_FILTER_PRIORITY && runCatching { m.consolidatedNotificationPolicy.let { it.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS == 0 } }.getOrDefault(false)) }
     /** The first kind of alert somebody has switched off in the phone's settings. */
-    fun muted(c: Context): String? = c.getSystemService(NotificationManager::class.java).let { m -> listOf(URGENT, ALARM, LATE, NEWS).firstOrNull { m.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE } }
+    fun muted(c: Context): String? = c.getSystemService(NotificationManager::class.java).let { m -> listOf(URGENT, ALARM, GO, LATE, AHEAD, NEWS).firstOrNull { m.getNotificationChannel(it)?.importance == NotificationManager.IMPORTANCE_NONE } }
     /** How much room is left for the app's data. The phone tests answer for a full phone. */
     @Volatile var room: (Context) -> Long = { it.filesDir.usableSpace }
     enum class Fix { NOTIFICATIONS, CHANNEL, SILENCE, STORAGE, BATTERY, EXACT, FULLSCREEN, LINK, CLOCK, UNUSED, SEEN, NONE }
@@ -94,7 +96,7 @@ object Notify {
         val m = c.getSystemService(NotificationManager::class.java); val out = ArrayList<Problem>(); val s = Repo.settings.value; val mem = Repo.memory.value
         if (Db.lost || mem.lost) out += Problem(gone(), again(), Fix.SEEN)
         if (!allowed(c) || !m.areNotificationsEnabled()) out += Problem(t("Notifications are off", "அறிவிப்புகள் அணைக்கப்பட்டுள்ளன"), t("No alert can reach you until you allow them.", "அனுமதிக்கும் வரை எந்த அறிவிப்பும் வராது."), Fix.NOTIFICATIONS)
-        else for (id in listOf(URGENT, ALARM, LATE, NEWS)) if (m.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) out += Problem(t("\"${m.getNotificationChannel(id).name}\" is muted", "\"${m.getNotificationChannel(id).name}\" அமைதியாக உள்ளது"), t("These alerts will not show.", "இந்த அறிவிப்புகள் தெரியாது."), Fix.CHANNEL, id == URGENT || id == ALARM)
+        else for (id in listOf(URGENT, ALARM, GO, LATE, AHEAD, NEWS)) if (m.getNotificationChannel(id)?.importance == NotificationManager.IMPORTANCE_NONE) out += Problem(t("\"${m.getNotificationChannel(id).name}\" is muted", "\"${m.getNotificationChannel(id).name}\" அமைதியாக உள்ளது"), t("These alerts will not show.", "இந்த அறிவிப்புகள் தெரியாது."), Fix.CHANNEL, id == URGENT || id == ALARM)
         if (silenced(c)) out += Problem(t("Do Not Disturb silences alarms", "தொந்தரவு செய்யாதே அலாரத்தை அமைதியாக்குகிறது"), t("The wake-up alarm would make no sound. Allow alarms in the phone's Do Not Disturb settings, or switch it off before you sleep.", "எழுப்பும் அலாரம் ஒலிக்காது. மொபைலின் 'தொந்தரவு செய்யாதே' அமைப்பில் அலாரங்களை அனுமதிக்கவும், அல்லது தூங்கும் முன் அணைக்கவும்."), Fix.SILENCE, Repo.trips.value.any { it.on && !it.rang })
         if (Repo.full.value || runCatching { room(c) }.getOrDefault(Long.MAX_VALUE) < 30L * 1024 * 1024) out += Problem(t("The phone's storage is full", "மொபைலின் சேமிப்பிடம் நிரம்பிவிட்டது"), t("New alerts, tickets and journeys cannot be saved until you free some space.", "இடத்தைக் காலிசெய்யும் வரை புதிய அறிவிப்புகள், டிக்கெட்டுகள், பயணங்களைச் சேமிக்க முடியாது."), Fix.STORAGE)
         if (Build.VERSION.SDK_INT in 31..32 && !c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()) out += Problem(t("Exact alarms are not allowed", "துல்லிய அலாரம் அனுமதிக்கப்படவில்லை"), t("The wake-up alarm could ring late.", "எழுப்பும் அலாரம் தாமதமாக ஒலிக்கலாம்."), Fix.EXACT)

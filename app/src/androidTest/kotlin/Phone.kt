@@ -103,7 +103,7 @@ abstract class Phone {
 
     fun sh(c: String): String = dev.executeShellCommand(c)
     fun <T> wait(f: suspend () -> T): T = runBlocking { f() }
-    fun until(what: String, sec: Int = 20, f: () -> Boolean) { val end = System.currentTimeMillis() + sec * 1000; while (!f()) { if (System.currentTimeMillis() > end) { runCatching { shot("failed-${called.methodName}") }; fail("Waited $sec s for: $what") }; Thread.sleep(120) } }
+    fun until(what: String, sec: Int = 20, f: () -> Boolean) { val end = System.currentTimeMillis() + sec * 1000; while (!f()) { if (System.currentTimeMillis() > end) { runCatching { shot("failed-${called.methodName}") }; fail("Waited $sec s for: $what. It shows: " + words().joinToString(" | ").take(900)) }; Thread.sleep(120) } }
     fun main(f: () -> Unit) = ins.runOnMainSync(f)
     fun open(trains: Boolean = true) { if (trains) wait { Made.ALL.forEach { Repo.keepTrain(it) } }; dev.wakeUp(); sh("wm dismiss-keyguard"); scene = ActivityScenario.launch(MainActivity::class.java); scene!!.onActivity { act = it }; until("the stage") { act.stage != null || act.dir != null }; calm() }
     fun go(p: P, a: String? = null, b: String? = null, c: String? = null) { main { ui.say = null; ui.card = null; Nav.go(Page(p, a, b, c)) }; calm() }

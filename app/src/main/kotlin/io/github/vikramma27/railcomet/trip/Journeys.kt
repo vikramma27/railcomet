@@ -93,6 +93,7 @@ object Journeys {
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val done = goAsync(); val id = i.getStringExtra("trip"); Repo.scope.launch { try {
+            if (i.action == "ahead") { withTimeoutOrNull(50_000) { Planner.look(c) }; return@launch }; if (i.action == "left") { opened(); id?.let { Planner.left(c, it) }; return@launch }
             // Android allows an urgent message ten seconds. If the saved journeys are still being opened, ring now: an alarm that was no longer wanted would have been taken back.
             if (i.action == "ring" && id != null && withTimeoutOrNull(6000) { opened(); true } == null) { RingService.start(c, id); return@launch }
             opened(); val t = id?.let { Repo.trip(it) } ?: return@launch

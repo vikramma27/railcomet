@@ -23,6 +23,7 @@ import io.github.vikramma27.railcomet.data.Ok
 import io.github.vikramma27.railcomet.data.Repo
 import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Journeys
+import io.github.vikramma27.railcomet.trip.Planner
 import io.github.vikramma27.railcomet.trip.PostListener
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -80,8 +81,8 @@ class PushService : FirebaseMessagingService() {
 /** The safety net: looks every quarter of an hour or so even if no message arrived. */
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); whenBack(applicationContext, 0); return Result.success() }
-        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); health(applicationContext); return Result.success()
+        Repo.ready.await(); if (!Repo.online.value) { Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; whenBack(applicationContext, 0); return Result.success() }
+        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; health(applicationContext); return Result.success()
     }
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
         /** Tells the owner once a day at most when a source needs their help. */
@@ -103,6 +104,6 @@ class MuteReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) return
-        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
+        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Planner.look(c); Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
     }
 }

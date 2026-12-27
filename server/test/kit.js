@@ -76,7 +76,7 @@ export function world({ env = {}, replies = [], at = T0 } = {}) {
   w.events = async (since = 0) => (await w.ask(`/v1/events?since=${since}`)).json.data.events;
   return w;
 }
-export const KEYS = { RAILRADAR_KEY: 'rr-key-1', RAILCORE_KEY: 'rc-key-1', IRCTCDEV_KEY: 'ir-key-1', INDIANRAILAPI_KEY: 'ira-key-1' };
+export const KEYS = { RAILRADAR_KEY: 'rr-key-1', RAILCORE_KEY: 'rc-key-1', IRCTCDEV_KEY: 'ir-key-1', INDIANRAILAPI_KEY: 'ira-key-1', TOMTOM_KEY: 'tt-key-1' };
 
 /** One row of irctc.dev's cancelled list. */
 export const row = (trainNumber, { part = null, date = '27-12-2026', name = 'TEST EXP' } = {}) => ({

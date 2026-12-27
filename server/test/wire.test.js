@@ -16,9 +16,9 @@ function keep(name, answer) {
   assert.ok(existsSync(at), `${name}: no copy yet`);
   assert.deepEqual(JSON.parse(readFileSync(at, 'utf8')), answer, `${name}: the answer has changed`);
 }
-const host = { railcore: 'railcore', railradar: 'railradar', irctcdev: 'irctc.dev' };
-const key = { railcore: 'RAILCORE_KEY', railradar: 'RAILRADAR_KEY', irctcdev: 'IRCTCDEV_KEY' };
-const alone = (id, what) => world({ env: { [key[id]]: KEYS[key[id]] }, replies: [[host[id], json(fixture(`${id}-${what}`))]] });
+const host = { railcore: 'railcore', railradar: 'railradar', irctcdev: 'irctc.dev', tomtom: 'tomtom', 'open-meteo': 'open-meteo' };
+const key = { tomtom: 'TOMTOM_KEY', railcore: 'RAILCORE_KEY', railradar: 'RAILRADAR_KEY', irctcdev: 'IRCTCDEV_KEY' };
+const alone = (id, what) => world({ env: key[id] ? { [key[id]]: KEYS[key[id]] } : {}, replies: [[host[id], json(fixture(`${id}-${what}`))]] });
 
 const POST = 'RESCHEDULING OF TRAIN SERVICE\n\n🚆 TRAIN NO. 12637 Chennai Egmore – Madurai Pandian Superfast Express\n 📅 Scheduled to leave Chennai Egmore at 21.40 hrs on 27th December 2026 (Today)\n ⏱️ Rescheduled to leave at 00.30 hrs on 28th December 2026 (Tomorrow) (Late by 2 hours 50 mins) due to late running of pairing train.\n\nPlan your journey accordingly.\n\n#SouthernRailway';
 const QUESTIONS = [
@@ -28,6 +28,7 @@ const QUESTIONS = [
   ['pnr', 'irctcdev', '/v1/pnr', { pnr: '1234567890' }],
   ['seats', 'irctcdev', '/v1/seats?train=12557&from=NKE&to=ANVT&date=2027-01-17&class=3A'],
   ['fare', 'railcore', '/v1/fare?train=12656&from=BSL&to=ADI&class=3A'], ['fare', 'irctcdev', '/v1/fare?train=12558&from=ANVT&to=NKE&class=SL&quota=GN'],
+  ['way', 'tomtom', '/v1/way', { from: [13.012, 80.214], to: [13.0783, 80.2609], till: '2026-12-27T20:20:00+05:30' }], ['sky', 'open-meteo', '/v1/sky?lat=13.08&lon=80.26'],
   ['schedule', 'railcore', '/v1/schedule/12656'], ['schedule', 'railradar', '/v1/schedule/19304'], ['schedule', 'irctcdev', '/v1/schedule/26502'],
   ['between', 'railcore', '/v1/between?from=BSL&to=ADI&date=2027-01-02'], ['between', 'railradar', '/v1/between?from=UJN&to=INDB&date=2027-01-02'], ['between', 'irctcdev', '/v1/between?from=NDLS&to=GD&date=2027-01-02'],
 ];

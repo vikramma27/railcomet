@@ -11,7 +11,7 @@ class WireTest {
     /** The files stay on the computer. On a phone, where the other tests of this folder run as well, there is nothing to read here. */
     private val files by lazy { File("src/test/resources/wire").listFiles().orEmpty().sortedBy { it.name }.also { org.junit.Assume.assumeTrue(it.isNotEmpty() || System.getProperty("java.vendor.url")?.contains("android") != true) } }
     private fun answer(name: String) = J.parseToJsonElement(files.first { it.name == "$name.json" }.readText()).jsonObject
-    private val types: Map<String, KSerializer<*>> = mapOf("live" to Live.serializer(), "board" to Board.serializer(), "coach" to Rake.serializer(), "pnr" to Pnr.serializer(), "seats" to Seats.serializer(), "fare" to Fare.serializer(), "schedule" to Train.serializer(), "between" to Legs.serializer(), "events" to EventPage.serializer(), "health" to Healths.serializer(), "config" to FirebaseConfig.serializer(), "timetable" to Printed.serializer())
+    private val types: Map<String, KSerializer<*>> = mapOf("live" to Live.serializer(), "board" to Board.serializer(), "coach" to Rake.serializer(), "pnr" to Pnr.serializer(), "seats" to Seats.serializer(), "fare" to Fare.serializer(), "schedule" to Train.serializer(), "between" to Legs.serializer(), "events" to EventPage.serializer(), "health" to Healths.serializer(), "config" to FirebaseConfig.serializer(), "timetable" to Printed.serializer(), "way" to Drive.serializer(), "sky" to Sky.serializer())
     /** Sent for whoever looks after the server; the app has no use for them. */
     private val unread = setOf("push", "lastError")
 

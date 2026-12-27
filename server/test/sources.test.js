@@ -184,7 +184,7 @@ test('every fixture says where it came from and how sure its shape is', async ()
   const { readdirSync } = await import('node:fs');
   const { about } = await import('./kit.js');
   const names = readdirSync(new URL('./fixtures/', import.meta.url)).filter((f) => f.endsWith('.json'));
-  assert.equal(names.length, 19);
+  assert.equal(names.length, 21);
   for (const f of names) {
     const a = about(f.slice(0, -5));
     assert.match(a.url, /^https:/);

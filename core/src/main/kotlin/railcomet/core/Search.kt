@@ -2,16 +2,26 @@ package railcomet.core
 
 /** Finds stations and trains even when they are misspelt. */
 object Fuzzy {
-    private val drop = Regex("\\b(jn|junction|jnc|terminus|railway|station|city|the|dr|m\\.?g\\.?r\\.?|puratchi|thalaivar|ksr|smvt|sir|m)\\b")
+    private val drop = setOf("jn", "junction", "jnc", "terminus", "railway", "station", "city", "the", "dr", "mgr", "puratchi", "thalaivar", "ksr", "smvt", "sir", "m")
+    private val marks = setOf(Character.NON_SPACING_MARK, Character.ENCLOSING_MARK, Character.COMBINING_SPACING_MARK, Character.LETTER_NUMBER, Character.OTHER_NUMBER).map { it.toInt() }.toSet()
     /** Tamil vowels can be typed as one sign or as two that look the same, so both become one. */
-    fun norm(s: String): String = (if (s.all { it < '\u0080' }) s else java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC)).lowercase().replace('&', ' ').replace(Regex("[^\\p{L}\\p{M}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+    fun norm(s: String): String = (if (s.all { it < '\u0080' }) s else java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFC)).lowercase().let { x ->
+        // By hand and not with a pattern: this runs for every station and every train whenever a letter is typed.
+        val o = StringBuilder(x.length); var i = 0; while (i < x.length) { val c = x.codePointAt(i); i += Character.charCount(c); if (Character.isLetterOrDigit(c) || Character.getType(c) in marks) o.appendCodePoint(c) else if (o.isNotEmpty() && o.last() != ' ') o.append(' ') }; if (o.isNotEmpty() && o.last() == ' ') o.setLength(o.length - 1); o.toString() }
+    private val same = listOf("tiruchchirappalli" to "trichy", "tiruchirappalli" to "trichy", "tiruchirapalli" to "trichy", "thiruchirappalli" to "trichy", "thiruchirapalli" to "trichy", "tiruchi" to "trichy", "bangalore" to "bengaluru", "madras" to "chennai", "tuticorin" to "tutukkudi", "thoothukudi" to "tutukkudi", "trivandrum" to "tiruvanantapuram", "pondicherry" to "puducherry", "cochin" to "kochi", "calicut" to "kozhikode", "tanjore" to "tanjavur", "mysore" to "mysuru",
+        "th" to "t", "dh" to "d", "zh" to "l", "ee" to "i", "oo" to "u", "ou" to "u", "ck" to "k", "sh" to "s", "w" to "v", "ph" to "p")
     /** Sounds that English spellings of Tamil names write in many ways: Tiruchchirappalli, Trichy, Thiruchirapalli. */
     fun sound(s: String): String {
-        var x = norm(s).replace(drop, " ").replace(" ", "")
-        for ((a, b) in listOf("tiruchchirappalli" to "trichy", "tiruchirappalli" to "trichy", "tiruchirapalli" to "trichy", "thiruchirappalli" to "trichy", "thiruchirapalli" to "trichy", "tiruchi" to "trichy", "bangalore" to "bengaluru", "madras" to "chennai", "tuticorin" to "tutukkudi", "thoothukudi" to "tutukkudi", "trivandrum" to "tiruvanantapuram", "pondicherry" to "puducherry", "cochin" to "kochi", "calicut" to "kozhikode", "tanjore" to "tanjavur", "mysore" to "mysuru")) x = x.replace(a, b)
-        x = x.replace("th", "t").replace("dh", "d").replace("zh", "l").replace("ee", "i").replace("oo", "u").replace("ou", "u").replace("ck", "k").replace("sh", "s").replace("w", "v").replace("ph", "p")
-        return x.replace(Regex("(.)\\1+"), "$1")
+        var x = norm(s).split(' ').filter { it !in drop }.joinToString(""); for ((a, b) in same) if (a in x) x = x.replace(a, b)
+        return buildString(x.length) { for (c in x) if (isEmpty() || last() != c) append(c) }
     }
+    /** How a name sounds, as a whole and word by word. Worked out once and kept, because the same names are compared again with every letter. */
+    private class Heard(name: String) { val whole = sound(name); val words = norm(name).split(' ').map { sound(it) } }
+    private val names = java.util.concurrent.ConcurrentHashMap<String, Heard>()
+    private fun heard(name: String): Heard = names[name] ?: Heard(name).also { if (names.size > 20_000) names.clear(); names[name] = it }
+    fun known(name: String): String = heard(name).whole
+    @Volatile private var typed = "" to ""
+    private fun ask(q: String): String = typed.let { (a, b) -> if (a == q) b else sound(q).also { typed = q to it } }
     fun distance(a: String, b: String, max: Int): Int {
         if (kotlin.math.abs(a.length - b.length) > max) return max + 1
         var p = IntArray(b.length + 1) { it }; var q = IntArray(b.length + 1)
@@ -25,17 +35,17 @@ object Fuzzy {
     }
     /** 0 is perfect; null is no match. */
     fun score(q: String, name: String): Int? {
-        val a = sound(q); val b = sound(name); if (a.isEmpty()) return null
+        val a = ask(q); if (a.isEmpty()) return null; val h = heard(name); val b = h.whole
         if (a == b) return 0
         if (b.startsWith(a)) return 1
-        if (norm(name).split(' ').any { sound(it).startsWith(a) }) return 2
+        if (h.words.any { it.startsWith(a) }) return 2
         if (a.length >= 3 && b.contains(a)) return 3
         val max = when { a.length <= 3 -> 0; a.length <= 5 -> 1; a.length <= 9 -> 2; else -> 3 }
         if (max == 0) return null
         val whole = distance(a, b, max); if (whole <= max) return 3 + whole
         val part = if (b.length > a.length) distance(a, b.take(a.length), max) else max + 1
         if (part <= max) return 5 + part
-        return norm(name).split(' ').map { sound(it) }.filter { it.length >= 4 }.minOfOrNull { distance(a, it, max) }?.takeIf { it <= max }?.let { 6 + it }
+        return h.words.filter { it.length >= 4 }.minOfOrNull { distance(a, it, max) }?.takeIf { it <= max }?.let { 6 + it }
     }
 }
 
@@ -55,7 +65,7 @@ object Asked {
 /** What people and notices call a station, turned into its code. */
 class StationIndex(val all: List<Station>) {
     val byCode = all.associateBy { it.code }
-    private val bySound: Map<String, Station> = HashMap<String, Station>().apply { for (s in all.asReversed()) { put(Fuzzy.sound(s.name), s); s.ta?.let { put(Fuzzy.norm(it), s) } } }
+    private val bySound: Map<String, Station> = HashMap<String, Station>().apply { for (s in all.asReversed()) { put(Fuzzy.known(s.name), s); s.ta?.let { put(Fuzzy.norm(it), s) } } }
     private val alias = mapOf(
         "chennai central" to "MAS", "dr mgr chennai central" to "MAS", "mgr chennai central" to "MAS", "puratchi thalaivar dr mgr central" to "MAS", "puratchi thalaivar dr m g r central" to "MAS", "madras central" to "MAS", "central" to "MAS", "moore market" to "MASS", "moore market complex" to "MASS", "chennai moore market complex" to "MASS", "central suburban" to "MASS",
         "chennai egmore" to "MS", "egmore" to "MS", "chennai beach" to "MSB", "beach" to "MSB", "ksr bengaluru" to "SBC", "bengaluru" to "SBC", "bangalore" to "SBC", "smvt bengaluru" to "SMVB", "sir m visvesvaraya terminal" to "SMVB",
@@ -79,7 +89,7 @@ class StationIndex(val all: List<Station>) {
         alias[n.removeSuffix(" jn").removeSuffix(" junction").trim()]?.let { if (it in byCode) return it }
         bySound[Fuzzy.sound(name)]?.let { return it.code }
         val s = Fuzzy.sound(name); if (s.length < 6) return null
-        val near = all.filter { Fuzzy.distance(s, Fuzzy.sound(it.name), 1) <= 1 }
+        val near = all.filter { Fuzzy.distance(s, Fuzzy.known(it.name), 1) <= 1 }
         return near.singleOrNull()?.code
     }
     /**
