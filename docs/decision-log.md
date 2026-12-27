@@ -57,6 +57,14 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **Only the railway's own SMS sender names can change a ticket.** A message that somebody passed on can add one, marked as passed on. See `coaches.md`.
 - **A seat is drawn only when it is certain.** (Owner, 27 Dec 2026, asked that nothing about seats may go wrong.) Otherwise the app shows the railway's own words and says why nothing is drawn. See `coaches.md`.
 
+## Alerts that must not be missed
+
+- **A new special train looks and sounds like nothing else.** (Owner, 27 Dec 2026.) It is sold out within minutes, so it has its own sound, a drawn picture and, for the owner's own routes, the whole locked screen. The sound was made for this app (`design/special-sound.py`), so it needs no licence.
+- **The whole screen only for the railway's own word.** An unofficial account can be wrong, and a false full-screen alarm would teach people to ignore the next one.
+- **Never at night, never endlessly.** It waits until the quiet hours end, and comes at most three times.
+- **Only urgent news wakes a sleeping phone.** Google holds back apps that wake phones without showing anything. Lists of cancelled trains elsewhere in India arrive when the phone wakes up by itself.
+- **The server is watched from more than one side.** (Owner, 27 Dec 2026.) GitHub's timer did not start once on the first day. So every phone judges the server too, the server catches up when its own timer stands still, and it notices when GitHub stays away. No outside watching service is used, because each needs another account.
+
 ## Before a journey
 
 The owner asked on 27 December 2026 that the app think ahead: remind, name the right station and say when to leave.
