@@ -85,7 +85,8 @@ Every situation in the product document has a designed state and a test. Tests e
 | The server does not answer for half an hour | The phone says so once, says what to do meanwhile, and tells you when it is back | `aSilentServerIsSaidAndItsReturnToo` (phone) |
 | The phone itself has no internet | Nothing is blamed on the server | `aPhoneWithoutInternetBlamesNobody` (phone) |
 | The server answers but no longer looks for news, or cannot read the railway's posts | Noticed too, and named | `aServerThatStoppedLookingIsNoticed` (phone) |
-| Cloudflare's timer stops | The next phone or watch that asks sets off what is due | `up.test.js` (server), and tried on the real server |
+| Cloudflare's timer stops | The next phone or watch that asks sets off what is due | `up.test.js` (server). Tried on the real server on 27 December 2026: 43 minutes after its last round, one visit had it reading the railway's posts again 14 seconds later |
+| Some accounts do not answer while it catches up | Four are read side by side, and what has come within 14 seconds is kept. Cloudflare ends such work after 30 seconds, which the first trial on the real server ran into | `a source that never answers…`, `an answer that comes too late…` (server) |
 | GitHub's watch does not run | The server notices after three hours, and the list of sources shows it | `up.test.js` (server) |
 
 ## Journey and alarm

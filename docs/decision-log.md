@@ -63,7 +63,7 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **The whole screen only for the railway's own word.** An unofficial account can be wrong, and a false full-screen alarm would teach people to ignore the next one.
 - **Never at night, never endlessly.** It waits until the quiet hours end, and comes at most three times.
 - **Only urgent news wakes a sleeping phone.** Google holds back apps that wake phones without showing anything. Lists of cancelled trains elsewhere in India arrive when the phone wakes up by itself.
-- **The server is watched from more than one side.** (Owner, 27 Dec 2026.) GitHub's timer did not start once on the first day. So every phone judges the server too, the server catches up when its own timer stands still, and it notices when GitHub stays away. No outside watching service is used, because each needs another account.
+- **The server is watched from more than one side.** (Owner, 27 Dec 2026.) GitHub's timer did not start once on the first day. So every phone judges the server too, the server catches up when its own timer stands still, and it notices when GitHub stays away. No outside watching service is used, because each needs another account. The first version of the catching up passed every test and failed on the real server, which gives work after an answer only 30 seconds. It was found by switching the real timer off, mended, and tried again there.
 
 ## Before a journey
 
