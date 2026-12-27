@@ -122,7 +122,7 @@ npx wrangler d1 execute railcomet --remote --command "SELECT id, kind, made_day,
 **The free month starts on another day.** Set `RAILRADAR_MONTH_START` or `RAILCORE_MONTH_START` to that day of the month and deploy.
 
 **Make irctc.dev last longer.** It gave 10,000 credits once. Looking every 15 minutes uses about 73 a day, so roughly
-four months. `CANCELLED_EVERY = "30"` or `"60"` makes that about eight or sixteen. The last 500 credits are kept
+four months. `CANCELLED_EVERY = "30"` or `"60"` makes that about eight or sixteen. The last 1,500 credits are kept
 for your own questions.
 
 **Railway posts.** They need no key and no X account. `SOURCE_XPOSTS = "off"` and `SOURCE_XEMBED = "off"` stop them. X's page usually refuses Cloudflare's
