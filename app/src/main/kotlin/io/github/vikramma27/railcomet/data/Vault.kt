@@ -63,8 +63,11 @@ object Vault {
     // The backup file: only the owner's password opens it.
     private const val ROUNDS = 600_000
     private fun fromPassword(pw: CharArray, salt: ByteArray) = SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(PBEKeySpec(pw, salt, ROUNDS, 256)).encoded, "AES")
-    private val MARK = "RCB1".toByteArray()
-    fun pack(data: ByteArray, pw: CharArray): ByteArray { val salt = random(16); return MARK + salt + seal(fromPassword(pw, salt), data) }
+    /** A random key of 32 bytes cannot be guessed, so the many rounds that protect a password would only cost battery. */
+    private fun fromRandom(key: CharArray, salt: ByteArray) = SecretKeySpec(javax.crypto.Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(salt, "HmacSHA256")) }.doFinal(String(key).toByteArray()), "AES")
+    private val MARK = "RCB1".toByteArray(); private val QUICK = "RCB2".toByteArray()
+    /** [random] only for a key from [random] itself, never for something a person thought of. */
+    fun pack(data: ByteArray, pw: CharArray, random: Boolean = false): ByteArray { val salt = random(16); return (if (random) QUICK else MARK) + salt + seal(if (random) fromRandom(pw, salt) else fromPassword(pw, salt), data) }
     /** Null when the password is wrong or the file is damaged. */
-    fun unpack(file: ByteArray, pw: CharArray): ByteArray? { if (file.size < 40 || !file.copyOf(4).contentEquals(MARK)) return null; return runCatching { open(fromPassword(pw, file.copyOfRange(4, 20)), file.copyOfRange(20, file.size)) }.getOrNull() }
+    fun unpack(file: ByteArray, pw: CharArray): ByteArray? { if (file.size < 40) return null; val quick = file.copyOf(4).contentEquals(QUICK); if (!quick && !file.copyOf(4).contentEquals(MARK)) return null; val salt = file.copyOfRange(4, 20); return runCatching { open(if (quick) fromRandom(pw, salt) else fromPassword(pw, salt), file.copyOfRange(20, file.size)) }.getOrNull() }
 }

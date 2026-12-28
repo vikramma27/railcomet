@@ -9,7 +9,7 @@ at() { for i in $(seq 1 20); do adb shell date @$1 >/dev/null 2>&1; n=$(adb shel
 run() {
   local f="$OUT/$1.txt" skip="" again=0 t; : > "$f"
   while :; do
-    adb shell am instrument -w -r -e class "$2" ${SHARD:-} ${skip:+-e notClass "$skip"} "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | tr -d '\r' > "$f.now"; cat "$f.now" >> "$f"
+    timeout 1500 adb shell am instrument -w -r -e class "$2" ${SHARD:-} ${skip:+-e notClass "$skip"} "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | stdbuf -oL tr -d '\r' > "$f.now"; cat "$f.now" >> "$f"
     grep -qE "Process crashed|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$f.now" || break
     t=$(sed -n 's/^INSTRUMENTATION_STATUS: test=//p' "$f.now" | awk '!s[$0]++' | sed "s/^/$2#/" | paste -sd, -); again=$((again+1)); [ -n "$t" ] && [ $again -lt 9 ] || break; skip="${skip:+$skip,}$t"
   done

@@ -70,7 +70,7 @@ object Cloud {
     private suspend fun save(k: String) {
         val l = list(k); val s = state.value; val key = s.key ?: read(k, l, KEY + me()) ?: android.util.Base64.encodeToString(Vault.random(32), android.util.Base64.NO_WRAP); if (s.key == null) set { it.copy(key = key) }
         // The key goes first. A copy without its key would be worth nothing, a key without a copy does no harm.
-        if (!s.own) put(k, l, KEY + me(), key.toByteArray()); put(k, l, NAME + me(), Repo.backup(key.toCharArray(), s.papers)); if (s.own) drop(k, l) { it == KEY + me() }
+        if (!s.own) put(k, l, KEY + me(), key.toByteArray()); put(k, l, NAME + me(), Repo.backup(key.toCharArray(), s.papers, !s.own)); if (s.own) drop(k, l) { it == KEY + me() }
         set { it.copy(at = System.currentTimeMillis(), found = false) }; asks.value = false
     }
     /** The number of things brought back. Null when that did not work, or when [asks] says that a password is needed first. */
