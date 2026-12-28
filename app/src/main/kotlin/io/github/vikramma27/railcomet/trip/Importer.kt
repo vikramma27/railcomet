@@ -26,7 +26,9 @@ object Importer {
     fun size(c: Context, u: Uri) = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else null } }.getOrNull()
     fun name(c: Context, u: Uri) = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: t("Document", "ஆவணம்")
     private fun bytes(c: Context, u: Uri): ByteArray? { if ((size(c, u) ?: 0) > MAX) return null; return runCatching { c.contentResolver.openInputStream(u)?.use { s -> val o = java.io.ByteArrayOutputStream(); val b = ByteArray(65536); while (true) { val n = s.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > MAX) return null }; o.toByteArray() } }.getOrNull() }
-    private fun pdf(d: ByteArray) = d.size > 4 && d.copyOf(4).toString(Charsets.ISO_8859_1) == "%PDF"
+    /** A picture by its first bytes, whatever the other app calls it. */
+    internal fun picture(d: ByteArray): Boolean { fun s(a: Int, b: Int) = d.copyOfRange(a, b).toString(Charsets.ISO_8859_1); return d.size > 12 && (s(0, 2) == "\u00ff\u00d8" || s(1, 4) == "PNG" || (s(0, 4) == "RIFF" && s(8, 12) == "WEBP") || s(4, 8) == "ftyp") }
+    internal fun pdf(d: ByteArray) = d.size > 4 && d.copyOf(4).toString(Charsets.ISO_8859_1) == "%PDF"
     /** The words of every page, once as they stand on the paper and once in the order of the file. A table is often clear in only one of the two, and which one differs from app to app. Null when a password is needed. */
     private fun words(c: Context, data: ByteArray): List<List<String>>? = try {
         PDFBoxResourceLoader.init(c.applicationContext); PDDocument.load(data).use { d -> listOf(true, false).map { sorted -> val s = PDFTextStripper().apply { sortByPosition = sorted }; (1..minOf(d.numberOfPages, PAGES)).map { p -> s.startPage = p; s.endPage = p; runCatching { s.getText(d) }.getOrDefault("") } } }
@@ -37,7 +39,8 @@ object Importer {
         if (g.files.isEmpty()) return g.text?.takeIf { it.isNotBlank() }?.let { text(it, "share") }
         val (pics, docs) = g.files.take(20).partition { (c.contentResolver.getType(it) ?: g.type ?: "").startsWith("image/") }; var kept = 0; var bad: Result? = null; val done = ArrayList<Result>()
         suspend fun keep(u: Uri) { val e = paper(c, u); if (e == null) kept++ else bad = Result.Failed(e) }
-        for (u in pics) keep(u); if (docs.size == 1) return file(c, docs[0])
+        // A photo or screenshot of a ticket is a ticket. Every other picture is a paper to keep.
+        for (u in pics) { val r = photo(c, u); if (r is Result.Failed) bad = r else if (r != null) done += r else keep(u) }; if (docs.size == 1 && done.isEmpty()) return file(c, docs[0])
         // Of several files, those without a ticket go to the documents. A form for each would be a maze.
         for (u in docs) { val r = file(c, u); if (r is Result.Fill && r.draft.pnr == null) { r.draft.pdf?.let { Vault.drop(c, it) }; keep(u) } else if (r is Result.Failed) bad = r else done += r }
         return if (done.isEmpty()) (if (kept > 0) Result.Kept(kept) else bad) else if (done.size == 1) done[0] else Result.Many(done.sumOf { (it as? Result.Many)?.count ?: 1 }, done.sumOf { (it as? Result.Many)?.short ?: if (it is Result.Fill) 1 else 0 }, done.sumOf { (it as? Result.Many)?.past ?: 0 })
@@ -56,11 +59,17 @@ object Importer {
     }
     suspend fun file(c: Context, u: Uri): Result = withContext(Dispatchers.IO) {
         val data = bytes(c, u) ?: return@withContext Result.Failed(t("This file could not be opened, or it is larger than 20 MB.", "கோப்பைத் திறக்க முடியவில்லை, அல்லது 20 MB-க்கு மேல் உள்ளது."))
+        if (picture(data)) return@withContext photo(c, u, data) ?: several(emptyList(), "pdf") { ("pdf-" + UUID.randomUUID()).also { Vault.save(c, it, data) } }
         if (pdf(data)) { val r = TicketReader(Repo.stations); val now = Instant.now(); val ways = words(c, data) ?: return@withContext Result.Failed(t("This PDF is locked with a password. Open it in the app it came from, print it to a new PDF there, and share that one.", "இந்த PDF கடவுச்சொல்லால் பூட்டப்பட்டுள்ளது. அது வந்த ஆப்பில் திறந்து, புதிய PDF ஆக அச்சிட்டு, அதைப் பகிரவும்."))
             // Every ticket keeps its own copy, so that deleting one does not take the paper away from the others.
-            several(ways.map { r.pdf(it, now) }.maxByOrNull { l -> l.sumOf(r::known) }.orEmpty(), "pdf") { ("pdf-" + UUID.randomUUID()).also { Vault.save(c, it, data) } } }
-        else { val s = data.toString(Charsets.UTF_8); if (s.count { it == '\uFFFD' } > s.length / 50) Result.Failed(t("Only tickets as PDF or text can be read. You can keep a picture in Documents.", "PDF அல்லது உரை டிக்கெட்டுகளை மட்டுமே படிக்க முடியும். படத்தை 'ஆவணங்கள்' பகுதியில் வைக்கலாம்.")) else text(s, "file") }
+            val told = ways.map { r.pdf(it, now) }.maxByOrNull { l -> l.sumOf(r::known) }.orEmpty()
+            // Some PDFs hold only a picture of the ticket, and of some only half can be read as words. Then the page is looked at.
+            val all = if (told.isNotEmpty() && told.all(Scan::whole)) told else { val seen = Scan.tickets(c, data, r, now); if (told.isEmpty()) seen else if (told.size == 1 && told[0].pnr == null) seen.ifEmpty { told } else told.map { k -> seen.firstOrNull { it.pnr == k.pnr }?.let { TicketReader.merge(it, k) } ?: k } }
+            several(all, "pdf") { ("pdf-" + UUID.randomUUID()).also { Vault.save(c, it, data) } } }
+        else { val s = data.toString(Charsets.UTF_8); if (s.count { it == '\uFFFD' } > s.length / 50) Result.Failed(t("Only tickets as PDF, picture or text can be read.", "PDF, படம் அல்லது உரை டிக்கெட்டுகளை மட்டுமே படிக்க முடியும்.")) else text(s, "file") }
     }
+    /** The tickets in a picture, or null when there is none in it. */
+    private suspend fun photo(c: Context, u: Uri, had: ByteArray? = null): Result? = withContext(Dispatchers.IO) { val d = had ?: bytes(c, u)?.takeIf(::picture) ?: return@withContext null; val l = Scan.tickets(c, d, TicketReader(Repo.stations), Instant.now()); if (l.isEmpty()) null else several(l, "pdf") { ("pdf-" + UUID.randomUUID()).also { Vault.save(c, it, d) } } }
     internal suspend fun add(x: Ticket?, pdf: String?, via: String): Result {
         if (x == null) return Result.Fill(Ticket("own-" + UUID.randomUUID(), importedAt = Instant.now().toString(), from_ = via, pdf = pdf))
         // Two messages about one ticket can arrive together, so each works with what the other has saved.

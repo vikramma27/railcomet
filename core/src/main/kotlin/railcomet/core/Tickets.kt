@@ -10,7 +10,9 @@ import java.time.LocalDate
     /** The newest status, with the seat it gives. A waiting or cancelled passenger never has a seat, whatever stood there before. */
     val booked: Booked? get() {
         val c = coach?.trim()?.uppercase()?.takeIf { it.any(Char::isLetter) }; val n = berth?.let { Regex("\\d{1,3}").find(it)?.value?.toInt() }?.takeIf { it > 0 }; val w = spot ?: berth?.uppercase()?.let { Regex("[A-Z][A-Z ]*$").find(it)?.value }
-        val b = Bookings.read(current) ?: Bookings.read(booking) ?: return c?.let { Booked(Stand.SURE, "", coach = it, no = n, word = w) }
+        val then = Bookings.read(booking); val now = Bookings.read(current); val b = now ?: then ?: return c?.let { Booked(Stand.SURE, "", coach = it, no = n, word = w) }
+        // Some answers say only "CNF", or only the coach. The place from the booking still holds then, as long as nothing speaks against it.
+        if (then != null && then.seated && then.stand == b.stand && !b.seated && n == null && (c ?: b.coach).let { it == null || it == then.coach }) return b.copy(coach = then.coach, no = then.no, word = then.word ?: w, place = null)
         return if (c == null || b.seated || (b.stand != Stand.SURE && b.stand != Stand.SHARED)) b else b.copy(coach = c, no = n, word = w, place = null)
     }
     /** What the owner typed. Someone on RAC stays on RAC. */
@@ -40,8 +42,10 @@ import java.time.LocalDate
     val lifted: String? get() { val got = Coaches.classOf(seat?.coach) ?: cls; val booked = was ?: cls; return got?.takeIf { booked != null && it != booked && Coaches.letters(seat?.coach) !in setOf("HA", "HB", "AB") } }
     /** The answer of a PNR check. It replaces every status, so an old seat never stays beside a new one. */
     fun checked(p: Pnr, at: String, by: String): Ticket { val same = p.passengers.size == riders.size; fun old(i: Int) = riders.firstOrNull { it.nth == i + 1 } ?: riders.getOrNull(i)?.takeIf { same && it.nth == null }
+        /** How it was booked does not change. A paper that names the place knows more than an answer that says only "CNF". */
+        fun told(a: String?, b: String?): String? { val x = Bookings.read(a) ?: return b; val y = Bookings.read(b) ?: return a; return if (y.seated && !x.seated && x.stand == y.stand) b else a }
         // The phone's owner is a person, not a place in the list: the answer may have more people than the message had, or another order.
-        val mark = mine?.nth; val l = p.passengers.mapIndexed { i, x -> val o = old(i); Rider(o?.name, o?.age, x.booking ?: o?.booking, x.current ?: x.booking, x.coach, x.berth, x.spot, i + 1) }; val c = p.cls?.let(TicketReader::cls)
+        val mark = mine?.nth; val l = p.passengers.mapIndexed { i, x -> val o = old(i); Rider(o?.name, o?.age, told(x.booking, o?.booking), x.current ?: x.booking, x.coach, x.berth, x.spot, i + 1) }; val c = p.cls?.let(TicketReader::cls)?.takeIf { it in TicketReader.CODES }
         return copy(train = p.trainNo ?: train, trainName = p.trainName ?: trainName, date = p.date ?: date, from = p.from ?: from, to = p.to ?: to, cls = c ?: cls, was = was ?: cls.takeIf { c != null && c != it }, chart = p.chart, checkedAt = at, checkedBy = by, riders = l.ifEmpty { riders }, me = if (l.isEmpty() || mark == null) me else l.indexOfFirst { it.nth == mark }.coerceAtLeast(0),
             cancelled = if (l.isEmpty()) cancelled else l.all { it.booked?.stand == Stand.GONE }, doubt = if (l.isEmpty()) doubt else false) }
     /** How late in a booking's life these statuses are: 2 with the chart, 1 before it, 0 from the booking itself. */
@@ -232,7 +236,19 @@ class TicketReader(private val stations: StationIndex) {
         private val STATUS = Regex("(?<![A-Z/])$ST", RegexOption.IGNORE_CASE); private const val WHO = "([A-Za-z][A-Za-z0-9 .'@-]{0,40}?) +(\\d{1,3}) (?:yrs?\\.? )?(?:M|F|T|O|Male|Female|Transgender|Others?)\\b"
         private val ROW = Regex("(?:(\\d{1,2})[.)]? ?)?$WHO[^0-9]{0,40}? ?($ST)(?: ($ST))?(?: .*)?", RegexOption.IGNORE_CASE); private val NUMBERED = Regex("(?<![^ ])(\\d{1,2})[.)]? $WHO[^0-9]{0,40}? ?($ST)(?: ($ST))?", RegexOption.IGNORE_CASE)
         private val MAIL = Regex("(?:(\\d{1,2})[.)]? )?$WHO (CNF|RAC|(?:[A-Z]{2})?WL)(?: (${Bookings.COACH}|-+|N/?A))? (\\d{1,4})(?: .*)?", RegexOption.IGNORE_CASE)
-        fun cls(s: String): String = s.trim().uppercase().let { if (it.length == 3 && it.endsWith("AC")) it.dropLast(1) else Regex("\\((1A|2A|3A|3E|SL|CC|EC|2S|EA|EV|VS|FC)\\)").find(it)?.groupValues?.get(1) ?: it }
+        /** The classes by their codes. */
+        val CODES = setOf("1A", "2A", "3A", "3E", "SL", "CC", "EC", "2S", "EA", "EV", "VS", "FC")
+        /** The code of a class, however it is written: "SL", "3AC", "SLEEPER CLASS (SL)", "Sleeper_Class", "Third AC". What is not known stays as it is. */
+        fun cls(s: String): String { val x = s.trim().uppercase().replace(Regex("[_\\s]+"), " "); if (x in CODES) return x; if (x.length == 3 && x.endsWith("AC")) return x.dropLast(1); Regex("\\((1A|2A|3A|3E|SL|CC|EC|2S|EA|EV|VS|FC)\\)").find(x)?.let { return it.groupValues[1] }
+            return CALLED.firstOrNull { it.first.containsMatchIn(x) }?.second ?: when (x) { "SLEEPER" -> "SL"; "SECOND SEATING", "2ND SITTING", "SECOND SITTING (RESERVED)" -> "2S"; "FIRST CLASS" -> "FC"; "ANUBHUTI", "ANUBHUTI CLASS" -> "EA"; "EXECUTIVE CLASS" -> "EC"; "AC 3 TIER ECONOMY", "AC 3 ECONOMY", "3 ECONOMY" -> "3E"; else -> x } }
+        /**
+         * Puts right what a machine typically misreads in a picture of a ticket: S and 5, B and 8, O and 0, I and 1. Only inside a status, where a coach always
+         * starts with a letter and a berth is always a number, so there is no doubt what was printed.
+         */
+        fun mend(s: String): String { val c = CALLED.firstOrNull { it.first.containsMatchIn(s) }?.second ?: Regex("\\((1A|2A|3A|3E|SL|CC|EC|2S)\\)").find(s)?.groupValues?.get(1)
+            fun digits(x: String) = x.map { when (it) { 'O', 'o', 'Q', 'D' -> '0'; 'I', 'l', 'i', '|', '!' -> '1'; 'S', 's' -> '5'; 'B' -> '8'; else -> it } }.joinToString("")
+            return Regex("\\b(CNF|RAC) ?/ ?([A-Z58]{1,2}?)([0-9OQIl|!]{1,2}) ?/ ?([0-9OQDIlSB|!]{1,3})(?= ?/| ?$|\\s)", RegexOption.MULTILINE).replace(s) { m -> val (st, l, n, b) = m.destructured
+                val letter = when (l) { "5" -> if (c == "SL") "S" else null; "8" -> if (c == "3A" || c == "3E") "B" else null; else -> l.takeIf { it.all(Char::isLetter) } }; val no = digits(b).toIntOrNull(); if (letter == null || no == null) m.value else "$st/$letter${digits(n)}/$no" } }
         /** Odd spaces, dashes and digits of other scripts, and the marks a messenger adds, so that only the words are left. */
         fun clean(raw: String): String { val b = StringBuilder(raw.length); for (c in raw) when { c == '*' || c in '\u200b'..'\u200f' || c == '\u2060' || c == '\ufeff' || c == '\u00ad' || c == '\ufe0f' -> {}; c == '\u2018' || c == '\u2019' -> b.append('\''); c in ARROWS -> b.append(" to "); c == '\u00a0' || c == '\u202f' || c == '\u2009' || c == '\t' -> b.append(' '); c in '\u2010'..'\u2015' || c == '\u2212' -> b.append('-'); c > '\u007f' && Character.isDigit(c) -> b.append(Character.digit(c, 10)); else -> b.append(c) }; return b.toString().replace(Regex("(?m)^\\s*>\\s*"), "").replace(STAMP, "") }
         private const val ARROWS = "\u2192\u2794\u279c\u279d\u279e\u21d2\u27f6\u27a1\u21e8"

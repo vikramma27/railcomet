@@ -23,8 +23,8 @@ object Loko {
         val l = o["passengers"]!!.jsonArray; if (l.size !in 1..12 || o.word("passenger_count")?.let { it != "${l.size}" } == true) return null
         val people = l.map { x -> val p = x.jsonObject; val now = p.word("current_status"); val then = p.word("booking_status"); if (now == null && then == null) return null
             // Where nothing has been given yet the railway writes 0 or a dash. That is never a seat.
-            val coach = p.word("coach")?.uppercase()?.takeIf(COACH::matches); val berth = p.word("berth")?.trimStart('0')?.takeIf { coach != null && Regex("\\d{1,3}").matches(it) }
-            PnrRider(then, now, coach, berth, p.word("berth_type")?.uppercase()?.takeIf { berth != null && WORD.matches(it) }) }
+            val coach = p.word("coach")?.uppercase()?.takeIf(COACH::matches); val b = p.word("berth")?.uppercase()?.let { Regex("0*(\\d{1,3})(?:[ /,-]*([A-Z][A-Z ]*))?").matchEntire(it) }; val berth = b?.groupValues?.get(1)?.takeIf { coach != null && it.toInt() > 0 }
+            PnrRider(then, now, coach, berth, (p.word("berth_type")?.uppercase() ?: b?.groupValues?.get(2))?.takeIf { berth != null && WORD.matches(it) }) }
         Pnr(no, o.word("train_name"), day.toString(), from, to, o.word("class"), (o["chart_prepared"] as? JsonPrimitive)?.booleanOrNull, people)
     }.getOrNull()
     private fun JsonObject.word(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }

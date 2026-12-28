@@ -4,7 +4,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.provider.Telephony
@@ -103,6 +109,33 @@ class BringTest : Phone() {
     }
 
     // ---- Files
+    /** A ticket the way IRCTC prints it since 2026, as a picture. Everything on it is made up. */
+    private fun printed(code: Boolean, wide: Int = 1786): Bitmap { val b = Bitmap.createBitmap(wide, wide * 1300 / 920, Bitmap.Config.ARGB_8888); b.eraseColor(-1); val c = Canvas(b); c.scale(wide / 920f, wide / 920f); val k = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun at(x: Float, y: Float, s: String, size: Float = 15f, bold: Boolean = false, color: Int = 0xff000000.toInt()) { k.textSize = size; k.isFakeBoldText = bold; k.color = color; k.textAlign = Paint.Align.CENTER; c.drawText(s, x, y, k) }
+        at(460f, 56f, "Electronic Reservation Slip (ERS)-Normal User", 17f, true); for ((x, s) in listOf(163f to "Booked From", 460f to "Boarding At", 762f to "To")) at(x, 188f, s, 15f, true)
+        for ((x, s) in listOf(163f to "CHENNAI EGMORE (MS)", 460f to "CHENNAI EGMORE (MS)", 762f to "MADURAI JN. (MDU)")) at(x, 226f, s); for ((x, s) in listOf(163f to "Start Date* 05-Jan-2027", 460f to "Departure* 21:40 05-Jan-2027", 762f to "Arrival* 05:30 06-Jan-2027")) at(x, 253f, s)
+        for ((x, s) in listOf(130f to "PNR", 463f to "Train No./Name", 796f to "Class")) at(x, 283f, s, 15f, true); for ((x, s) in listOf(130f to "4512345691", 463f to "12637 / PANDIAN SF EXP", 790f to "SLEEPER CLASS (SL)")) at(x, 312f, s, 17f, true, 0xff2e74b5.toInt())
+        for ((x, s) in listOf(130f to "Quota", 463f to "Distance", 796f to "Booking Date")) at(x, 340f, s, 15f, true); for ((x, s) in listOf(130f to "GENERAL (GN)", 463f to "493 KM", 790f to "02-Dec-2026 09:10:11 HRS")) at(x, 363f, s, 14f)
+        at(117f, 391f, "Passenger Details", 17f, true); for ((x, s) in listOf(85f to "# Name", 265f to "Age", 347f to "Gender", 478f to "Booking Status", 715f to "Current Status")) at(x, 416f, s, 15f, true); c.drawRect(60f, 425f, 190f, 445f, k)
+        for ((x, s) in listOf(50f to "1.", 268f to "41", 340f to "M", 495f to "CNF/S1/40/SIDE UPPER", 738f to "CNF /S1/40/SIDE UPPER")) at(x, 440f, s); at(163f, 503f, "Transaction ID: 100000000000001", 14f, true); at(100f, 585f, "Ticket Fare", 14f); at(440f, 585f, "640.00", 14f)
+        fun square(s: String, x: Float, y: Float, w: Float) { val m = QRCodeWriter().encode(s, BarcodeFormat.QR_CODE, 0, 0); val u = w / m.width; k.color = 0xff000000.toInt(); k.isAntiAlias = false; for (i in 0 until m.width) for (j in 0 until m.height) if (m[i, j]) c.drawRect(x + i * u, y + j * u, x + (i + 1) * u, y + (j + 1) * u, k); k.isAntiAlias = true }
+        if (code) square("PNR No.:4512345691,\nTXN ID:100000000000001,\nPassenger Name:A KUMAR,\n\t\tGender:M,\n\t\tAge:41,\n\t\tStatus:CNFS1/40SU,\nQuota:GENERAL (GN),\nTrain No.:12637,\nTrain Name:PANDIAN SF EXP,\nScheduled Departure:05-Jan-2027 21:40,\nDate Of Journey:05-Jan-2027,\nBoarding Station:CHENNAI EGMORE - MS,\nClass:SLEEPER_CLASS (SL),\nFrom:CHENNAI EGMORE - MS,\nTo:MADURAI JN. - MDU,\nTicket Fare: Rs640.0,\nIRCTC C Fee: Rs11.8+PG Charges Extra\n", 676f, 508f, 192f)
+        square("https://example.org/an-advertisement", 735f, 935f, 90f); return b }
+    private fun shared(name: String, f: (java.io.OutputStream) -> Unit) = File(File(ctx.cacheDir, "shared").apply { mkdirs() }, name).also { it.outputStream().use(f) }
+    private fun flat(name: String, b: Bitmap) = shared(name) { o -> PdfDocument().apply { val p = startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create()); p.canvas.drawBitmap(b, null, Rect(0, 0, 595, 841), Paint(Paint.FILTER_BITMAP_FLAG)); finishPage(p); writeTo(o); close() } }
+    /** A PDF without a single word in it, a photo and a screenshot: the code is read, and without a code the print. Then the page shows a sleeper coach with the berth lit. */
+    @Test fun ticketsThatArePictures() { open(); main { ui.open = true }; val turned = printed(true).let { Bitmap.createBitmap(it, 0, 0, it.width, it.height, Matrix().apply { postRotate(7f) }, true) }
+        val l = listOf("code.pdf" to flat("code.pdf", printed(true)), "print.pdf" to flat("print.pdf", printed(false)), "screen.png" to shared("screen.png") { printed(false, 1080).compress(Bitmap.CompressFormat.PNG, 100, it) }, "photo.jpg" to shared("photo.jpg") { turned.compress(Bitmap.CompressFormat.JPEG, 70, it) })
+        for ((n, f) in l) { val t0 = System.currentTimeMillis(); val x = wait { Importer.file(ctx, Uri.fromFile(f)) }; assertTrue("$n: $x", x is Importer.Result.Added); android.util.Log.i("RailcometTime", "$n read in ${System.currentTimeMillis() - t0} ms"); until("$n is a ticket") { "4512345691" in pnrs() }; val k = Repo.tickets.value.single { it.pnr == "4512345691" }
+            assertEquals(n, listOf("12637", "2027-01-05", "MS", "MDU", "SL"), listOf(k.train, k.date, k.from, k.to, k.cls)); assertEquals(n, "21:40", k.dep); assertEquals(n, listOf("S1 40"), k.seats()); assertEquals(n, Spot.SU, k.where(k.seat)!!.spot); assertEquals(n, if (n == "print.pdf" || n == "screen.png") "scan" else "pdf", k.from_)
+            val i = Inside.of(k); assertTrue(n, i.coach!!.sleeps); assertEquals(n, 40, i.no)
+            main { act.imported(x) }; until("$n: its page") { Nav.page.p == P.TICKET && Nav.page.a == k.id }; see("Coach S1, berth 40"); if (k.from_ == "scan") see("compare the PNR"); if (n == "print.pdf" || n == "photo.jpg") { calm(); shot("bring-picture-${n.substringBefore('.')}"); fine(n) }
+            if (n == "photo.jpg") { find("Show the original ticket"); tap("Show the original ticket"); see("Two fingers make it larger"); Thread.sleep(800); shot("bring-picture-original"); tap("Close"); go(P.TICKETS); calm(); shot("bring-picture-list") }
+            wait { k.pdf?.let { Vault.drop(ctx, it) }; Repo.drop("ticket", k.id) }; until("$n is gone") { "4512345691" !in pnrs() }; f.delete() } }
+    /** A picture that is no ticket stays a paper, and one that is shared as a ticket is one. */
+    @Test fun picturesOfOtherThings() { open(); val auth = ctx.packageName + ".files"; val had = Repo.papers.value.size; val cat = shared("cat.png") { Bitmap.createBitmap(900, 700, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff88aa66.toInt()); Canvas(this).drawText("Library card 2231 0098 7712", 80f, 300f, Paint().apply { textSize = 40f }) }.compress(Bitmap.CompressFormat.PNG, 100, it) }; val slip = shared("slip.png") { printed(true).compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val r = wait { Importer.take(ctx, Importer.Gift(null, listOf(cat, slip).map { FileProvider.getUriForFile(ctx, auth, it) }, "image/*")) }; assertTrue("$r", r is Importer.Result.Added); until("both are where they belong") { Repo.papers.value.size == had + 1 && "4512345691" in pnrs() }; val k = wait { Importer.take(ctx, Importer.Gift(null, listOf(FileProvider.getUriForFile(ctx, auth, cat)), "image/*")) }; assertEquals(1, (k as Importer.Result.Kept).count); cat.delete(); slip.delete() }
+
     /** Two scans in a row: each has its own form, and a form that is left takes its paper along. */
     @Test fun twoPapersThatCannotBeRead() {
         fun vault() = File(ctx.filesDir, "vault").list().orEmpty().filter { it.startsWith("pdf-") }.toSet()

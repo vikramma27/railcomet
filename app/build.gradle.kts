@@ -43,6 +43,8 @@ android {
     // The tests of the core run on the phone too: Android has its own engine for text patterns, and it is stricter than the one on a computer.
     sourceSets { getByName("androidTest") { kotlin.srcDir("../core/src/test/kotlin"); resources.srcDir("../core/src/test/resources") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    // Kept as it is, because its length is compared with the copy the text reader works from.
+    androidResources { noCompress += "traineddata" }
     packaging { resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/DEPENDENCIES") }
     lint { abortOnError = true; warningsAsErrors = false; disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }
 }
@@ -70,6 +72,8 @@ dependencies {
     implementation(libs.serialization)
     implementation(libs.coroutines)
     implementation(libs.pdfbox)
+    implementation(libs.tesseract)
+    implementation(libs.zxing)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)

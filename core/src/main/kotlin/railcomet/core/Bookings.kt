@@ -28,8 +28,8 @@ object Bookings {
     const val WORDS = "SIDE LOWER|SIDE MIDDLE|SIDE UPPER|LOWER|MIDDLE|UPPER|WINDOW SIDE|WINDOW|NO CHOICE|AISLE|SLB|SMB|SUB|LB|MB|UB|SL|SM|SU|WS|MS|AS|NC|CB|CP"
     private const val QUOTA = "(?:/[A-Z]{2,4})?"; private const val YES = "(?:CNF|CONFIRMED|CONFIRM|CONF)"
     private val gone = Regex("(?:CAN|CANCELLED|CANCELED|CNCL|WEBCAN|WEBCANRF)(?:[ /].*)?"); private val free = Regex("NOSB\\b.*"); private val pair = Regex("[A-Z]*(?:WL|RAC) ?\\d+/([A-Z]*(?:WL|RAC) ?\\d+)")
-    private val racSeat = Regex("(?:RAC|RC|R)[/ ,-]+($COACH)[/ ,.-]+(\\d{1,3})(?:[/ ]?($WORDS))?$QUOTA"); private val rac = Regex("RAC[/ ,:#-]*(\\d{1,4})?$QUOTA"); private val wait = Regex("((?:[A-Z]{2})?W/?L|RLGN)[/ ,:#-]*(\\d{1,4})?$QUOTA")
-    private val seat = Regex("$YES[/ ,-]*($COACH)[/ ,-]+(\\d{1,3})(?:[/ ]?($WORDS))?$QUOTA"); private val coach = Regex("$YES[/ ,-]*($COACH)/?"); private val yes = Regex("$YES$QUOTA(?:[/ ]*0+/?)?(?: ?\\(.*\\))?")
+    private val racSeat = Regex("(?:RAC|RC|R)[/ ,-]+($COACH)[/ ,.-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val rac = Regex("RAC[/ ,:#-]*(\\d{1,4})?$QUOTA"); private val wait = Regex("((?:[A-Z]{2})?W/?L|RLGN)[/ ,:#-]*(\\d{1,4})?$QUOTA")
+    private val seat = Regex("$YES[/ ,-]*($COACH)[/ ,-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val coach = Regex("$YES[/ ,-]*($COACH)/?"); private val yes = Regex("$YES$QUOTA(?:[/ ]*0+/?)?(?: ?\\(.*\\))?")
     private val bare = Regex("($COACH)[ ,./-]+(\\d{1,3})(?:[/ ]?($WORDS))?"); private val only = Regex(COACH)
     private fun real(c: String) = Coaches.classOf(c) != null || Coaches.letters(c) in setOf("HA", "HB", "AB", "EX", "ES")
     fun read(raw: String?): Booked? {
@@ -37,6 +37,8 @@ object Bookings {
         fun num(v: String) = v.toIntOrNull()?.takeIf { it > 0 }
         pair.matchEntire(s)?.let { return read(it.groupValues[1])?.copy(raw = s) }
         if (gone.matches(s)) return Booked(Stand.GONE, s); if (free.matches(s)) return Booked(Stand.FREE, s)
+        // "CNF (S1/80)" and "CNF/S1/80 (SIDE UPPER)" say the same as without the brackets.
+        if ('(' in s) s.replace(Regex("[ /]*[()][ /]*"), "/").trim('/').let { f -> if (seat.matches(f) || racSeat.matches(f)) return read(f)?.copy(raw = s) }
         racSeat.matchEntire(s)?.let { val (c, n, w) = it.destructured; return Booked(Stand.SHARED, s, "RAC", null, c, num(n), w.ifEmpty { null }) }
         rac.matchEntire(s)?.let { return Booked(Stand.SHARED, s, "RAC", num(it.groupValues[1])) }
         wait.matchEntire(s)?.let { return Booked(Stand.WAITING, s, it.groupValues[1].replace("/", ""), num(it.groupValues[2])) }

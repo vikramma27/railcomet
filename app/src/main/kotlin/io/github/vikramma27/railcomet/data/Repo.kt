@@ -337,7 +337,9 @@ object Repo {
     /** The weather at a station. Only the station's place is sent. */
     suspend fun sky(s: Station): Got<Sky> = soon("/v1/sky?lat=%.2f&lon=%.2f".format(java.util.Locale.ROOT, s.lat, s.lon), Sky.serializer(), 3600)
     /** Never remembered here either, unless it belongs to a ticket the owner saved. [waiting]: somebody looks at the screen. Loko allows no other questions; the check after the chart goes to the server alone. */
-    suspend fun pnr(p: String, waiting: Boolean = true): Got<Pnr> = (if (waiting) LokoLine.pnr(p)?.let { Ok(it) } else null) ?: reach { it.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }
+    suspend fun pnr(p: String, waiting: Boolean = true): Got<Pnr> { val a = if (waiting) LokoLine.pnr(p) else null; if (a != null && !a.data.seatless) return Ok(a)
+        // Confirmed, but without saying where: the other service may know the coach and the berth.
+        val b = reach { it.post("/v1/pnr", buildJsonObject { put("pnr", p) }, Pnr.serializer()) }; return if (a == null || (b is Ok && !b.kept.data.seatless)) b else Ok(a) }
     /** Without a connection the last known list stays, and the page marks it as offline. */
     suspend fun checkHealth(): Got<Healths> { val r = ask("/v1/health", Healths.serializer()); if (!(r is No && r.offline && health.value is Ok)) health.value = r; return r }
     /** The answer takes a while. A ticket that was changed or deleted meanwhile stays that way. */

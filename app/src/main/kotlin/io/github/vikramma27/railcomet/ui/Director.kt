@@ -110,7 +110,7 @@ class Director(private val ui: Ui, private val stage: Stage) {
     suspend fun grab() = withContext(Dispatchers.Default) {
         val m = Repo.mine(ui.now); val no = Nav.train ?: m?.train; val x = Repo.tt.train(no); val run = m?.start?.takeIf { no == m.train }; val s = x?.let { Repo.statusOf(it, run, ui.now) }; val code = Nav.station ?: (if (no == m?.train) m?.from else null) ?: x?.stops?.firstOrNull()?.c ?: Nav.route.first; val st = Repo.stations[code]
         val far = Repo.route(listOf(Nav.route.first, Nav.route.second))?.let { line(it, 2.35f) } ?: home; val train = if (x != null && s != null) near(x, s, if (s.phase == Phase.ON) null else x.stops.first().c) else null; val mid = train ?: st?.let { Look(it.lat, it.lon, 2.5f, 27f, 22f, .29f) } ?: far
-        val rake = standing(no, code, run?.toString())?.coaches.orEmpty().map(::plate); val seat = Repo.ticketOn(no, run?.toString())?.takeIf { ui.open && it.seat != null }; val name = seat?.seat?.coach?.let(::plate) ?: ""; val list = if (rake.isNotEmpty()) rake else listOf("ENG", "", name, "")
+        val rake = standing(no, code, run?.toString())?.coaches.orEmpty().map(::plate); val seat = Repo.ticketOn(no, run?.toString())?.takeIf { ui.open }; val name = seat?.seat?.coach?.let(::plate) ?: ""; val list = if (rake.isNotEmpty()) rake else listOf("ENG", "", name, "")
         stage.prepare(listOf(home, far, mid, st?.let { above(it, mid.head) } ?: mid), Platform(st?.name ?: "", st?.ta, list, if (rake.isNotEmpty()) coachAt(rake, no!!, run?.toString()) else 2, inside(seat).first, inside(seat).second, Platform.Mode.PLATFORM, true, inside(seat).second != null, near = seat?.near.orEmpty(), track = x?.let { y -> st?.let { sign(y, run, it.code) } }?.first, sure = x?.let { y -> st?.let { sign(y, run, it.code) } }?.second == true))
     }
     fun scrub(v: Float?) = stage.scrub(v)
@@ -135,15 +135,15 @@ class Director(private val ui: Ui, private val stage: Stage) {
         val c = a.skips.firstOrNull() ?: a.from ?: Repo.tt.train(a.train)?.let { x -> x.stops.getOrNull(x.stops.size / 2)?.c }; Repo.stations[c]?.let { return doubleArrayOf(it.lat, it.lon) }
         val words = Fuzzy.norm(a.title); return big.firstOrNull { c2 -> Repo.stations[c2]?.let { s -> words.contains(Fuzzy.norm(s.name).substringBefore(' ')) } == true }?.let { Repo.stations[it]!! }?.let { doubleArrayOf(it.lat, it.lon) }
     }
-    /** The inside of the coach on a ticket, and the number to light up in it. Where no plan is certain, no place is lit: a wrong one would be worse than none. */
-    private fun inside(k: Ticket?): Pair<Coach?, Int?> { k ?: return null to null; val b = k.seat; val w = k.where(b); w?.draw?.let { return it to w.no }; return Coaches.types(k.train, k.trainName, k.cls, b?.coach).firstOrNull() to null }
+    /** The inside of the coach on a ticket, and the number to light up in it. The rules stand in [Inside], where every mix of details is tested. */
+    private fun inside(k: Ticket?): Pair<Coach?, Int?> = k?.let { Inside.of(it) }.let { it?.coach to it?.no }
     /** What the platform board beside the coach says, and whether the station has announced it. No board once the train has gone. */
     private fun sign(x: Train, run: LocalDate?, code: String): Pair<String, Boolean>? { val s = Repo.statusOf(x, run, ui.now); if (s.phase == Phase.OFF) return "--" to true; if (passed(x, code, ui.now, run) != null) return null; val k = Repo.track(x, s.start, code, ui.now); return (k?.no ?: "?") to (k?.sure == Sure.ANNOUNCED) }
     /** Arrivals that have been played, because each is worth seeing once. */
     private val played = HashSet<String>()
     /** [said]: the words above the picture already name the platform, so no board stands behind them. */
     private fun ground(pg: Page, said: Boolean = false) {
-        stage.clock(clockMin()); val t = if (pg.p == P.PLATFORM) null else if (pg.p == P.TICKET) Repo.tickets.value.firstOrNull { it.id == pg.a } else null
+        stage.clock(clockMin()); val t = if (pg.p == P.PLATFORM) null else if (pg.p == P.TICKET) Repo.tickets.value.firstOrNull { it.id == pg.a } else Repo.tickets.value.filter { !it.cancelled && it.day?.isBefore(ui.now.ist().toLocalDate().minusDays(1)) == false }.minByOrNull { it.date!! }
         if (pg.p == P.PLATFORM) {
             val st = Repo.stations[pg.a]; val no = pg.b; val list = standing(no, pg.a, pg.c)?.coaches.orEmpty(); /* Nothing is lit while the owner's own coach is not in the list, because the light would mark somebody else's. */ val lost = no != null && Nav.coach == null && mineCoach(no, pg.c)?.let { m -> list.none { plate(it) == plate(m) } } == true; val stops = no != null && Repo.tt.train(no)?.stop(pg.a ?: "") != null; val x = Repo.tt.train(no); // A cancelled train stands at no platform.
             val train = list.isNotEmpty() && !lost && stops && passed(x!!, pg.a!!, ui.now, day(pg.c)) == null && Repo.statusOf(x, day(pg.c), ui.now).phase != Phase.OFF; val new = train && played.add("${pg.a}|$no"); val sign = if (x != null && stops) sign(x, day(pg.c), pg.a!!) else null; val head = x?.let { y -> path(y.stops.map { it.c })?.let { sp -> Repo.route(y)?.km(pg.a ?: "")?.let { sp.heading(sp.at(it)) + 24f } } } ?: 22f
@@ -151,7 +151,7 @@ class Director(private val ui: Ui, private val stage: Stage) {
         }
         // Before unlocking, the scene says nothing about the ticket.
         val seat = t?.seat?.takeIf { ui.open }; val st = Repo.stations[t?.from]?.takeIf { ui.open }; val rake = standing(t?.train, t?.from, mine = seat?.coach)?.coaches.orEmpty().map(::plate); val name = seat?.coach?.let(::plate) ?: ""; val list = if (seat != null && name in rake) rake else listOf("ENG", "", name, ""); val i = list.indexOf(name).coerceAtLeast(1); val (room, mine) = inside(t?.takeIf { ui.open })
-        stage.platform(Platform(st?.name ?: "", st?.ta, list, if (seat != null) i else 2, room, mine, Platform.Mode.SEAT, true, mine != null, near = if (mine != null) t?.near.orEmpty() else emptySet()), .3f, st?.let { above(it, 22f) }); stage.seatTag(mine?.let { n -> t?.where(seat)?.spot?.let { "$n ${shelf(it)}" } ?: t("Seat $n", "இருக்கை $n") }, false)
+        stage.platform(Platform(st?.name ?: "", st?.ta, list, if (seat != null) i else 2, room, mine, if (room != null) Platform.Mode.SEAT else Platform.Mode.PLATFORM, true, mine != null, near = if (mine != null) t?.near.orEmpty() else emptySet()), .3f, st?.let { above(it, 22f) }); stage.seatTag(mine?.let { n -> t?.where(seat)?.spot?.let { "$n ${shelf(it)}" } ?: t("Seat $n", "இருக்கை $n") }, false)
     }
 
     /** The places a notice names, in its own order, so that a train nobody has a timetable for still has a line on the map. */

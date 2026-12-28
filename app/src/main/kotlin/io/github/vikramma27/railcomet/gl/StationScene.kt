@@ -102,8 +102,9 @@ internal class StationScene(private val font: Typeface) {
         val a = Build(); val b = Build(); val w = Build(); val g = Build(); val h = Build(); val t = Build(); val no = p.seat ?: -2; val tags = ArrayList<Int>()
         fun paint(n: Int, x: Float, y: Float, z: Float, s: Float) { if (tags.size == 16) return; val i = tags.size; tags += n; t.quad(floatArrayOf(x - s, y, z - s), floatArrayOf(x - s, y, z + s), floatArrayOf(x + s, y, z + s), floatArrayOf(x + s, y, z - s), floatArrayOf(0f, 1f, 0f), .25f, .25f, i % 4 * .25f, .75f - i / 4 * .25f) }
         for (e in floatArrayOf(-11.05f, 11.05f)) for (z in floatArrayOf(-1f, 1f)) w.box(1f, 1.5f, 1.05f, e, 1.95f, z)
-        val bays = co?.bays ?: List(17) { r -> List(6) { Berth(-1, null, r, it / 3) } }; seatAt = floatArrayOf(0f, 1.7f, 0f)
-        if (co?.sleeps != true) {
+        val bays = co?.bays.orEmpty(); seatAt = floatArrayOf(0f, 1.7f, 0f)
+        // Of a coach nobody can name, nothing is drawn. Chairs would tell a passenger with a berth something wrong.
+        if (co == null) Unit else if (!co.sleeps) {
             val all = bays.maxOf { it.size }; val pitch = if (all > 5) .44f else if (all == 5) .48f else .56f; val step = min(1.3f, 19f / bays.size); val x0 = step * (bays.size - 1) / 2
             bays.forEachIndexed { r, row -> val x = x0 - r * step; row.forEachIndexed { k, s -> val z = if (s.wall == 0) -1.47f + pitch * (k + .5f) else 1.47f - pitch * (row.size - k - .5f)
                 if (s.no == no) { g.box(pitch + .03f, .15f, pitch, x, 1.665f, z).box(.13f, .76f, pitch, x - .25f, 1.99f, z); seatAt = floatArrayOf(x, 1.7f, z) } else if (s.no in p.near) h.box(pitch, .13f, pitch - .02f, x, 1.66f, z).box(.11f, .74f, pitch - .02f, x - .25f, 1.98f, z) else { a.box(.46f, .12f, pitch - .04f, x, 1.66f, z, faces = "rltfk"); b.box(.1f, .72f, pitch - .04f, x - .25f, 1.98f, z) }
@@ -189,7 +190,7 @@ void main(){vec3 n=normalize(N);if(!gl_FrontFacing)n=-n;vec3 al=base;if(useMap>.
             if (!open) { val y = 2.5f - if (me) min(lift * 2.6f, 2.5f) else 0f; put(wall, mWall, x, y, 1.6f, e = e); put(wallEdge, mEnd, x, y, 1.6f); if (!depthPass && !(me && lift > .02f)) for (d in floatArrayOf(-5.4f, 5.4f)) put(plate, Mat(floatArrayOf(1f, 1f, 1f), .3f, .2f, nameTex(p.coaches[i])), x + d, 1.72f, 1.652f, sx = 2.4f, sy = .56f) }
             if (!(me && lift > .96f)) put(roof, mRoof, x, 3.92f + if (me) up else 0f)
         }
-        if (lift > .02f && run > -.5f) { put(inFloor, mInFloor, cx); put(cushions, mSeatA, cx); put(backs, mSeatB, cx); put(walls, mCabin, cx); if (p.inside?.sleeps != true) put(posts, mPost, cx); if (p.near.isNotEmpty()) put(theirs, if (p.lit) mNear else mGone, cx); if (p.seat != null) { if (p.lit) put(mine, mMine, cx, e = lk * (.85f + .2f * sin(clock * 2.417f))) else put(mine, mGone, cx) } }
+        if (lift > .02f && run > -.5f) { put(inFloor, mInFloor, cx); put(cushions, mSeatA, cx); put(backs, mSeatB, cx); put(walls, mCabin, cx); if (p.inside?.sleeps == false) put(posts, mPost, cx); if (p.near.isNotEmpty()) put(theirs, if (p.lit) mNear else mGone, cx); if (p.seat != null) { if (p.lit) put(mine, mMine, cx, e = lk * (.85f + .2f * sin(clock * 2.417f))) else put(mine, mGone, cx) } }
     }
     /** The platform on a board of its own, as large as the coach. It turns over when the number changes. What is only expected carries a question mark and shines less. */
     private fun sign(x: Float, y: Float, z: Float, turn: Float, big: Float) { val now = p.track ?: return; val s = max(.03f, abs(2 * flip - 1)); val no = if (flip > .5f) was ?: now else now

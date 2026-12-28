@@ -1,0 +1,83 @@
+package io.github.vikramma27.railcomet.trip
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.Matrix
+import android.graphics.pdf.PdfRenderer
+import android.media.ExifInterface
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.GlobalHistogramBinarizer
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.multi.qrcode.QRCodeMultiReader
+import com.googlecode.tesseract.android.TessBaseAPI
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import railcomet.core.*
+import java.io.File
+import java.nio.ByteBuffer
+import java.time.Instant
+
+/**
+ * Reads a ticket that is only a picture: a scan, a flattened PDF, a photo or a screenshot. The square code on a ticket holds the whole booking, so it is read
+ * first; the printed words are read when there is no code or when it leaves something open. Both happen on this phone, and neither library talks to anybody.
+ */
+object Scan {
+    private const val WIDE = 1800; private const val PAGES = 6; private const val LONG = 3200; private val turn = Mutex()
+
+    /** Nothing about the journey or about anybody's place is missing. */
+    fun whole(k: Ticket) = k.complete && k.riders.isNotEmpty() && k.riders.all { r -> r.booked?.let { it.seated || it.stand == Stand.GONE } == true }
+
+    suspend fun tickets(c: Context, data: ByteArray, r: TicketReader, now: Instant): List<Ticket> = withContext(Dispatchers.Default) { turn.withLock {
+        try {
+            val n = if (Importer.pdf(data)) pages(c, data) else 1; if (n == 0) return@withLock emptyList()
+            // Page by page, because several large pictures at once can be too much for a phone.
+            val code = (0 until n).map { i -> page(c, data, i)?.let { b -> codes(b).mapNotNull { r.read(it, "pdf", now) }.also { b.recycle() } }.orEmpty() }; val from = code.flatten()
+            if (from.isNotEmpty() && from.all(::whole)) return@withLock from.groupBy { it.pnr }.map { (_, l) -> l.reduce { a, b -> TicketReader.merge(a, b) } }
+            val look = (0 until n).filter { from.isEmpty() || code[it].any { k -> !whole(k) } }; val said = words(c, data, look, r, now).map { it.copy(from_ = "scan") }
+            from.map { k -> said.firstOrNull { it.pnr == k.pnr }?.let { join(k, it) } ?: k } + said.filter { s -> from.none { it.pnr == s.pnr } }.takeIf { from.isEmpty() }.orEmpty()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { emptyList() } catch (e: OutOfMemoryError) { emptyList() } catch (e: UnsatisfiedLinkError) { emptyList() }
+    } }
+    /** The code knows how it was booked, the paper also how it stands on the day it was printed. */
+    private fun join(code: Ticket, paper: Ticket): Ticket { val m = TicketReader.merge(paper, code); return if (paper.riders.size != code.riders.size) m else m.copy(riders = m.riders.mapIndexed { i, x -> x.copy(current = x.current ?: paper.riders[i].current) }) }
+
+    private fun <T> render(c: Context, data: ByteArray, f: (PdfRenderer) -> T): T { val file = File.createTempFile("scan", ".pdf", c.cacheDir); try { file.writeBytes(data); return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> file.delete(); PdfRenderer(fd).use(f) } } finally { file.delete() } }
+    private fun pages(c: Context, data: ByteArray) = render(c, data) { minOf(it.pageCount, PAGES) }
+    private fun page(c: Context, data: ByteArray, i: Int): Bitmap? = if (Importer.pdf(data)) render(c, data) { d -> d.openPage(i).use { p -> val h = (WIDE.toLong() * p.height / p.width).toInt().coerceIn(1, 2 * LONG); Bitmap.createBitmap(WIDE, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(-1); p.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT) } } } else picture(data)
+    /** Upright, and neither too large for the phone nor too small for the reader. */
+    private fun picture(d: ByteArray): Bitmap? {
+        fun size(w: Int, h: Int): Float { val k = LONG / maxOf(w, h).toFloat(); return if (k < 1) k else if (w < 1400) minOf(k, 1400f / w, 3f) else 1f }
+        if (Build.VERSION.SDK_INT >= 28) return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(d))) { x, info, _ -> x.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; val k = size(info.size.width, info.size.height); x.setTargetSize((info.size.width * k).toInt().coerceAtLeast(1), (info.size.height * k).toInt().coerceAtLeast(1)) }.plain()
+        val q = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(d, 0, d.size, q); if (q.outWidth <= 0) return null
+        val b = BitmapFactory.decodeByteArray(d, 0, d.size, BitmapFactory.Options().apply { inSampleSize = generateSequence(1) { it * 2 }.first { maxOf(q.outWidth, q.outHeight) / it <= 2 * LONG } }) ?: return null; val k = size(b.width, b.height)
+        val way = when (runCatching { ExifInterface(d.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> 0f }
+        return Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postScale(k, k); postRotate(way) }, true).plain()
+    }
+    private fun Bitmap.plain() = if (config == Bitmap.Config.ARGB_8888) this else copy(Bitmap.Config.ARGB_8888, false)
+
+    /** Every square code on a page. Advertisements on a ticket have codes too; the reader of tickets leaves those out by itself. */
+    internal fun codes(b: Bitmap): List<String> { val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); val s = RGBLuminanceSource(b.width, b.height, p); val how = mapOf(DecodeHintType.TRY_HARDER to true)
+        return listOf(HybridBinarizer(s), GlobalHistogramBinarizer(s)).flatMap { z -> runCatching { QRCodeMultiReader().decodeMultiple(BinaryBitmap(z), how).mapNotNull { it.text } }.getOrDefault(emptyList()) }.distinct() }
+
+    private val RAIL = Regex("(?i)PNR|IRCTC|Reservation|Train|CNF|RAC\\b|WL\\b")
+    private fun words(c: Context, data: ByteArray, at: List<Int>, r: TicketReader, now: Instant): List<Ticket> {
+        val home = File(c.noBackupFilesDir, "tess"); val f = File(home, "tessdata/eng.traineddata"); val size = c.assets.openFd("tess/tessdata/eng.traineddata").use { it.length }
+        if (f.length() != size) { f.parentFile!!.mkdirs(); val half = File(f.path + ".new"); c.assets.open("tess/tessdata/eng.traineddata").use { i -> half.outputStream().use { i.copyTo(it) } }; check(half.renameTo(f)) }
+        val api = TessBaseAPI(); try {
+            check(api.init(home.path, "eng", TessBaseAPI.OEM_LSTM_ONLY)); api.setVariable("preserve_interword_spaces", "1")
+            // One look sees the page as a block of lines, which keeps tables together. The others look for columns, and cost time, so they are for pages about trains only.
+            fun read(mode: Int) = at.map { i -> page(c, data, i)?.let { b -> api.pageSegMode = mode; api.setImage(b); val s = api.utF8Text.orEmpty(); api.clear(); b.recycle(); TicketReader.mend(s) }.orEmpty() }
+            fun score(l: List<Ticket>) = l.sumOf(r::known)
+            val one = read(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK); var best = r.pdf(one, now); if (best.isNotEmpty() && best.all(::whole)) return best; if (one.none { RAIL.containsMatchIn(it) }) return best
+            for (m in listOf(TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN, TessBaseAPI.PageSegMode.PSM_AUTO)) { val l = r.pdf(read(m), now); if (score(l) > score(best)) best = l; if (best.isNotEmpty() && best.all(::whole)) break }
+            return best
+        } finally { api.recycle() }
+    }
+}

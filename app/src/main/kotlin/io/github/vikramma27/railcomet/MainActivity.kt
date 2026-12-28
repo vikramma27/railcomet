@@ -91,7 +91,7 @@ class MainActivity : FragmentActivity() {
     fun imported(r: Importer.Result) = when (r) {
         is Importer.Result.Added -> { ui.toast(if (r.merged) t("This ticket was already here. It is up to date now.", "இந்த டிக்கெட் ஏற்கனவே உள்ளது. புதுப்பிக்கப்பட்டது.") else t("Ticket added", "டிக்கெட் சேர்க்கப்பட்டது")); go(P.TICKET, r.id) }
         is Importer.Result.Many -> { ui.toast(listOfNotNull(if (r.count == 1) t("1 ticket is here now.", "1 டிக்கெட் சேர்க்கப்பட்டது.") else t("${r.count} tickets are here now.", "${r.count} டிக்கெட்டுகள் சேர்க்கப்பட்டன."), if (r.short > 0) t("${r.short} still need something filled in.", "${r.short} டிக்கெட்டில் சில விவரங்கள் இல்லை.") else null, if (r.past > 0) t("Journeys that are over were left out.", "முடிந்த பயணங்கள் சேர்க்கப்படவில்லை.") else null, if (r.left > 0) t("${r.left} more could not be taken: something is missing there, or they are here already, and the words carry a strange link.", "மேலும் ${r.left} சேர்க்கப்படவில்லை: விவரம் குறைவு அல்லது ஏற்கனவே உள்ளவை; உரையில் அறியாத இணைப்பும் உள்ளது.") else null).joinToString(" ")); go(P.TICKETS) }
-        is Importer.Result.Kept -> { ui.toast(t("Kept in Documents, encrypted. A ticket can be read from a PDF or a message, not from a picture.", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது. PDF அல்லது செய்தியிலிருந்து மட்டுமே டிக்கெட்டைப் படிக்க முடியும்.")); go(P.PAPERS) }
+        is Importer.Result.Kept -> { ui.toast(t("Kept in Documents, encrypted. No ticket was found in it.", "ஆவணங்களில் குறியாக்கத்துடன் சேமிக்கப்பட்டது. அதில் டிக்கெட் எதுவும் இல்லை.")); go(P.PAPERS) }
         is Importer.Result.Fill -> { ui.draft = r.draft; go(P.EDIT, r.draft.id) }
         is Importer.Result.Failed -> ui.toast(r.say)
     }
