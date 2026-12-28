@@ -23,8 +23,8 @@ restarted() { adb reboot; sleep 5; adb wait-for-device; until [ "$(adb shell get
 clock; adb shell wm dismiss-keyguard; adb shell settings put global hide_error_dialogs 1
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk && adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk || exit 1
 adb logcat -G 8M; adb logcat -c
-# look-1 and look-2 are the two halves of one set of tests, shared out by Android itself. The longest set is cut in three.
-case "${PART:-look}" in use-*) SHARD="-e numShards 3 -e shardIndex $((${PART#use-}-1))" ;; *-1) SHARD="-e numShards 2 -e shardIndex 0" ;; *-2) SHARD="-e numShards 2 -e shardIndex 1" ;; esac
+# look-1 and look-2 are the two halves of one set of tests, shared out by Android itself. The longest set is cut in four.
+case "${PART:-look}" in use-*) SHARD="-e numShards 4 -e shardIndex $((${PART#use-}-1))" ;; *-1) SHARD="-e numShards 2 -e shardIndex 0" ;; *-2) SHARD="-e numShards 2 -e shardIndex 1" ;; esac
 case "${PART:-look}" in
   special) run announce $P.AnnounceTest ;;
   closed) source .github/closed-test.sh ;;
@@ -32,9 +32,9 @@ case "${PART:-look}" in
   edge*) run edge $P.EdgeTest ;;
   odd*) run odd $P.OddTest ;;
   use*) run use $P.UseTest ;;
-  plan) run plan $P.PlanTest ;;
+  plan*) run plan $P.PlanTest ;;
   bring) run bring $P.BringTest ;;
-  city) run city $P.CityTest ;;
+  city*) run city $P.CityTest ;;
   trip)
     # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
     # Nothing may stand between the log and the loop: a filter would hold short lines back until the phone is switched off.
