@@ -27,7 +27,7 @@ object Importer {
     fun name(c: Context, u: Uri) = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: t("Document", "ஆவணம்")
     private fun bytes(c: Context, u: Uri): ByteArray? { if ((size(c, u) ?: 0) > MAX) return null; return runCatching { c.contentResolver.openInputStream(u)?.use { s -> val o = java.io.ByteArrayOutputStream(); val b = ByteArray(65536); while (true) { val n = s.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > MAX) return null }; o.toByteArray() } }.getOrNull() }
     /** A picture by its first bytes, whatever the other app calls it. */
-    internal fun picture(d: ByteArray): Boolean { fun s(a: Int, b: Int) = d.copyOfRange(a, b).toString(Charsets.ISO_8859_1); return d.size > 12 && (s(0, 2) == "\u00ff\u00d8" || s(1, 4) == "PNG" || (s(0, 4) == "RIFF" && s(8, 12) == "WEBP") || s(4, 8) == "ftyp") }
+    internal fun picture(d: ByteArray): Boolean { val s = { a: Int, b: Int -> d.copyOfRange(a, b).toString(Charsets.ISO_8859_1) }; return d.size > 12 && (s(0, 2) == "\u00ff\u00d8" || s(1, 4) == "PNG" || (s(0, 4) == "RIFF" && s(8, 12) == "WEBP") || s(4, 8) == "ftyp") }
     internal fun pdf(d: ByteArray) = d.size > 4 && d.copyOf(4).toString(Charsets.ISO_8859_1) == "%PDF"
     /** The words of every page, once as they stand on the paper and once in the order of the file. A table is often clear in only one of the two, and which one differs from app to app. Null when a password is needed. */
     private fun words(c: Context, data: ByteArray): List<List<String>>? = try {

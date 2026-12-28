@@ -37,7 +37,7 @@ object Bookings {
         fun num(v: String) = v.toIntOrNull()?.takeIf { it > 0 }
         pair.matchEntire(s)?.let { return read(it.groupValues[1])?.copy(raw = s) }
         if (gone.matches(s)) return Booked(Stand.GONE, s); if (free.matches(s)) return Booked(Stand.FREE, s)
-        // "CNF (S1/80)" and "CNF/S1/80 (SIDE UPPER)" say the same as without the brackets.
+        // "CNF (S5/42)" and "CNF/S5/42 (MIDDLE)" say the same as without the brackets.
         if ('(' in s) s.replace(Regex("[ /]*[()][ /]*"), "/").trim('/').let { f -> if (seat.matches(f) || racSeat.matches(f)) return read(f)?.copy(raw = s) }
         racSeat.matchEntire(s)?.let { val (c, n, w) = it.destructured; return Booked(Stand.SHARED, s, "RAC", null, c, num(n), w.ifEmpty { null }) }
         rac.matchEntire(s)?.let { return Booked(Stand.SHARED, s, "RAC", num(it.groupValues[1])) }

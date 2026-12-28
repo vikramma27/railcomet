@@ -19,7 +19,8 @@ class LokoTest {
     /** Before the chart a service may say only "CNF", or put the place into the words of the status. */
     @Test fun confirmedBeforeTheChart() {
         fun ask(then: String, now: String, more: String) = read(sample.replace("\"GNWL 12\"", "\"$then\"").replace("\"CNF\"", "\"$now\"").replace("\"coach\":\"B2\",\"berth\":\"23\",\"berth_type\":\"Side Lower\"", more).replace("\"chart_prepared\":true", "\"chart_prepared\":false"))!!
-        fun seat(p: Pnr) = Ticket("t", "1234567890", importedAt = "2026-12-24T10:00:00Z").checked(p, "2026-12-24T10:00:00Z", Loko.NAME).seat; val none = "\"coach\":\"\",\"berth\":\"\",\"berth_type\":\"\""
+        fun seat(p: Pnr) = Ticket("t", "1234567890", importedAt = "2026-12-24T10:00:00Z").checked(p, "2026-12-24T10:00:00Z", Loko.NAME).seat
+        val none = "\"coach\":\"\",\"berth\":\"\",\"berth_type\":\"\""
         for (p in listOf(ask("CNF/B2/23/SIDE LOWER", "CNF", none), ask("CNF/B2/23/SL", "CNF/B2/23/SL", none), ask("CNF", "CNF (B2/23)", none), ask("CNF", "CNF - B2 - 23 - SL", none), ask("CNF", "CNF", "\"coach\":\"B2\",\"berth\":\"23 SL\""), ask("CNF/B2/23/SL", "CNF", "\"coach\":\"B2\",\"berth\":\"\""))) { assertFalse("$p", p.seatless); assertEquals("$p", "B2" to 23, seat(p)!!.let { it.coach to it.no }) }
         val bare = ask("CNF", "CNF", none); assertTrue("then another service is asked", bare.seatless); assertNull(seat(bare)); assertFalse("in first class nobody knows yet", bare.copy(cls = "1A").seatless); assertFalse(ask("WL 4", "WL 2", none).seatless)
         assertNull("a waiting place never brings an old seat back", seat(ask("CNF/B2/23/SL", "WL 2", none)))
