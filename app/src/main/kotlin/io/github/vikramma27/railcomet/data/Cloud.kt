@@ -39,6 +39,8 @@ import kotlin.coroutines.resumeWithException
  *
  * The key is a random one that lies in the same hidden folder, so signing in to Google is enough on a new phone. Whoever wants that not even
  * Google could open it sets a password of their own. Then no key is stored in Drive, and without the password the copy is lost.
+ *
+ * Every phone has a copy of its own, so two phones with one Google account never write over each other. Bringing things back takes all of them together.
  */
 object Cloud {
     @Serializable data class State(
@@ -55,7 +57,9 @@ object Cloud {
     private suspend fun set(f: (State) -> State) { state.value = f(state.value); Repo.put("set", "drive", State.serializer(), state.value) }
 
     /** Shows Google's own page. When it is done the address is known, and whether an older copy waits. */
-    suspend fun signIn(a: Activity) = work(t("Signing in did not finish. Try again.", "உள்நுழைவு முடியவில்லை. மீண்டும் முயலவும்.")) { val k = pass(a as ComponentActivity); val who = json(web("GET", "$API/about?fields=user(emailAddress)", k, null, null))["user"]!!.jsonObject["emailAddress"]!!.jsonPrimitive.content; val old = find(k, NAME) != null; ready.value = true; set { it.copy(email = who, found = old) } }
+    suspend fun signIn(a: Activity) = work(t("Signing in did not finish. Try again.", "உள்நுழைவு முடியவில்லை. மீண்டும் முயலவும்.")) { val k = pass(a as ComponentActivity); val who = json(web("GET", "$API/about?fields=user(emailAddress)", k, null, null))["user"]!!.jsonObject["emailAddress"]!!.jsonPrimitive.content; val old = list(k).any { it.first.startsWith(NAME) }; ready.value = true
+        // Whoever only had to sign in once more knows the copy already.
+        set { it.copy(email = who, found = old && (it.key == null || it.email != who || it.found)) } }
     /** The copy stays where it is. [delete] removes it. */
     suspend fun signOut() = work("") { asks.value = false; set { State(papers = it.papers) } }
     suspend fun papers(on: Boolean) = set { it.copy(papers = on, at = 0) }
@@ -64,27 +68,31 @@ object Cloud {
 
     suspend fun backUp() = work(sorry) { save(pass(null)) }
     private suspend fun save(k: String) {
-        val s = state.value; val key = s.key ?: find(k, KEY)?.takeIf { !s.own }?.let { web("GET", "$API/files/$it?alt=media", k, null, null).toString(Charsets.UTF_8).trim() } ?: android.util.Base64.encodeToString(Vault.random(32), android.util.Base64.NO_WRAP); if (s.key == null) set { it.copy(key = key) }
+        val l = list(k); val s = state.value; val key = s.key ?: read(k, l, KEY + me()) ?: android.util.Base64.encodeToString(Vault.random(32), android.util.Base64.NO_WRAP); if (s.key == null) set { it.copy(key = key) }
         // The key goes first. A copy without its key would be worth nothing, a key without a copy does no harm.
-        if (!s.own) put(k, KEY, key.toByteArray()); put(k, NAME, Repo.backup(key.toCharArray(), s.papers)); if (s.own) find(k, KEY)?.let { web("DELETE", "$API/files/$it", k, null, null) }
+        if (!s.own) put(k, l, KEY + me(), key.toByteArray()); put(k, l, NAME + me(), Repo.backup(key.toCharArray(), s.papers)); if (s.own) drop(k, l) { it == KEY + me() }
         set { it.copy(at = System.currentTimeMillis(), found = false) }; asks.value = false
     }
     /** The number of things brought back. Null when that did not work, or when [asks] says that a password is needed first. */
     suspend fun restore(pw: String? = null): Int? = work(t("The copy could not be loaded. Nothing on this phone was changed.", "நகலை ஏற்ற முடியவில்லை. இந்த மொபைலில் எதுவும் மாறவில்லை.")) {
-        val k = pass(null); val id = find(k, NAME) ?: throw Say(t("There is no copy in this Google account yet.", "இந்த Google கணக்கில் இன்னும் நகல் இல்லை.")); val kept = find(k, KEY)?.let { web("GET", "$API/files/$it?alt=media", k, null, null).toString(Charsets.UTF_8).trim() }
-        // When a change of the lock was cut short, the stored key and the copy may not belong together, so whatever is known is tried.
-        val keys = listOfNotNull(kept, pw).distinct(); if (keys.isEmpty()) { asks.value = true; return@work null }
-        val copy = web("GET", "$API/files/$id?alt=media", k, null, null); var key = keys[0]; val n = keys.firstNotNullOfOrNull { x -> Repo.restore(copy, x.toCharArray())?.also { key = x } } ?: throw Say(if (pw != null) t("That is not the password of this copy. Nothing was changed.", "இது இந்த நகலின் கடவுச்சொல் அல்ல. எதுவும் மாறவில்லை.") else t("The copy is damaged. Nothing on this phone was changed.", "நகல் சேதமடைந்துள்ளது. இந்த மொபைலில் எதுவும் மாறவில்லை."))
-        asks.value = false; set { it.copy(found = false, key = key, own = key != kept) }; n }
+        val k = pass(null); val l = list(k); val copies = l.filter { it.first.startsWith(NAME) }; if (copies.isEmpty()) throw Say(t("There is no copy in this Google account yet.", "இந்த Google கணக்கில் இன்னும் நகல் இல்லை.")); var n: Int? = null; var locked = false; var broken = false
+        // The newest first. When a change of the lock was cut short, the stored key and the copy may not belong together, so whatever is known is tried.
+        for ((name, id) in copies) { val kept = read(k, l, KEY + name.removePrefix(NAME)); val keys = listOfNotNull(kept, pw, state.value.key).distinct(); val copy = web("GET", "$API/files/$id?alt=media", k, null, null); val got = keys.firstNotNullOfOrNull { x -> Repo.restore(copy, x.toCharArray())?.let { it to x } }
+            if (got == null) { if (kept == null) locked = true else broken = true; continue }; n = (n ?: 0) + got.first; if (name == NAME + me()) set { it.copy(key = got.second, own = got.second != kept) } }
+        asks.value = locked; if (n != null && !locked) set { it.copy(found = false) }
+        if (locked && pw != null) throw Say(t("That is not the password of this copy.", "இது இந்த நகலின் கடவுச்சொல் அல்ல.")); if (n == null && broken) throw Say(t("The copy is damaged. Nothing on this phone was changed.", "நகல் சேதமடைந்துள்ளது. இந்த மொபைலில் எதுவும் மாறவில்லை.")); n }
     /** The copy in Drive is not wanted. What is on this phone takes its place. */
     suspend fun replace() = work(sorry) { set { it.copy(found = false, key = null, own = false) }; asks.value = false; save(pass(null)) }
-    suspend fun delete() = work(t("The copy could not be deleted. Try again when you are online.", "நகலை நீக்க முடியவில்லை. இணையத்தில் இருக்கும்போது முயலவும்.")) { val k = pass(null); for (n in listOf(NAME, KEY)) find(k, n)?.let { web("DELETE", "$API/files/$it", k, null, null) }; asks.value = false; set { State(papers = it.papers) } }
+    suspend fun delete() = work(t("The copy could not be deleted. Try again when you are online.", "நகலை நீக்க முடியவில்லை. இணையத்தில் இருக்கும்போது முயலவும்.")) { val k = pass(null); drop(k, list(k)) { it.startsWith(NAME) || it.startsWith(KEY) }; asks.value = false; set { State(papers = it.papers) } }
 
-    /** Called by the look every quarter of an hour. A new ticket or alarm is saved within the hour, everything else once a day. Nothing is asked and nothing is said. */
+    /** Called by the look every quarter of an hour. A new ticket or alarm is saved within the hour, everything else once a day. Nothing is asked. A failure is only said when it lasts, because a train ride without internet is none. */
     suspend fun daily(now: Long = System.currentTimeMillis()) {
         val s = state.value; if (s.email == null || s.found || busy.value || !Repo.online.value) return; val ago = now - s.at; val due = ago !in 0 until 20 * HOUR || (ago > HOUR && Repo.changed() > s.at); if (!due) return
-        backUp(); problem.value = null
+        if (backUp() == null && ago in 0 until LATE) problem.value = null
     }
+
+    /** From then on the page says that no copy could be made. */
+    fun late(now: Long = System.currentTimeMillis()) = state.value.let { it.email != null && !it.found && it.at > 0 && now - it.at > LATE }
 
     private val sorry get() = t("The copy was not saved. Everything on this phone is safe.", "நகல் சேமிக்கப்படவில்லை. இந்த மொபைலில் உள்ளவை பாதுகாப்பாக உள்ளன.")
     private suspend fun <T> work(sorry: String, f: suspend () -> T): T? = one.withLock { busy.value = true; problem.value = null
@@ -113,9 +121,14 @@ object Cloud {
     private suspend fun <T> Task<T>.get(): T = suspendCancellableCoroutine { go -> addOnSuccessListener { if (go.isActive) go.resume(it) }; addOnFailureListener { if (go.isActive) go.resumeWithException(it) }; addOnCanceledListener { go.cancel() } }
 
     private fun json(b: ByteArray) = Json.parseToJsonElement(b.toString(Charsets.UTF_8)).jsonObject
-    private suspend fun find(k: String, name: String): String? = json(web("GET", "$API/files?spaces=appDataFolder&fields=files(id)&orderBy=modifiedTime%20desc&pageSize=1&q=name%3D'$name'", k, null, null))["files"]!!.jsonArray.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.content
-    private suspend fun put(k: String, name: String, body: ByteArray) {
-        val old = find(k, name); val edge = "railcomet-" + System.nanoTime(); val meta = if (old == null) "{\"name\":\"$name\",\"parents\":[\"appDataFolder\"]}" else "{\"name\":\"$name\"}"
+    /** What tells this phone from the owner's others. It stays the same when the app is installed again, and says nothing about the phone. */
+    @android.annotation.SuppressLint("HardwareIds") @Volatile internal var me: () -> String = { java.security.MessageDigest.getInstance("SHA-256").digest(("railcomet" + android.provider.Settings.Secure.getString(Repo.app.contentResolver, android.provider.Settings.Secure.ANDROID_ID)).toByteArray()).take(6).joinToString("") { "%02x".format(it) } }
+    /** Everything in the hidden folder as name and id, the newest first. */
+    private suspend fun list(k: String): List<Pair<String, String>> = json(web("GET", "$API/files?spaces=appDataFolder&fields=files(id,name)&orderBy=modifiedTime%20desc&pageSize=200", k, null, null))["files"]!!.jsonArray.map { it.jsonObject }.map { it["name"]!!.jsonPrimitive.content to it["id"]!!.jsonPrimitive.content }
+    private suspend fun read(k: String, l: List<Pair<String, String>>, name: String): String? = l.firstOrNull { it.first == name }?.let { web("GET", "$API/files/${it.second}?alt=media", k, null, null).toString(Charsets.UTF_8).trim() }
+    private suspend fun drop(k: String, l: List<Pair<String, String>>, f: (String) -> Boolean) { for ((n, id) in l) if (f(n)) web("DELETE", "$API/files/$id", k, null, null) }
+    private suspend fun put(k: String, l: List<Pair<String, String>>, name: String, body: ByteArray) {
+        val old = l.firstOrNull { it.first == name }?.second; val edge = "railcomet-" + System.nanoTime(); val meta = if (old == null) "{\"name\":\"$name\",\"parents\":[\"appDataFolder\"]}" else "{\"name\":\"$name\"}"
         web(if (old == null) "POST" else "PATCH", "https://www.googleapis.com/upload/drive/v3/files${old?.let { "/$it" } ?: ""}?uploadType=multipart&fields=id", k, "--$edge\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$edge\r\nContent-Type: application/octet-stream\r\n\r\n".toByteArray() + body + "\r\n--$edge--".toByteArray(), "multipart/related; boundary=$edge")
     }
     /** One question to Google. The phone tests put a pretend Drive in its place. */
@@ -128,5 +141,5 @@ object Cloud {
             c.setRequestProperty("Authorization", "Bearer $k"); if (body != null) { c.doOutput = true; c.setRequestProperty("Content-Type", type); c.setFixedLengthStreamingMode(body.size); c.outputStream.use { it.write(body) } }
             if (c.responseCode !in 200..299) throw if (c.responseCode == 401) Again() else Refused(c.responseCode); c.inputStream?.use { it.readBytes() } ?: ByteArray(0)
         } finally { c.disconnect() } }
-    private const val API = "https://www.googleapis.com/drive/v3"; private const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"; private const val NAME = "railcomet-backup"; private const val KEY = "railcomet-key"; private const val HOUR = 3_600_000L
+    private const val API = "https://www.googleapis.com/drive/v3"; private const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"; private const val NAME = "railcomet-backup-"; private const val KEY = "railcomet-key-"; private const val HOUR = 3_600_000L; private const val LATE = 72 * HOUR
 }

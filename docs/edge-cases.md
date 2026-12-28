@@ -198,6 +198,8 @@ Every situation in the product document has a designed state and a test. Tests e
 | The printed berth word contradicts the number | Nothing is lit | `printedWordWinsAndAContradictionDrawsNothing` (rules) |
 | A new phone finds an older copy | Nothing is saved over it until the owner chooses | `driveBringsEverythingBack` (phone) |
 | Wrong or forgotten password, damaged copy, no copy | Said in words; nothing on the phone changes | `driveWithAPasswordOfYourOwn`, `driveInTrouble` (phone) |
+| Two phones with one Google account | Each has its own copy; a third phone gets both | `driveWithTwoPhones` (phone) |
+| No copy could be made for three days | Said on the backup page and in More | `driveWithTwoPhones` (phone) |
 | No connection, Drive full, signed out, Google does not know the app | Said in words. The older copy and the time it was made stay | `driveInTrouble` (phone) |
 
 ## Before a journey
