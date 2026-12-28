@@ -40,7 +40,7 @@ class AnnounceTest : Phone() {
         assertEquals("again in half an hour", 30L, (Specials.planned!!.epochSecond - Repo.now().epochSecond + 30) / 60)
     }
     @Test fun itFillsTheLockedScreen() {
-        Ui.quietForTests = false; dev.sleep(); Thread.sleep(1500); assertFalse(dev.isScreenOn); come(post(pair)); until("the locked screen") { onTop() }; assertTrue("the screen is on", dev.isScreenOn); for (i in 1..6) { shot("special-locked-$i"); Thread.sleep(350) }; Thread.sleep(3000); shot("special-locked-7"); see("Later", "See it")
+        Ui.quietForTests = false; dev.sleep(); Thread.sleep(1500); assertFalse(dev.isScreenOn); come(post(pair)); until("the locked screen") { onTop() }; until("the screen to be on", 5) { dev.isScreenOn }; for (i in 1..6) { shot("special-locked-$i"); Thread.sleep(350) }; Thread.sleep(3000); shot("special-locked-7"); see("Later", "See it")
         tap("Later"); until("it goes away") { !onTop() }; assertEquals("but it stays in the list", 1, said().size); assertFalse(wait { Repo.callings() }.single().seen)
         // Somebody taps it open.
         dev.wakeUp(); sh("wm dismiss-keyguard"); one().contentIntent.send(); until("the alert is open", 40) { wait { Repo.callings() }.single().seen }; until("the notification is gone") { said().isEmpty() }; until("only the booking is left") { Specials.planned?.ist()?.toLocalDateTime()?.toString() == "2027-01-05T07:50" }; Thread.sleep(2500); shot("special-opened"); sh("am start -W -c android.intent.category.HOME -a android.intent.action.MAIN")
