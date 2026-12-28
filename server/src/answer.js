@@ -23,10 +23,13 @@ export class Fail extends Error {
 export const send = (status, body) =>
   new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: HEADERS });
 
+/** What a phone is told about who said something. */
+export const sourceOf = (s) => s && { id: s.id, name: s.name, label: s.label };
+
 export const success = (now, data, from = null, fetchedAt = now) =>
   send(200, {
     ok: true, serverTime: ist(now),
-    source: from && { id: from.id, name: from.name, label: from.label },
+    source: sourceOf(from),
     fetchedAt: ist(fetchedAt), data,
   });
 

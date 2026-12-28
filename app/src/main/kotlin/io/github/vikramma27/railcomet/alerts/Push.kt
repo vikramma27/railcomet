@@ -18,6 +18,7 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import io.github.vikramma27.railcomet.data.Cloud
 import io.github.vikramma27.railcomet.data.No
 import io.github.vikramma27.railcomet.data.Ok
 import io.github.vikramma27.railcomet.data.Repo
@@ -84,7 +85,7 @@ class PushService : FirebaseMessagingService() {
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Repo.ready.await(); Repo.beat(); runCatching { Auto.inbox(applicationContext) }; runCatching { Specials.look(applicationContext) }; if (!Repo.online.value) { Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; whenBack(applicationContext, 0); return Result.success() }
-        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; health(applicationContext); return Result.success()
+        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fetchLocal() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; runCatching { Cloud.daily() }; health(applicationContext); return Result.success()
     }
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
         /** Tells the owner once a day at most when a source needs their help. */

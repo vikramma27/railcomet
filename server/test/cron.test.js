@@ -33,7 +33,7 @@ test('one day: 73 cancelled lists, 8 RailRadar looks, 1 key check, nothing at So
   const times = {};
   const note = (name, make) => [name, () => { (times[name] ??= []).push(istMinute(w.time)); return make()(); }];
   const w = world({ env: KEYS, replies: [
-    note('irctc.dev', () => json(list([row('12657')]))), note('railradar', () => json({ success: true, data: { summary: { total: 0 }, trains: [] } })), note('indianrailapi', () => json({ ResponseCode: 200 }))] });
+    note('irctc.dev', () => json(list([row('12657')]))), note('/trains/between/', () => json({ success: true, data: { from: { code: 'MSB' }, to: { code: 'TBM' }, count: 0, trains: [] } })), note('railradar', () => json({ success: true, data: { summary: { total: 0 }, trains: [] } })), note('indianrailapi', () => json({ ResponseCode: 200 }))] });
   await wholeDay(w);
   assert.equal(times['irctc.dev'].length, 73);
   assert.deepEqual([times['irctc.dev'][0], times['irctc.dev'].at(-1)], [240, 1320]);
@@ -41,7 +41,10 @@ test('one day: 73 cancelled lists, 8 RailRadar looks, 1 key check, nothing at So
   assert.equal(times.railradar.length, 8);
   assert.equal(times.indianrailapi.length, 1);
   assert.equal(w.to('indianrailways.gov.in').length, 0);
-  assert.equal(w.calls.length, 82);
+  // Collecting Chennai's local lists stops while the people still have questions left.
+  const lists = times['/trains/between/'].length;
+  assert.ok(lists >= 3 && lists <= 12, `${lists} lists`);
+  assert.equal(w.calls.length, 82 + lists);
 });
 
 test('a trigger that comes a minute or two late still does its job', async () => {

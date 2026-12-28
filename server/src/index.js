@@ -7,6 +7,7 @@ import { callSource, SourceError } from './call.js';
 import { count, hello, holder, join, spend } from './installs.js';
 import { sha256 } from './hash.js';
 import { ask } from './layers.js';
+import { book, collect } from './local.js';
 import { client, EVERYONE, pushProblem, sendTest, TOPIC } from './push.js';
 import { addDays, isDate, ist, istDate, MINUTE } from './time.js';
 import { tomtom } from './sources/index.js';
@@ -198,6 +199,9 @@ const ROUTES = [
     const r = await ctx.db.prepare("DELETE FROM files WHERE name = 'timetable' RETURNING name").first();
     return success(ctx.now(), { removed: Boolean(r) });
   }],
+  ['GET', /^\/v1\/local$/, (ctx, _, q) => book(ctx, q.get('have'))],
+  // The PC may start the collecting instead of waiting for the hour.
+  ['POST', /^\/v1\/local$/, async (ctx) => { onlyPc(ctx); return success(ctx.now(), await collect(ctx)); }],
   ['GET', /^\/v1\/between$/, (ctx, _, q) => {
     const p = { from: station(q.get('from'), 'first'), to: station(q.get('to'), 'second'), date: day(q.get('date'), ctx.now()) };
     if (p.from === p.to) throw wrong('The two stations are the same.');

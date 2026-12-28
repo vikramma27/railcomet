@@ -47,9 +47,10 @@ async function second(ctx, what, first, others, params) {
 
 /**
  * what: a key of ORDER. params: checked by the route, in a fixed order.
+ * only: the sources to choose from, when not every one of them will do.
  * A PNR question is never kept: neither the question nor the answer touches the database.
  */
-export async function ask(ctx, what, params) {
+export async function ask(ctx, what, params, only = ORDER[what]) {
   const secret = what === 'pnr';
   const key = secret ? null : keyFor(what, params);
   if (key) {
@@ -58,7 +59,7 @@ export async function ask(ctx, what, params) {
     if (hit) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
   }
   await spend(ctx);
-  let line = ORDER[what].filter((s) => !s[what].can || s[what].can(params));
+  let line = only.filter((s) => !s[what].can || s[what].can(params));
   if (what === 'schedule' || what === 'between') {
     const all = await rows(ctx.db), now = ctx.now();
     // Requests that come back every month are cheaper than credits that never do.

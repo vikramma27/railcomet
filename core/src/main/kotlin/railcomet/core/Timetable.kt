@@ -67,8 +67,8 @@ class Timetable(trains: List<Train>, val stations: StationIndex) {
 
 /** Suburban and metro times. */
 @kotlinx.serialization.Serializable data class CityLine(val id: String, val name: String, val stations: List<String> = emptyList(), val src: String? = null, val ta: String? = null, val color: String? = null)
-@kotlinx.serialization.Serializable data class CityStop(val c: String, val t: Int? = null)
-@kotlinx.serialization.Serializable data class CityService(val no: String, val line: String, val days: String = "daily", val validFrom: String? = null, val validTo: String? = null, val stops: List<CityStop> = emptyList())
+@kotlinx.serialization.Serializable data class CityStop(val c: String, val t: Int? = null, /** Worked out from the stations before and after. */ val about: Boolean = false, /** The train may run through here. */ val fast: Boolean = false)
+@kotlinx.serialization.Serializable data class CityService(val no: String, val line: String, val days: String = "daily", val validFrom: String? = null, val validTo: String? = null, val stops: List<CityStop> = emptyList(), val fast: Boolean = false)
 @kotlinx.serialization.Serializable data class Every(val line: String, val days: String = "daily", val from: Int, val to: Int, val everyMin: Int)
 @kotlinx.serialization.Serializable data class City(val lines: List<CityLine> = emptyList(), val services: List<CityService> = emptyList(), val frequency: List<Every> = emptyList(), val note: String? = null, val stations: List<Station> = emptyList()) {
     /** Holiday and temporary timetables count only on their own dates. */

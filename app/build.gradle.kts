@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.pdfbox)
     implementation(libs.tesseract)
     implementation(libs.zxing)
+    implementation(libs.play.auth)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test)

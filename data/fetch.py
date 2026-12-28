@@ -1,6 +1,8 @@
 """Download the raw sources into data/cache/ (git-ignored).
 
   python -I data/fetch.py osm     OpenStreetMap, through the public Overpass API
+  python -I data/fetch.py facilities   one of its layers by name
+  python -I data/fetch.py bus     Chennai's buses, from the open ChennaiGTFS repository
   python -I data/fetch.py tag     "Trains at a Glance" table PDFs (private use only, see README)
 
 A file that is already there is not fetched again: delete it to refresh it.
@@ -53,6 +55,20 @@ out body;""",
 relation["route"="subway"](12.7,79.9,13.4,80.4);
 node(r);
 out body;""",
+    # What is around the local stations: platforms, ways over the tracks, lifts, moving stairs, toilets, parking, buses.
+    "facilities": """[out:json][timeout:170][bbox:12.6,79.6,13.5,80.4];
+node["railway"~"^(station|halt)$"]["station"!="subway"]->.s;
+(
+ way(around.s:200)["railway"="platform"];
+ node(around.s:200)["railway"="subway_entrance"];
+ way(around.s:150)["highway"~"^(footway|steps)$"]["bridge"];
+ way(around.s:150)["highway"~"^(footway|steps)$"]["tunnel"];
+ way(around.s:150)["conveying"];
+ node(around.s:150)["highway"="elevator"];
+ nwr(around.s:200)["amenity"~"^(toilets|parking|bicycle_parking|motorcycle_parking|drinking_water)$"];
+ nwr(around.s:400)["amenity"="bus_station"];
+);
+out center tags;""",
     "suburban_routes": """[out:json][timeout:180];
 relation["route"~"^(train|railway|light_rail)$"](12.4,79.5,13.5,80.4);
 out body;""",
@@ -65,6 +81,8 @@ WIKIDATA_QUERY = """SELECT ?s ?code ?coord ?en ?ta WHERE {
   OPTIONAL { ?s rdfs:label ?en. FILTER(LANG(?en)="en") }
   OPTIONAL { ?s rdfs:label ?ta. FILTER(LANG(?ta)="ta") }
 }"""
+
+BUS = "https://github.com/ungalsoththu/ChennaiGTFS/raw/main/data/mtc-gtfs.zip"  # ODbL
 
 TAG_BASE = "https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/"
 TAG_TABLES = 97
@@ -87,6 +105,10 @@ def get(url, target, data=None):
 
 
 def main(what):
+    if what in QUERIES:
+        get(OVERPASS, OSM / f"{what}.json", urllib.parse.urlencode({"data": QUERIES[what]}).encode())
+    if what in ("bus", "all"):
+        get(BUS, CACHE / "bus" / "mtc.zip")
     if what in ("osm", "all"):
         for name, q in QUERIES.items():
             get(OVERPASS, OSM / f"{name}.json", urllib.parse.urlencode({"data": q}).encode())

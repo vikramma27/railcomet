@@ -3,6 +3,7 @@ import { callSource, SourceError, unusable } from './call.js';
 import { BadData } from './check.js';
 import { cursorNow, essence, remembered, takeIn, takeNotices, takePosts, tidy } from './events.js';
 import { forget } from './installs.js';
+import { collect } from './local.js';
 import { owe, pay } from './push.js';
 import { indianrailapi, irctcdev, railradar, srpress, xembed, xposts } from './sources/index.js';
 import { granted } from './sources/srpress.js';
@@ -169,5 +170,6 @@ export async function onClock(ctx, cron) {
     if (SWEEPS.includes(hour)) await calmly(sweep(ctx, railradar));
     else if (hour === 2) { await tidy(ctx.db, ctx.now()); await forget(ctx.db, ctx.now()); }
     else if (hour === 3) await calmly(keyCheck(ctx));
+    else await collect(ctx);
   } else if (cron === CRONS.tick) await round(ctx);
 }

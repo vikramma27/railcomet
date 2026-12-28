@@ -63,12 +63,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(saved: Bundle?) {
         super.onCreate(null); (application as App).begin(); enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0)); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false; ui = Ui(this)
-        // Tickets do not appear in the list of recent apps or in screen recordings.
-        if (!BuildConfig.DEBUG) lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { val on = ui.open && Nav.page.p in setOf(P.TICKETS, P.TICKET, P.PAPERS, P.EDIT); if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); delay(250) } } }
+        // Whoever does not want pictures of their tickets switches them off in the settings. Then tickets are also missing from the list of recent apps and from screen recordings.
+        lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.STARTED) { while (true) { if (ui.hidden()) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE); delay(250) } } }
         took = saved?.getBoolean("took") == true; lifecycleScope.launch { Repo.ready.await(); holdForTests?.await(); build(); if (!took) { took = true; handle(intent) } }
         lifecycleScope.launch { RingService.ringing.collect { r -> val on = r != null; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) } else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { ui.now = Repo.now(); delay(15_000) } } }
-        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable(); Repo.tidy() } } else Stuck() }
+        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable(); Repo.fetchLocal(); Repo.tidy() } } else Stuck() }
     }
     private fun build() {
         val font = ResourcesCompat.getFont(this, if (Lang.tamil) R.font.anek_tamil else R.font.anek_latin)!!

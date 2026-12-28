@@ -42,6 +42,6 @@ class InsideTest {
         assertEquals(40, Inside.of(k.copy(me = 1)).no); assertEquals(setOf(39), k.copy(me = 1).near); assertEquals(1, Inside.of(k.copy(me = 3)).no); assertEquals(emptySet<Int>(), k.copy(me = 3).near); assertEquals("without a place of your own, the family's", 40, Inside.of(k).no)
         val gone = Inside.of(k.copy(cancelled = true)); assertNull(gone.coach); assertEquals(Gap.CANCELLED, gone.gap)
         // Moved up by the railway: the coach counts, not the class that was paid for.
-        val up = Inside.of(Ticket("t", cls = "SL", riders = listOf(Rider(booking = "CNF/S1/40/SU", current = "CNF/B2/14/MB")), importedAt = "2026-12-28T10:00:00Z")); assertEquals("3A", up.coach!!.cls); assertEquals(14, up.no)
+        val up = Inside.of(Ticket("t", cls = "SL", riders = listOf(Rider(booking = "CNF/S1/40/SU", current = "CNF/B2/14/UB")), importedAt = "2026-12-28T10:00:00Z")); assertEquals("3A", up.coach!!.cls); assertEquals(14, up.no)
         assertEquals(Gap.NO_DETAILS, Inside.of(Ticket("t", importedAt = "2026-12-28T10:00:00Z")).gap); assertEquals(Gap.ODD_NUMBER, Inside.of(Ticket("t", cls = "SL", riders = listOf(Rider(current = "CNF/S1/99")), importedAt = "2026-12-28T10:00:00Z")).gap); assertEquals(Gap.UNSURE, Inside.of(Ticket("t", cls = "2A", riders = listOf(Rider(current = "CNF/A1/45")), importedAt = "2026-12-28T10:00:00Z")).gap) }
 }

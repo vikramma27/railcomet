@@ -31,7 +31,7 @@ import java.time.LocalDate
 /** Every screen: where its panel starts, which tab it belongs to, and how deep the camera has dived. */
 enum class P(val top: Float, val tab: Int, val level: Int, val world: Boolean = false, val main: Boolean = false) {
     HOME(.52f, 0, 0, main = true), ROUTE(.45f, 0, 1, main = true), TRAIN(.47f, 0, 2, main = true), PLATFORM(.52f, 0, 3, true, true), TICKETS(.5f, 1, 4, true, true), TICKET(.5f, 1, 4, true, true), ALARM(.5f, 0, 2, main = true), PLAN(.5f, 0, 2, main = true), LOCAL(.5f, 0, 1, main = true), ALERTS(.44f, 2, 0, main = true), ALERT(.44f, 2, 0, main = true), SEARCH(.4f, 0, 0), MORE(.3f, 3, 0, main = true),
-    SEATS(.36f, 0, 2), NEARBY(.42f, 0, 1), SPEED(.5f, 0, 2), WATCHES(.3f, 2, 0), WATCH(.24f, 2, 0), LINK(.24f, 3, 0), CHECKS(.24f, 3, 0), HELP(.24f, 3, 0), PAPERS(.24f, 1, 4), BACKUP(.24f, 3, 0), SETTINGS(.24f, 3, 0), SOURCES(.24f, 3, 0), ABOUT(.24f, 3, 0), EDIT(.2f, 1, 4), IRCTC(.24f, 1, 4), HISTORY(.24f, 2, 0), AUTO(.24f, 3, 0);
+    SEATS(.36f, 0, 2), NEARBY(.42f, 0, 1), SPEED(.5f, 0, 2), WATCHES(.3f, 2, 0), WATCH(.24f, 2, 0), LINK(.24f, 3, 0), CHECKS(.24f, 3, 0), HELP(.24f, 3, 0), PAPERS(.24f, 1, 4), BACKUP(.24f, 3, 0), SETTINGS(.24f, 3, 0), SOURCES(.24f, 3, 0), ABOUT(.24f, 3, 0), EDIT(.2f, 1, 4), IRCTC(.24f, 1, 4), HISTORY(.24f, 2, 0), AUTO(.24f, 3, 0), RUN(.45f, 0, 1), WAY(.42f, 0, 1), FARES(.3f, 0, 1), GENERAL(.3f, 0, 1), RULES(.24f, 0, 1), PAST(.24f, 1, 4);
     /** Where the five steps from the state down to a seat mean something. */
     val steps get() = main && this != MORE && this != ALERTS && this != ALERT && this != PLAN
     /** Here the list itself flies the camera along the line, so scrolling must not cover the map. */
@@ -94,8 +94,12 @@ class Ui(val act: MainActivity) {
     fun web(url: String) = runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).putExtras(Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })) }.onFailure { toast(t("No browser found on this phone.", "இந்த மொபைலில் உலாவி இல்லை.")) }
     /** The owner's own browser, on whatever page it was. Railcomet opens no page of IRCTC itself: IRCTC wants nobody to link to its site without being asked, and nothing of this app has any business there. */
     fun browser() = runCatching { act.startActivity(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_BROWSER)) }.onFailure { toast(t("No browser found on this phone.", "இந்த மொபைலில் உலாவி இல்லை.")) }
+    /** Whether the phone must refuse pictures of what it shows now. */
+    fun hidden() = open && !Repo.settings.value.shots && Nav.page.p in setOf(P.TICKETS, P.TICKET, P.PAPERS, P.EDIT, P.PAST)
+    /** The railway's own app for tickets without a reservation. It took the place of UTS on 1 March 2026. */
+    fun railOne() { if (Auto.has(act, RAILONE)) start(RAILONE) else web("https://play.google.com/store/apps/details?id=$RAILONE") }
     /** The railway's own booking apps on this phone. */
-    fun railApps(): List<Pair<String, String>> = listOf("cris.org.in.prs.ima" to t("the IRCTC app", "IRCTC ஆப்"), "org.cris.aikyam" to "RailOne").filter { Auto.has(act, it.first) }
+    fun railApps(): List<Pair<String, String>> = listOf("cris.org.in.prs.ima" to t("the IRCTC app", "IRCTC ஆப்"), RAILONE to "RailOne").filter { Auto.has(act, it.first) }
     fun start(pkg: String) { val i = act.packageManager.getLaunchIntentForPackage(pkg); if (i == null || runCatching { act.startActivity(i) }.isFailure) toast(t("That app could not be opened.", "அந்த ஆப்பைத் திறக்க முடியவில்லை.")) }
     /** Looks at what was copied last, and only when somebody taps for it. */
     fun paste() = run { val d = act.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0); val s = d?.text?.toString() ?: d?.htmlText?.let { android.text.Html.fromHtml(it, android.text.Html.FROM_HTML_MODE_LEGACY).toString() }; val u = d?.uri
@@ -142,7 +146,8 @@ class Ui(val act: MainActivity) {
         val word = when (a.kind) { Kind.CANCELLED -> t("Cancelled", "ரத்து"); Kind.PARTLY -> t("Cut short", "பகுதி ரத்து"); Kind.DELAYED -> t("${a.delayMin} min late", "${a.delayMin} நிமிடம் தாமதம்"); Kind.RESCHEDULED -> t("New time", "புதிய நேரம்"); Kind.DIVERTED -> t("Diverted", "மாற்றுப் பாதை"); Kind.REGULATED -> t("Held up", "நிறுத்தம்"); Kind.SPECIAL -> t("New special", "புதிய சிறப்பு ரயில்"); Kind.RESTORED -> t("Running again", "மீண்டும் ஓடும்"); Kind.PLATFORM -> t("Platform ${a.newTime}", "நடைமேடை ${a.newTime}"); Kind.BLOCK -> t("Line work", "பாதைப் பணி"); Kind.NOTICE -> t("Notice", "அறிவிப்பு") }
         moment = Moment(kind, a.train, word, head, if (a.train == null) "" else if (wordy) a.body.substringBefore(". ") else a.body, src, when (kind) { "cancel" -> 0xff6a5b; "late" -> 0xffb02e; else -> 0xa9d6ff }, page)
     }
-    companion object { /** Set by the phone tests so that screenshots show the finished picture. */ @Volatile var quietForTests = false
+    companion object { const val RAILONE = "org.cris.aikyam"
+        /** Set by the phone tests so that screenshots show the finished picture. */ @Volatile var quietForTests = false
         /** What the app said, noted only during the phone tests: a slow phone may have taken the words away again before a test could look. */ val said = java.util.concurrent.CopyOnWriteArrayList<String>()
         /** Words that did not fit, noted only during the phone tests. */ val cut: MutableSet<String> = java.util.Collections.synchronizedSet(LinkedHashSet()) }
 }
