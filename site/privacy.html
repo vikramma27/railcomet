@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Railcomet: privacy</title>
+<meta name="description" content="What the Railcomet app keeps on your phone, what leaves it and when, and how to delete it.">
+<meta name="theme-color" content="#070d18">
+<link rel="canonical" href="https://vikramma27.github.io/railcomet/privacy.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="site.css">
+<style>
+.paper{max-width:42rem;margin:0 auto;padding:48px 24px 72px;display:grid;gap:16px}
+.paper h1{font-size:clamp(44px,7vw,76px)}.paper h2{font-size:1.45em;font-stretch:100%;font-weight:700;line-height:1.2;letter-spacing:0;margin-top:22px}
+.paper p,.paper li{color:var(--soft)}.paper ul{list-style:disc;padding-left:1.2em;display:grid;gap:10px}.paper b{color:var(--ink)}
+</style>
+</head>
+<body>
+<main class="paper">
+  <p><a href="./">Railcomet</a></p>
+  <h1>Privacy</h1>
+  <p>Railcomet is a free, unofficial Android app by one person. It has no sign-up, no ads, no analytics and no tracking. Nothing is sold or passed on for advertising. Last changed on 29 December 2026.</p>
+
+  <h2>What stays on your phone</h2>
+  <p>Your tickets, ID copies, watch list, past journeys and settings are stored encrypted on your phone. Tickets are read from PDFs, pictures and messages on the phone itself. Booking messages and notifications are read only if you allow it, and anything that is not about a railway booking or a Southern Railway post is dropped at once.</p>
+
+  <h2>Google Drive</h2>
+  <p>Signing in with Google is optional. If you do, Railcomet asks for one permission, to keep its own hidden folder in your Drive. It cannot see any of your other files.</p>
+  <ul>
+    <li>It uses this only to save a copy of your Railcomet data and to bring it back on a new phone.</li>
+    <li>The copy is encrypted before it leaves your phone and goes straight to your own Drive. Railcomet's server and its maker never receive it.</li>
+    <li>Unless you set a password of your own, the key is kept in the same hidden folder, so anyone who can open your Google account could open the copy.</li>
+    <li>“Delete all copies in Drive” in the app removes it. You can also remove Railcomet's access in your Google account at any time.</li>
+  </ul>
+
+  <h2>What leaves your phone, and when</h2>
+  <ul>
+    <li><b>Train questions.</b> The train, stations and date you look up go to Railcomet's server, which asks railway data services.</li>
+    <li><b>A PNR.</b> When you check one, or when you have allowed the app to check a saved ticket by itself, it goes to Loko, or through Railcomet's server to irctc.dev. Both are third parties. Railcomet's server does not store it.</li>
+    <li><b>Your position.</b> It stays on your phone unless you switch on live traffic. Then it is rounded to about 100 metres and goes through Railcomet's server to TomTom, to work out when you should leave.</li>
+    <li><b>Weather.</b> Only the position of a station is sent to Open-Meteo, never yours.</li>
+    <li><b>News.</b> The app fetches Southern Railway headlines from Google News. That request says nothing about your journeys.</li>
+  </ul>
+  <p>As with any website, a service that is asked directly sees your internet address.</p>
+
+  <h2>What the server keeps</h2>
+  <p>For each phone it keeps a scrambled number that cannot be turned back into the phone, when it was last seen, how many questions it asked, and the address Google uses to deliver notifications. It keeps no name, phone number, ticket, PNR, watch list or place. Notifications only say “come and look” and carry nothing about you.</p>
+
+  <h2>Passwords</h2>
+  <p>Railcomet never asks for your IRCTC, DigiLocker or Google password. Google sign-in happens in Google's own window.</p>
+
+  <h2>Deleting everything</h2>
+  <p>Delete the copies in Drive from the app if you made any, then uninstall Railcomet. That removes everything on the phone.</p>
+
+  <h2>Questions</h2>
+  <p>Ask on <a href="https://github.com/vikramma27/railcomet/issues">GitHub</a>. Questions there are public, so please leave out ticket details.</p>
+</main>
+</body>
+</html>
