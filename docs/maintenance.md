@@ -112,16 +112,17 @@ Google will ask that every Android app comes from a verified developer. It start
 
 ## Google sign-in for the copy in Drive
 
-Free, no card. It has to be switched on once in Google's console, in the owner's own account:
+Free, no card. **Done on 29 December 2026** in the owner's Google Cloud project `Railcomet`, the one the notifications use too. To set it up again:
 
 1. Open **console.cloud.google.com** and make a project named `Railcomet`. If Google offers a paid trial, skip it.
 2. Search for **Google Drive API** and switch it on.
 3. In **Google Auth Platform** fill in the app name and your email, and choose **External**.
 4. Under **Data access** add only `https://www.googleapis.com/auth/drive.appdata`.
 5. Under **Clients** make one of type **Android**: package `io.github.vikramma27.railcomet`, SHA-1 `CD:8F:B3:B2:3E:3B:59:A6:F9:9D:CB:F1:5F:DC:89:07:BC:05:3F:E3`.
-6. Under **Audience** choose **Publish app**. While it says "Testing", only people on a list can sign in.
+6. Under **Branding** enter the website and its [privacy page](https://vikramma27.github.io/railcomet/privacy.html), and the website's domain as an authorized domain. Without them Google refuses the next step.
+7. Under **Audience** choose **Publish app**. While it says "Testing", only people on a list can sign in.
 
-Nothing has to be changed in the app, and there is no secret key. Until this is done the app says so and offers the backup file.
+Nothing has to be changed in the app, and there is no secret key. If it is ever switched off, the app says so and offers the backup file. When the app starts to send anything new anywhere, the privacy page has to say so.
 
 ## If you want to stop
 
