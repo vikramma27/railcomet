@@ -167,6 +167,33 @@ class Transit(unittest.TestCase):
                 self.assertLess(km(a, b), 7, c)
 
 
+class CityFiles(unittest.TestCase):
+    """What a local station has, and the bus routes."""
+    def setUp(self):
+        self.metro = {s["code"] for s in load(ASSETS / "metro.json")["stations"]}
+        self.local = {c for l in load(ASSETS / "suburban.json")["lines"] for c in l["stations"]} | {"MAS", "WST"}  # Central proper, and the link from Beach
+
+    def test_facilities(self):
+        f = load(ASSETS / "facilities.json")
+        self.assertGreater(len(f), 50)
+        for c, x in f.items():
+            self.assertIn(c, self.local)
+            self.assertLessEqual(set(x), {"platforms", "over", "under", "lift", "escalator", "toilets", "water", "parking", "metro", "bus"}, c)
+            self.assertTrue(1 <= x.get("platforms", 1) <= 25, c)
+            if "metro" in x:
+                self.assertIn(x["metro"], self.metro, c)
+
+    def test_buses(self):
+        b = load(ASSETS / "bus.json")
+        self.assertGreater(len(b["stops"]), 3000)
+        for s in b["stops"]:
+            name, lat, lon = s.rsplit("|", 2)
+            self.assertTrue(name.strip() and 12 < float(lat) < 14 and 79 < float(lon) < 81, s)
+        for r in b["routes"]:
+            way = [int(x) for x in r[1].split()]
+            self.assertTrue(r[0] and len(way) > 1 and max(way) < len(b["stops"]) and min(way) >= 0, r[0])
+
+
 class Files(unittest.TestCase):
     def test_sizes(self):
         size = {p.name: p.stat().st_size for p in ASSETS.glob("*.json")}

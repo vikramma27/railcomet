@@ -31,7 +31,7 @@ import java.time.LocalDate
         else item { CityTimes(ui, line, today, now) }
     }
 }
-fun lineName(l: CityLine) = when (l.id) { "south" -> t("South line", "தெற்குப் பாதை"); "west" -> t("West line", "மேற்குப் பாதை"); "north" -> t("North line", "வடக்குப் பாதை"); "mrts" -> t("MRTS, Beach to Velachery", "MRTS, கடற்கரை - வேளச்சேரி"); else -> l.ta?.takeIf { Lang.tamil } ?: l.name.substringBefore(':') }
+fun lineName(l: CityLine) = when (l.id) { "south" -> t("South line", "தெற்குப் பாதை"); "west" -> t("West line", "மேற்குப் பாதை"); "north" -> t("North line", "வடக்குப் பாதை"); "mrts" -> t("MRTS, Beach to St. Thomas Mount", "MRTS, கடற்கரை - பரங்கிமலை"); else -> l.ta?.takeIf { Lang.tamil } ?: l.name.substringBefore(':') }
 private fun Instant.minute() = ist().let { it.hour * 60 + it.minute }
 /** Where the times of the local trains come from, and what they do not know. */
 @Composable private fun LocalNote(now: Instant) = Dim(t("Times: ", "நேரங்கள்: ") + (Repo.localBy?.let { kept(it, now).trimEnd('.') + ". " } ?: "") + t("They work without internet. Between the bigger stations the time is worked out, so be there a few minutes early. On public holidays trains may follow the Sunday timetable, and this list does not know that.", "இணையம் இல்லாமலும் இயங்கும். பெரிய நிலையங்களுக்கு இடைப்பட்ட நேரங்கள் கணக்கிடப்பட்டவை; சில நிமிடங்கள் முன்பே செல்லவும். பொது விடுமுறை நாட்களில் ஞாயிறு அட்டவணை இருக்கலாம்; இந்தப் பட்டியலுக்கு அது தெரியாது."), Modifier.padding(top = 10.dp))
@@ -54,7 +54,7 @@ private fun Instant.minute() = ist().let { it.hour * 60 + it.minute }
 }
 
 /** One local train from end to end. */
-@Composable fun RunHead(pg: Page) { val s = Repo.locals.value.firstOrNull { it.no == pg.a }; NavHead(if (s == null) t("Local train ${pg.a}", "உள்ளூர் ரயில் ${pg.a}") else t("${place(s.stops.last().c)} local", "${place(s.stops.last().c)} உள்ளூர் ரயில்"), "${pg.a}" + (date(pg.b)?.let { ", ${day(it)}" } ?: "")) }
+@Composable fun RunHead(pg: Page) { val all by Repo.locals.collectAsState(); val s = all.firstOrNull { it.no == pg.a }; NavHead(if (s == null) t("Local train ${pg.a}", "உள்ளூர் ரயில் ${pg.a}") else t("${place(s.stops.last().c)} local", "${place(s.stops.last().c)} உள்ளூர் ரயில்"), "${pg.a}" + (date(pg.b)?.let { ", ${day(it)}" } ?: "")) }
 private fun date(s: String?) = s?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 @Composable fun RunBody(ui: Ui, pg: Page) {
     val all by Repo.locals.collectAsState(); val d = date(pg.b) ?: ui.now.ist().toLocalDate(); val s = remember(all, pg.a, d) { all.filter { it.no == pg.a }.let { l -> l.firstOrNull { it.days.getOrNull(d.dayOfWeek.value - 1) == '1' && l.none { o -> o.stops.size > it.stops.size && o.days == it.days } } ?: l.maxByOrNull { it.stops.size } } }
@@ -73,9 +73,11 @@ private fun date(s: String?) = s?.let { runCatching { LocalDate.parse(it) }.getO
         if (all.isEmpty()) Dim(t("The local timetable is on its way to this phone. It comes by itself with the next connection.", "உள்ளூர் அட்டவணை இந்த மொபைலுக்கு வந்துகொண்டிருக்கிறது; அடுத்த இணைப்பில் தானாக வரும்.")) else { val ends = l.map { it.end }.distinct(); if (ends.size > 1) Chips<String?>(listOf(null to t("All", "அனைத்தும்")) + ends.map { it to place(it) }, end, label = t("Towards", "நோக்கி")) { end = it }
             val g = l.filter { end == null || it.end == end }; if (g.isEmpty()) Dim(t("No local train in the next four hours.", "அடுத்த நான்கு மணி நேரத்தில் உள்ளூர் ரயில் இல்லை.")); g.take(8).forEach { CallLine(it, d, m, null) }; LocalNote(now) } }
 }
+/** The local trains of Central have a code of their own, but the station is one. */
+private fun at(c: String): Facility? = Repo.facilities[c] ?: Repo.facilities[if (c == "MASS") "MAS" else Suburb.own(Repo.city, c)]
 /** What the map shows at a station. What is missing on the map may still be there, so nothing is said about it. */
-fun facilities(c: String): List<String> { val f = Repo.facilities[Suburb.own(Repo.city, c) ?: c] ?: return emptyList(); return listOfNotNull(f.platforms?.let { t("$it platforms", "$it நடைமேடைகள்") }, if (f.over) t("footbridge", "நடை மேம்பாலம்") else null, if (f.under) t("subway", "சுரங்கப்பாதை") else null, if (f.lift) t("lift", "லிஃப்ட்") else null, if (f.escalator) t("escalator", "நகரும் படிக்கட்டு") else null, if (f.toilets) t("toilets", "கழிப்பறை") else null, if (f.water) t("drinking water", "குடிநீர்") else null, if (f.parking) t("parking", "வாகன நிறுத்துமிடம்") else null) }
-fun changes(c: String): List<String> { val f = Repo.facilities[Suburb.own(Repo.city, c) ?: c] ?: return emptyList(); return listOfNotNull(f.metro?.let { m -> Repo.metro.stations.firstOrNull { it.code == m }?.let { t("Metro: ${it.label}", "மெட்ரோ: ${it.label}") } }) + f.bus.map { t("Bus: $it", "பேருந்து: $it") } }
+fun facilities(c: String): List<String> { val f = at(c) ?: return emptyList(); return listOfNotNull(f.platforms?.let { t("$it platforms", "$it நடைமேடைகள்") }, if (f.over) t("footbridge", "நடை மேம்பாலம்") else null, if (f.under) t("subway", "சுரங்கப்பாதை") else null, if (f.lift) t("lift", "லிஃப்ட்") else null, if (f.escalator) t("escalator", "நகரும் படிக்கட்டு") else null, if (f.toilets) t("toilets", "கழிப்பறை") else null, if (f.water) t("drinking water", "குடிநீர்") else null, if (f.parking) t("parking", "வாகன நிறுத்துமிடம்") else null) }
+fun changes(c: String): List<String> { val f = at(c) ?: return emptyList(); return listOfNotNull(f.metro?.let { m -> Repo.metro.stations.firstOrNull { it.code == m }?.let { t("Metro: ${it.label}", "மெட்ரோ: ${it.label}") } }) + f.bus.map { t("Bus: $it", "பேருந்து: $it") } }
 
 // ---- A way through the city
 /** What was chosen last, kept while the app is open. */

@@ -59,6 +59,11 @@ Each entry says what was decided, by whom, and why. "Owner" is the person the ap
 - **Only the railway's own SMS sender names can change a ticket.** A message that somebody passed on can add one, marked as passed on. See `coaches.md`.
 - **A seat is drawn only when it is certain.** (Owner, 27 Dec 2026, asked that nothing about seats may go wrong.) Otherwise the app shows the railway's own words and says why nothing is drawn. See `coaches.md`.
 
+- **The square code on the ticket is read first, the printed words second.** (Owner, 28 Dec 2026: both, the more reliable one first.) The code carries the ticket's own data and is either read rightly or not at all. Reading print can mistake a letter, so a detail that does not fit is left empty and never guessed.
+- **Tesseract instead of Google's ML Kit** for the print: ML Kit sends usage figures to Google, and the PRD allows no analytics. Both readers work on the phone, without internet.
+- **The copy in Google Drive** lies in a hidden folder that only Railcomet can open, encrypted before it leaves the phone. Its random key lies beside it, so a Google sign-in is enough on a new phone. That also means that whoever can open the owner's Google account could open the copy. A password of the owner's own closes that door, and then no key is stored. (Owner, 28 Dec 2026: nobody should start from scratch.)
+- **Screenshots of tickets are allowed** unless switched off in Settings. The lock stays either way. (Owner, 28 Dec 2026.)
+
 ## Alerts that must not be missed
 
 - **A new special train looks and sounds like nothing else.** (Owner, 27 Dec 2026.) It is sold out within minutes, so it has its own sound, a drawn picture and, for the owner's own routes, the whole locked screen. The sound was made for this app (`design/special-sound.py`), so it needs no licence.
@@ -77,6 +82,12 @@ The owner asked on 27 December 2026 that the app think ahead: remind, name the r
 - **A position leaves the phone only for live traffic, and only after a yes.** It is rounded to about 100 metres and goes through the server to TomTom with nothing else beside it. Nobody keeps it.
 - **Live traffic is TomTom's free plan**, the same service the owner's other app uses: no payment card, 20,000 ways a month for both together. Its answers are never stored and its name is shown beside them.
 - **Weather is from Open-Meteo**, free for private use, licence CC BY 4.0. The server asks for the station's place, never for yours.
+- **Local times are collected by the server and handed out ready made.** (Owner, 28 Dec 2026: nobody should have to set anything up.) RailRadar lists trains between two stations, so the server asks for the ends and the bigger stations of each line, a few lists a day, and the phone works out the stops between. Those times are marked "time worked out". A train that is too quick to stop everywhere is marked "may not stop", because no list says where it stops.
+- **RailRadar's terms** allow use in one's own app and forbid resale, bulk redistribution and competing services ([terms](https://railradar.in/terms)). The lists go only to phones with a pass of this server, never into the repository or the installer.
+- **Bus routes are from ChennaiGTFS** (April 2026, ODbL). The open suburban timetable of 2025 is out of date and is not shown. The all-India timetable feed has no licence and is older than what the app has, so it is not used.
+- **`ntes-client` is not used.** It gets around the encryption and the captcha of the railway's enquiry site. The PRD forbids that, and so do the site's terms.
+- **RailOne is only opened**, never shown inside the app or filled in. It took over from UTS on 1 March 2026.
+- **Rules without an official page** (three hours for an unreserved ticket, two for a platform ticket, children's fares) are marked as press reports, in the app too.
 - **IRCTC sign-in is not stored to fetch bookings.** The PRD forbids it, and IRCTC asks for a captcha each time. Tickets come from the booking SMS, a shared mail or message, a PDF or by hand, and all of them start the same reminders.
 - **Chart times** follow the Railway Board's rule for journeys from 30 December 2025: by 20:00 the evening before for trains that start between 05:01 and 14:00, at least ten hours before for all others ([The Hitavada](https://www.thehitavada.com/Encyc/2025/12/27/now-railway-reservation-charts-to-be-ready-one-day-in-advance.html), [Oneindia](https://www.oneindia.com/india/railways-brings-relief-to-passengers-reservation-charts-to-be-released-10-hours-early-7945009.html)).
 - **Changing the boarding station** is named only as far as the rule goes: once, until 30 minutes before departure, for confirmed and RAC tickets ([DT Next](https://www.dtnext.in/news/national/railways-allow-boarding-point-change-till-30-mins-before-departure)).

@@ -104,10 +104,24 @@ Google will ask that every Android app comes from a verified developer. It start
 ## Timetables
 
 - The app keeps the timetable of every train you look up, and by itself learns the trains on the routes you watch. It asks again after a month.
-- Suburban times come from the same services and are kept a week. On public holidays they may be wrong, and the app says so.
+- On public holidays local times may be wrong, and the app says so.
 - For the trial week, run `powershell -ExecutionPolicy Bypass -File "setup\trial.ps1"` on the PC once a day. It makes a page of the collected notices to compare with the railways' own page.
 - The printed timetable is on your server, and the phones fetch it by themselves. After a new edition, build the file as [data/README.md](../data/README.md) says and run `powershell -ExecutionPolicy Bypass -File "setup\timetable.ps1"`. With `-Remove` it is taken off, and each phone drops it within a day.
-- You can also add your own timetable file in **Settings**. The format is in [contracts.md](contracts.md).
+
+- The local timetable refreshes itself on the server, and each phone asks for it once a day.
+
+## Google sign-in for the copy in Drive
+
+Free, no card. It has to be switched on once in Google's console, in the owner's own account:
+
+1. Open **console.cloud.google.com** and make a project named `Railcomet`. If Google offers a paid trial, skip it.
+2. Search for **Google Drive API** and switch it on.
+3. In **Google Auth Platform** fill in the app name and your email, and choose **External**.
+4. Under **Data access** add only `https://www.googleapis.com/auth/drive.appdata`.
+5. Under **Clients** make one of type **Android**: package `io.github.vikramma27.railcomet`, SHA-1 `CD:8F:B3:B2:3E:3B:59:A6:F9:9D:CB:F1:5F:DC:89:07:BC:05:3F:E3`.
+6. Under **Audience** choose **Publish app**. While it says "Testing", only people on a list can sign in.
+
+Nothing has to be changed in the app, and there is no secret key. Until this is done the app says so and offers the backup file.
 
 ## If you want to stop
 

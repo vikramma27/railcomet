@@ -14,10 +14,12 @@ Never commit `app/src/main/assets/rail/trains.json`, or any train time from the 
 | `lines.json` | The track between neighbouring stations | OpenStreetMap | As above |
 | `suburban.json` | Four suburban lines with their stations, no times | OpenStreetMap | As above |
 | `metro.json` | Metro lines with their stations, no times | OpenStreetMap | As above |
+| `facilities.json` | What 65 local stations have, and where to change to the metro or a bus | OpenStreetMap | As above |
+| `bus.json` | MTC bus routes and stops, no timetable | [ChennaiGTFS](https://github.com/ungalsoththu/ChennaiGTFS), April 2026 | ODbL: free to use with credit |
 | `meta.json` | Sources, dates, counts and gaps, shown in the app | Written by `build_meta.py` | |
 | `data/cache/out/trains.json` | 540 mail and express trains, **private: never in the repository or the installer; the owner's server hands it to their own phones** | [Trains at a Glance 2026](https://rb.indianrailways.gov.in/uploads/directorate/coaching/TAG_2026/How2Read.pdf) | All rights reserved: "No part of the Timetable including the Train Timings should be reproduced" without written permission |
 
-Why there are no suburban or metro times:
+Why there are no suburban or metro times in these files (the server collects the suburban ones and hands them to the phones):
 
 - Suburban: Southern Railway publishes them on its own site. This project does not read that site automatically; permission was asked and is pending. The one open copy found [dates from 2019](https://hub.tumidata.org/dataset/sub_urban_rail_chennai_as_on_20062019_chennai), and the times changed on 1 June and 1 November 2026.
 - Metro: the [terms of Chennai Metro](https://chennaimetrorail.org/terms-conditions/) do not allow its contents to be copied, stored or passed on without written permission. Nothing was taken from that site.

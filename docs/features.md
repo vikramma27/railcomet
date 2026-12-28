@@ -11,7 +11,12 @@
 | Trains between two stations | `stationsAndPairsAreFound`, `aWrongDateIsNotCalledNoConnection` (phone) | Yes |
 | Full timetable, halts, running days, distance, also offline | `aTrainIsFoundByItsNumberAndItsName`, `offlineForHoursThenBack` (phone), `TimetableTest` (rules) | Yes. Offline once a train was opened |
 | Station board | `thePlatformSaysHowSureItIs` (phone) | Yes |
-| Chennai local trains | `localTrainsAndTheMetro` (phone) | Yes, all four lines. Needs internet |
+| Chennai local trains, every train and every stop, without internet | `localTimesWithoutInternet`, `localTrainsAndTheMetro` (phone), `LocalTest` (rules), `local.test.js` (server) | Yes. The server collects all four lines, both ways, weekdays and Sundays, and the phone fetches them once a day |
+| A way through the city by local train, metro, bus and on foot | `aWayThroughTheCity` (phone), `LocalTest` (rules) | Worked out on the phone. Metro and bus times are estimates and say so |
+| Local fares and season tickets | `faresAndTickets` (phone), `LocalTest` (rules) | From the railway's printed tables of 2026 |
+| Unreserved ticket: hands over to RailOne, with a check of place and connection first | `faresAndTickets` (phone) | The button opens RailOne or its Play Store page |
+| Ticket and luggage rules with their sources | `faresAndTickets` (phone) | Read on 28 December 2026 |
+| What a station has: platforms, footbridge, lift, parking, metro and bus | `localTimesWithoutInternet` (phone), `test_data.py` | 65 local stations, from OpenStreetMap |
 | Chennai Metro | `localTrainsAndTheMetro` (phone) | Lines and stations only. Its times may not be copied, so the app opens the official page |
 | Stations nearby and directions | `stationsNearby`, `farFromEveryStation` (phone) | On the phone itself |
 
@@ -42,7 +47,10 @@
 
 | Feature | Checked by | Live |
 |---|---|---|
-| PNR status | `aPnrIsFoundHoweverItIsTyped`, `pnrCheckUpdatesAndFailsPolitely`, `lokoIsAskedFirstAndNamed` (phone) | irctc.dev answers and refuses a made-up number. Loko has not been tried live: it turns away GitHub's test phones. Never tried with a real PNR |
+| PNR status | `aPnrIsFoundHoweverItIsTyped`, `pnrCheckUpdatesAndFailsPolitely`, `lokoIsAskedFirstAndNamed` (phone) | irctc.dev answers and refuses a made-up number. Loko was confirmed by the owner with a real PNR on 28 December 2026 |
+| A ticket that is a picture, or a PDF without text | `ticketsThatArePictures` (phone), `InsideTest` (rules) | Tried with a real IRCTC ticket on the PC, never on GitHub |
+| Past journeys, same trip again, the way back | `journeysThatAreOver` (phone) | On the phone itself |
+| Pictures of tickets allowed or refused | `picturesOfTicketsAreTheOwnersChoice` (phone) | On the phone itself |
 | Seats and fares | `seatsFaresAndSharing` (phone) | Yes |
 | Tickets found in the messages already on the phone | `messagesFromBeforeTheAppWasHere`, `aMessageThePhoneKeptBack` (phone) | On the phone itself, with made-up messages in the railway's own wording |
 | Bookings from an IRCTC account: sign in there, then "Add to Railcomet", paste or PDF | `theWayFromAnIrctcAccount`, `addToRailcometFromAnyApp` (phone), `TicketsTest` (rules) | On the phone itself, with made-up lists. The real page can only be seen by signing in, so its layout is not proven |
@@ -73,7 +81,9 @@
 | Every permission from one button, and every refusal explained | `oneButtonAsksForEverything`, `refusalsAreExplained` (phone) |
 | English, Tamil, letters up to 200%, day and night, every page | `LookTest`: names for TalkBack, size of every button, words that do not fit (phone) |
 | Widget | `widgetShowsTheNextTrain` (phone) |
-| Backup | `backupBringsEverythingBack` (phone) |
+| Backup file | `backupBringsEverythingBack` (phone) |
+| Copy in the owner's own Google Drive | `driveBringsEverythingBack`, `driveWithAPasswordOfYourOwn`, `driveInTrouble` (phone, against a pretend Drive). Never tried with a real Google account |
+| Every source says how it is, and why one is resting | `nothingLooksBrokenThatIsNot` (phone) |
 | The server is watched: by GitHub, by every phone and by itself | `aSilentServerIsSaidAndItsReturnToo` (phone), `up.test.js` (server), and a pretended outage on GitHub |
 
 What no test phone can prove is listed at the end of [Edge cases and tests](edge-cases.md).

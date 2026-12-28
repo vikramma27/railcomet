@@ -42,6 +42,10 @@ All times of day are Indian Standard Time. Instants are ISO 8601 with an offset 
 ```
 `metro.json` also has `stations`, in the shape of `stations.json`. Codes that start with `CM-` or `OSM` are made up for this app and are never sent to a railway service.
 
+`facilities.json`: `{"<code>":{"platforms":3,"over":true,"under":true,"lift":true,"escalator":true,"toilets":true,"water":true,"parking":true,"metro":"CM-..","bus":["name"]}}`. Only what the map shows; a missing entry means "not known", never "not there".
+
+`bus.json`: `{"date":"2026-04","stops":["name|lat|lon"],"routes":[[name, "stop numbers", ...]]}`, built by `data/build_city.py`, which explains the figures of a route.
+
 `meta.json`: for every file its sources, licence, credit line, the date fetched, the date it applies from, record counts and known gaps. The app shows this under "Where the facts come from".
 
 ## 2. Events (server to app, and parser output)
@@ -105,6 +109,7 @@ The app finds the server's address in the app itself and, should it ever move, i
 | `PUT /v1/timetable` | Only from the owner's PC. Replaces it. The body is an array in the `trains.json` shape, at most 1.5 MB |
 | `DELETE /v1/timetable` | Only from the owner's PC. Takes it away; the phones drop it the next time they ask |
 | `GET /v1/between?from=&to=&date=` | Trains between two stations on a date. Cached 7 days |
+| `GET /v1/local?have=<version>` | The local trains of Chennai: `{"version","pairs":[{"from","to","sunday","at","source","trains":[{"no","name","dep","arr","days"}]}]}`. `pairs` is null when the phone has this version |
 | `GET /v1/seats?train=&from=&to=&date=&class=&quota=` | Seat availability |
 | `GET /v1/fare?train=&from=&to=&class=&quota=` | Fare |
 | `POST /v1/way` `{"from":[lat,lon],"to":[lat,lon],"till":null}` | How long the way takes by road, measured by TomTom. `till` asks for the way that arrives by then. Never logged, stored or cached. `not_configured` without a key |

@@ -189,6 +189,17 @@ Every situation in the product document has a designed state and a test. Tests e
 | The railway's own message lacks a part | The ticket is kept and says what to fill in. A half message from anybody else is not | `aRailwayMessageWithAPartMissingIsKeptAndAPrivateOneIsNot` (phone) |
 | An old backup is restored on a phone that knows more by now | Nothing newer is undone, and no journey starts to be followed by itself | `anOldBackupUndoesNothing` (phone) |
 
+### Tickets that are pictures, and the copy in Drive
+
+| Case | What happens | Test |
+|---|---|---|
+| A PDF without text, a photo, a turned or small picture | The square code is read first, then the print | `ticketsThatArePictures` (phone) |
+| Seat, berth, coach and status in every mixture | Your own place lights up only when coach, number and plan agree; otherwise the app says what is missing | `InsideTest` (rules) |
+| The printed berth word contradicts the number | Nothing is lit | `printedWordWinsAndAContradictionDrawsNothing` (rules) |
+| A new phone finds an older copy | Nothing is saved over it until the owner chooses | `driveBringsEverythingBack` (phone) |
+| Wrong or forgotten password, damaged copy, no copy | Said in words; nothing on the phone changes | `driveWithAPasswordOfYourOwn`, `driveInTrouble` (phone) |
+| No connection, Drive full, signed out, Google does not know the app | Said in words. The older copy and the time it was made stay | `driveInTrouble` (phone) |
+
 ## Before a journey
 
 | Situation | What Railcomet does | Test |
@@ -240,10 +251,24 @@ Every situation in the product document has a designed state and a test. Tests e
 | Loko turns the phone away, is slow, or answers in another form or about another ticket | Nothing of it is shown. The question goes to irctc.dev | `nothingOddIsShown` (rules), `lokoIsAskedFirstAndNamed` (phone) |
 | A seat came from Loko | "Train data by Loko" stands on every page that shows it and opens its website; a reminder says so too | `lokoIsAskedFirstAndNamed` (phone) |
 
+### Local trains
+
+| Case | What happens | Test |
+|---|---|---|
+| No internet, or the server is down | The saved timetable is shown with its age | `localTimesWithoutInternet` (phone) |
+| The server has only half the lists | The better timetable on the phone stays | `localTimesWithoutInternet` (phone) |
+| A train runs on after midnight, also across two lists | It counts for the evening it began | `afterMidnightTheLastTrainStillCounts`, `theOrderOfTheListsDoesNotMatter` (rules) |
+| Sundays, and trains that skip Saturdays | They have times of their own | `sundaysHaveTimesOfTheirOwn`, `aTrainThatRunsOnFewerDays` (rules) |
+| A train too quick to stop everywhere | "Fast train, may not stop" at the stations in between | `aQuickTrainPromisesNothingInBetween` (rules) |
+| Trains from Chennai Beach to the west and north | They go by Royapuram and never show Central | `trainsFromTheBeachMissCentral` (rules) |
+| A distance at the edge of a fare step | Both fares are shown | `fares` (rules) |
+| Two stations with the same name chosen, or none in the city | Said in words | `faresAndTickets` (phone) |
+
 ## What a test phone cannot prove
 
 - Real masts along the line, real GPS inside a coach, and how loud each phone's alarm is.
 - How Samsung, Oppo and Poco treat apps in the background. The page "Will alerts reach me?" gives the steps for each brand and sends a test alert.
+- Google sign-in with a real account. The tests use a pretend Drive.
 - How Play Protect treats the downloaded app on a real phone in India. The setup guide has a way in by USB cable.
 - What happens when Android closes the app at the very moment you choose a file in its file picker. The app then opens as usual and you choose the file again.
 - How soon a real notice arrives. That is what the trial week measures.
