@@ -37,8 +37,9 @@ object Suburb {
         for ((sunday, pairs) in book.pairs.orEmpty().groupBy { it.sunday }) {
             // Times after midnight stay after midnight: 24:10 follows 23:50.
             val seen = LinkedHashMap<String, MutableMap<String, Int>>(); val days = HashMap<String, String?>()
-            for (p in pairs) for (r in p.trains) { val d = r.dep ?: continue; val a = r.arr ?: continue; if (!local(r.no) || a <= d || a - d > 240) continue; seen.getOrPut(r.no) { LinkedHashMap() }.let { m -> put(m, p.from, d); put(m, p.to, a) }; days[r.no] = r.days }
-            for ((no, m) in seen) { val on = both(days[no], if (sunday) SUN else WEEK); if ('1' !in on) continue; build(no, m, on, city, all)?.let { out += it } }
+            // Arrivals first, then departures: where one list ends and the next begins, the time the train leaves is the one that counts.
+            for (leaves in listOf(false, true)) for (p in pairs) for (r in p.trains) { val d = r.dep ?: continue; val a = r.arr ?: continue; if (!local(r.no) || a <= d || a - d > 240) continue; seen.getOrPut(r.no) { LinkedHashMap() }.let { m -> if (leaves) put(m, p.from, d) else put(m, p.to, a) }; days[r.no] = r.days }
+            for ((no, m0) in seen) { /* No local train is under way for half a day, so an early time beside a late one belongs to the next day. */ val m = if (m0.values.max() - m0.values.min() > 720) m0.mapValues { (_, t) -> if (t < 720) t + 1440 else t } else m0; val on = both(days[no], if (sunday) SUN else WEEK); if ('1' !in on) continue; build(no, m, on, city, all)?.let { out += it } }
         }
         return out.groupBy { listOf(it.no, it.line, it.stops) }.values.map { l -> if (l.size == 1) l[0] else l[0].copy(days = String(CharArray(7) { i -> if (l.any { it.days[i] == '1' }) '1' else '0' })) }
     }
