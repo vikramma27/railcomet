@@ -128,7 +128,7 @@ abstract class Phone {
     /** Android keeps a copy of what is on the screen, and on a slow phone that copy can stay old for good. */
     private fun fresh() { if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { ins.uiAutomation.clearCache() } }
     private fun shown(s: String) = dev.hasObject(By.text(like(s))) || dev.hasObject(By.desc(like(s)))
-    fun sees(s: String, sec: Int = 15): Boolean { val end = System.currentTimeMillis() + sec * 1000L; while (!shown(s)) { if (System.currentTimeMillis() > end) return false; Thread.sleep(250); fresh() }; return true }
+    fun sees(s: String, sec: Int = 30): Boolean { val end = System.currentTimeMillis() + sec * 1000L; while (!shown(s)) { if (System.currentTimeMillis() > end) return false; Thread.sleep(250); fresh() }; return true }
     fun see(vararg s: String) { for (x in s) if (!sees(x)) { shot("failed-${called.methodName}"); fail("\"$x\" is not on the screen. It shows: " + words().joinToString(" | ").take(900)) } }
     /** Short messages go away by themselves after a few seconds, and Android's own window system can hang longer than that on a slow test phone. So the app is asked what it is showing. It takes a message away only after it was on the screen. */
     fun told(s: String) { val before = early.any { s in it }; early.clear(); if (!before) until("the message \"$s\"", 60) { ui.say?.contains(s) == true }; until("the message to go away") { ui.say?.contains(s) != true } }

@@ -3,13 +3,15 @@
 set -u
 PKG=io.github.vikramma27.railcomet; OUT=phone-out; mkdir -p $OUT; BAD=0
 clock() { adb root >/dev/null 2>&1; adb wait-for-device; adb shell settings put global auto_time 0; adb shell settings put global auto_time_zone 0; adb shell setprop persist.sys.timezone Asia/Kolkata; adb shell cmd alarm set-timezone Asia/Kolkata >/dev/null 2>&1; at 1799062200; adb shell date; }
+# Now and then Android has already asked the network for the time and sets it a little later, after "auto_time 0". So the date is looked at once more right before the tests.
+still() { local n; n=$(adb shell date +%s | tr -d '\r'); [ "${n:-0}" -ge 1799062200 ] && return 0; echo "Android had put its own date back"; clock; }
 # Right after "adb root" the phone may still refuse a new time. The tests are worth nothing on another day, so it is asked until it has taken it.
 at() { for i in $(seq 1 20); do adb shell date @$1 >/dev/null 2>&1; n=$(adb shell date +%s | tr -d '\r'); [ "${n:-0}" -ge "$1" ] && [ "${n:-0}" -lt $(($1 + 60)) ] && return 0; sleep 2; adb root >/dev/null 2>&1; adb wait-for-device; done; echo "The phone does not take the test's date"; exit 1; }
 # run <name> <class>: one round of tests; fails unless Android says OK. If a test takes the app down, the tests after it still run.
 run() {
   local f="$OUT/$1.txt" skip="" again=0 t; : > "$f"
   while :; do
-    timeout 1500 adb shell am instrument -w -r -e class "$2" ${SHARD:-} ${skip:+-e notClass "$skip"} "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | stdbuf -oL tr -d '\r' > "$f.now"; cat "$f.now" >> "$f"
+    still; timeout 1500 adb shell am instrument -w -r -e class "$2" ${SHARD:-} ${skip:+-e notClass "$skip"} "$PKG.test/androidx.test.runner.AndroidJUnitRunner" | stdbuf -oL tr -d '\r' > "$f.now"; cat "$f.now" >> "$f"
     grep -qE "Process crashed|INSTRUMENTATION_FAILED|INSTRUMENTATION_ABORTED" "$f.now" || break
     t=$(sed -n 's/^INSTRUMENTATION_STATUS: test=//p' "$f.now" | awk '!s[$0]++' | sed "s/^/$2#/" | paste -sd, -); again=$((again+1)); [ -n "$t" ] && [ $again -lt 9 ] || break; skip="${skip:+$skip,}$t"
   done
