@@ -103,8 +103,10 @@ class UseTest : Phone() {
     }
     /** The app is closed and nobody looks. The phone wakes up by itself, asks once, and says it. */
     @Test fun theAnnouncedPlatformComesByItself() {
-        val m = Repo.now().ist().let { it.hour * 60 + it.minute } + 50; keep(Train("16101", "Evening Test Express", "EXP", "1111111", listOf("SL"), stops = listOf(Stop("MS", null, m, 0.0), Stop("VM", m + 150, m + 155, 159.0), Stop("MDU", m + 470, null, 493.0)))); fun names(p: String, said: Boolean) { Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("16101", schDep = Made.ist(m).toString(), platform = p, platformConfirmed = said)))) }
-        fun asked() = Fake.asked.count { it == "/v1/board/MS?track=1" }; fun word() = notes().firstOrNull { "platform" in title(it.id).orEmpty() }?.let { title(it.id).orEmpty() + ". " + big(it.id).orEmpty() }.orEmpty()
+        val m = Repo.now().ist().let { it.hour * 60 + it.minute } + 50; keep(Train("16101", "Evening Test Express", "EXP", "1111111", listOf("SL"), stops = listOf(Stop("MS", null, m, 0.0), Stop("VM", m + 150, m + 155, 159.0), Stop("MDU", m + 470, null, 493.0))))
+        fun names(p: String, said: Boolean) { Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("16101", schDep = Made.ist(m).toString(), platform = p, platformConfirmed = said)))) }
+        fun asked() = Fake.asked.count { it == "/v1/board/MS?track=1" }
+        fun word() = notes().firstOrNull { "platform" in title(it.id).orEmpty() }?.let { title(it.id).orEmpty() + ". " + big(it.id).orEmpty() }.orEmpty()
         names("4", false); wait { Repo.set { it.copy(ahead = false) }; Repo.saveTicket(night.copy(train = "16101", trainName = "Evening Test Express")) }; until("the ticket") { Repo.tickets.value.size == 1 }; wait { io.github.vikramma27.railcomet.trip.Planner.look(ctx) }; until("the first question") { asked() == 1 }; assertEquals("only expected, so nothing is said", "", word()); assertEquals("the next question", Made.ist(m - 45), io.github.vikramma27.railcomet.trip.Planner.planned)
         names("6", true); Fake.skew += 330; wait { Repo.checkHealth(); Repo.forget(); io.github.vikramma27.railcomet.trip.Planner.look(ctx) }; until("the announcement") { "now platform 6" in word() }; assertEquals(2, asked()); wait { Repo.forget(); io.github.vikramma27.railcomet.trip.Planner.look(ctx) }; assertEquals("nothing is wasted", 2, asked()); assertEquals("once more for a late change", Made.ist(m - 30), io.github.vikramma27.railcomet.trip.Planner.planned)
     }
