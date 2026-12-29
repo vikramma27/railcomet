@@ -35,6 +35,18 @@ class Server(base: String, internal val token: String) {
     suspend fun <T> post(path: String, body: JsonObject, type: KSerializer<T>) = call("POST", path, body, type)
     suspend fun delete(path: String) = call("DELETE", path, null, JsonElement.serializer())
 
+    /** A picture of a post, which the server passes on as it is. */
+    suspend fun picture(path: String): Got<ByteArray> = withContext(Dispatchers.IO) {
+        try {
+            val c = URL(base + path).openConnection() as HttpURLConnection
+            try {
+                c.connectTimeout = 12_000; c.readTimeout = 25_000; c.instanceFollowRedirects = false; c.useCaches = false; c.setRequestProperty("Authorization", "Bearer $token"); val code = c.responseCode
+                if (code == 200 && c.contentType.orEmpty().startsWith("image/")) { val b = c.inputStream.use { i -> val o = java.io.ByteArrayOutputStream(); val part = ByteArray(32_768); while (o.size() <= 8_000_000) { val n = i.read(part); if (n < 0) break; o.write(part, 0, n) }; o.toByteArray() }; if (b.size <= 8_000_000) Ok(Kept(b, Source("server", "", Label.THIRD_PARTY), Instant.now().toString()), null) else No("not_found", "") }
+                else No(if (code == 401) "key" else if (code == 404 || code == 400) "not_found" else "down", t("The picture could not be fetched.", "படத்தைப் பெற முடியவில்லை."))
+            } finally { c.disconnect() }
+        } catch (e: java.io.IOException) { lost(e) }
+    }
+
     private suspend fun <T> call(method: String, path: String, body: JsonObject?, type: KSerializer<T>): Got<T> = withContext(Dispatchers.IO) {
         try {
             val c = URL(base + path).openConnection() as HttpURLConnection

@@ -92,7 +92,20 @@ class EdgeTest : Phone() {
         Fake.mode = "ok"; Thread.sleep(2300); wait { Repo.sync() }; until("the alert") { notes().size == 1 }; val left: Int = wait { Repo.db.items().count("later") }; assertEquals("nothing is left waiting", 0, left)
     }
     @Test fun wrongClockUsesTheServersTime() { Fake.skew = 2 * 3600; keep(); wait { Repo.checkHealth() }; assertEquals(19, Repo.now().ist().hour); open(); go(P.CHECKS); see("clock is wrong"); shot("edge-clock") }
-    @Test fun usedUpAllowanceSaysSo() { keep(); wait { Repo.remember { it.copy(autoDay = Repo.now().ist().toLocalDate().toString(), autoUsed = Repo.AUTO) }; Repo.saveWatch(Watch("t", WatchType.TRAIN, "12635")); Repo.checkWatched() }; assertTrue(Repo.memory.value.autoFull); assertTrue(Fake.asked.none { it.startsWith("/v1/live") }); open(); go(P.CHECKS); see("free checks are used up"); shot("edge-quota") }
+/** Only when the free services have nothing left is that said, and it goes away again. When it is merely early for another look, nobody is bothered. */
+    @Test fun usedUpAllowanceSaysSo() {
+        Fake.skew = Instant.now().ist().toLocalDate().atTime(12, 0).atZone(IST).toEpochSecond() - Instant.now().epochSecond; keep(); wait { Repo.sync(); Repo.saveWatch(Watch("t", WatchType.STATION, station = "MDU")) }; Fake.mode = "paced"; Fake.asked.clear(); wait { Repo.checkWatched() }
+        assertEquals(1, Fake.asked.count { it == "/v1/board/MDU?auto=1" }); assertFalse(Repo.memory.value.dry); assertEquals(0, Repo.memory.value.autoUsed); Fake.mode = "quota"; wait { Repo.forget(); Repo.checkWatched() }; assertTrue(Repo.memory.value.dry); open(); go(P.CHECKS); see("used up until midnight", "special trains still arrive"); shot("edge-quota")
+        Fake.mode = "ok"; Fake.boards = mapOf("MDU" to Board("MDU", emptyList())); wait { Repo.forget(); Repo.checkWatched() }; assertFalse(Repo.memory.value.dry); not("used up until midnight")
+    }
+    /** The notice about unused apps names the switch as this phone calls it, and the page opens with that very switch in view. */
+    @Test fun theSwitchForUnusedAppsIsShown() {
+        val me = ctx.packageName; sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED allow"); try {
+            val name = Unused.label(ctx); assertNotNull("the phone's own word for it", name); open(); go(P.CHECKS); find("Android may switch this app off"); tap("Android may switch this app off"); val yes = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.res("android", "button1")), 15_000); assertNotNull(yes); shot("unused-guide"); yes!!.click()
+            val row = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.text(name!!)), 20_000); Thread.sleep(1500); shot("unused-page"); assertNotNull("the switch is on the screen without scrolling", row); assertTrue(dev.currentPackageName, "settings" in dev.currentPackageName)
+            sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore"); dev.pressBack(); until("the notice is gone") { Notify.problems(ctx).none { it.fix == Notify.Fix.UNUSED } }; Thread.sleep(1500); not("Android may switch this app off")
+        } finally { sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED default") }
+    }
     @Test fun repeatedQuestionsAreAskedOnce() { keep(); Fake.lives = mapOf("12635" to Made.live()); wait { repeat(5) { Repo.live("12635") } }; assertEquals(1, Fake.asked.count { it.startsWith("/v1/live/12635") }) }
     @Test fun longSilenceFromTheServerShows() { wait { Repo.remember { it.copy(contact = Instant.now().minusSeconds(9 * 3600).toString()) } }; Fake.mode = "dead"; open(); go(P.CHECKS); see("9 hours"); shot("edge-silence") }
     /** Nobody pairs, types or scans anything: a new phone is let in by itself, a pass that has run out is renewed on the way, and a refusal is said once instead of being asked for again and again. */

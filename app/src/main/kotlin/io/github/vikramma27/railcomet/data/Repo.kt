@@ -13,6 +13,7 @@ import io.github.vikramma27.railcomet.widget.NextTrain
 import io.github.vikramma27.railcomet.trip.Journeys
 import io.github.vikramma27.railcomet.trip.Pass
 import io.github.vikramma27.railcomet.trip.Planner
+import io.github.vikramma27.railcomet.trip.Scan
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import railcomet.core.*
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
@@ -48,7 +50,7 @@ import java.util.UUID
 /** What the app remembers about its own work. */
 @Serializable data class Memory(
     val cursor: String? = null, /** The day the owner was last told that a source needs them. */ val care: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
-    val autoDay: String? = null, val autoUsed: Int = 0, val autoFull: Boolean = false, /** What this phone listens to for news, when it is not sent messages of its own. */ val topic: String? = null, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
+    val autoDay: String? = null, val autoUsed: Int = 0, /** The free services really had nothing left for looks that the app takes by itself. */ val dry: Boolean = false, /** The posts that were here already were looked through for pictures. */ val pictured: Boolean = false, /** What this phone listens to for news, when it is not sent messages of its own. */ val topic: String? = null, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
     /** The edition of the private timetable on this phone, and when the server was last asked about it. */ val table: String? = null, val tableAt: String? = null, /** The same for the local trains. */ val local: String? = null, val localAt: String? = null,
     /** When a booking message last became a ticket, and when a post by the railway was last read. */ val smsAt: String? = null, val postAt: String? = null,
     /** Saved data had to be given up. Kept until the owner has read it, because it may happen while nobody is looking. */ val lost: Boolean = false,
@@ -282,8 +284,9 @@ object Repo {
         return ask(path, s).also { askLock.withLock { asked[path] = System.currentTimeMillis() to it; if (asked.size > 60) asked.clear() } }
     }
 
-    suspend fun live(no: String, start: LocalDate? = null): Got<Live> {
-        val r = soon("/v1/live/$no" + (start?.let { "?date=$it" } ?: ""), Live.serializer(), 60)
+    /** [auto]: a look the app takes by itself. The server spreads those over the day and answers "paced" when it is too early for another one. */
+    suspend fun live(no: String, start: LocalDate? = null, auto: Boolean = false): Got<Live> {
+        val r = soon("/v1/live/$no" + listOfNotNull(start?.let { "date=$it" }, if (auto) "auto=1" else null).joinToString("&").let { if (it.isEmpty()) it else "?$it" }, Live.serializer(), 60)
         if (r is Ok) { lives.value = lives.value + (no to r.kept); put("live", no, Kept.serializer(Live.serializer()), r.kept); heard(no, r.kept); take(listOfNotNull(LiveEvents.of(r.kept))); tracks(no, null) }; return r
     }
     /** From the phone first, then the server. A fetched timetable is kept so it works offline. */
@@ -339,7 +342,7 @@ object Repo {
     fun source(x: Train) = when (x.src?.substringBefore(':')) { "railradar" -> Source("railradar", "RailRadar", Label.THIRD_PARTY); "railcore" -> Source("railcore", "RailCore", Label.THIRD_PARTY); "irctcdev" -> Source("irctcdev", "irctc.dev", Label.THIRD_PARTY); else -> Timetable.edition(x)?.let { Source("tag$it", "Trains at a Glance $it", Label.OFFICIAL) } ?: Source("import", t("Your own file", "உங்கள் கோப்பு"), Label.UNCONFIRMED) }
     suspend fun between(a: String, b: String, d: LocalDate): Got<Legs> { val key = "$a|$b|$d"; val r = soon("/v1/between?from=$a&to=$b&date=$d", Legs.serializer(), 3600); if (r is Ok) put("legs", key, Kept.serializer(Legs.serializer()), r.kept) else read("legs", key, Kept.serializer(Legs.serializer()))?.let { return Ok(it) }
         if (r !is Ok) { val own = tt.between(a, b, d); if (own.isNotEmpty()) return Ok(Kept(Legs(own.map { h -> Leg(h.train.no, h.train.name, h.train.type, a, b, h.depToday, h.depToday + h.minutes, h.train.days, h.train.classes) }), source(own[0].train), Instant.EPOCH.toString())) }; return r }
-    suspend fun board(c: String): Got<Board> { val r = soon("/v1/board/$c", Board.serializer(), 90); if (r is Ok) { put("board", c, Kept.serializer(Board.serializer()), r.kept); seenAt(c, r.kept.data); boards.value = boards.value + (c to r.kept); take(LiveEvents.of(r.kept, tt)); tracks(null, c) } else read("board", c, Kept.serializer(Board.serializer()))?.let { boards.value = boards.value + (c to it); return Ok(it) }; return r }
+    suspend fun board(c: String, auto: Boolean = false): Got<Board> { val r = soon("/v1/board/$c" + if (auto) "?auto=1" else "", Board.serializer(), 90); if (r is Ok) { put("board", c, Kept.serializer(Board.serializer()), r.kept); seenAt(c, r.kept.data); boards.value = boards.value + (c to r.kept); take(LiveEvents.of(r.kept, tt)); tracks(null, c) } else read("board", c, Kept.serializer(Board.serializer()))?.let { boards.value = boards.value + (c to it); if (!auto) return Ok(it) }; return r }
     /** The last board of each station that was looked at. */
     val boards = MutableStateFlow<Map<String, Kept<Board>>>(emptyMap())
     /** The platform of a train at one of its stops, from everything that is known. */
@@ -447,11 +450,51 @@ object Repo {
         ready.await(); if (!reachable) return outside; busy.value = true
         try { return syncLock.withLock {
             val round = fresh.get(); var c = memory.value.cursor; var last: Got<EventPage>; var rounds = 0; val all = ArrayList<RailEvent>()
-            do { last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events.flatMap { notices.read(it) }; c = p.cursor; remember { it.copy(contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
+            do { last = ask("/v1/events" + (c?.let { "?since=$it" } ?: ""), EventPage.serializer()); val p = (last as? Ok)?.kept?.data; if (p != null) { all += p.events.flatMap { words(it) }; c = p.cursor; remember { it.copy(contact = Instant.now().toString(), say = null) } } else remember { it.copy(say = (last as No).say) } } while (p != null && p.events.size >= 200 && ++rounds < 20)
             // Marked as read only after the alerts are out. If Android stops the app before that, the same notices come again.
             weigh(all) { remember { if (fresh.get() == round) it.copy(cursor = c) else it } }; pulse(last); last
-        } } finally { busy.value = false }
+        }.also { if (why == "app") scope.launch { look() } else look() } } finally { busy.value = false }
     }
+
+    // ---- What stands only in the pictures of a post
+    /** A post whose picture is still to be read. */
+    @Serializable private data class Unseen(val e: RailEvent, val tries: Int = 0)
+    private val lookLock = Mutex(); private val reader by lazy { PictureReader(stations) }
+    /** What a notice says in words. One with a picture that may say more is first written down, and [look] tells it together with its picture. */
+    private suspend fun words(e: RailEvent): List<RailEvent> {
+        if (!notices.wants(e)) return notices.read(e); val s = read("seen", e.id, Seen.serializer()); if (s != null || e.at.isBefore(now().minusSeconds(10 * 86_400L))) return notices.read(e, s)
+        if (items.get("unseen", e.id) == null) put("unseen", e.id, Unseen.serializer(), Unseen(e)); return emptyList()
+    }
+    /**
+     * Reads the pictures that are still waiting, the newest first, on this phone. Nobody waits longer than [limit] ms for an alert: after that
+     * the words are told alone and the picture follows. What was read is kept, so a phone that stops the app in the middle goes on where it was.
+     */
+    suspend fun look(limit: Long = 40_000) {
+        ready.await(); if (!lookLock.tryLock()) return; var more = false
+        try {
+            val end = System.currentTimeMillis() + limit; val done = HashSet<String>(); val out = ArrayList<RailEvent>(); val after = ArrayList<suspend () -> Unit>()
+            while (true) {
+                val x = list("unseen", Unseen.serializer()).filter { it.e.id !in done }.maxByOrNull { it.e.at } ?: break; done += x.e.id; val late = System.currentTimeMillis() > end; val r = if (late) null else seen(x.e); val s = (r as? Ok)?.kept?.data
+                if (s != null) put("seen", x.e.id, Seen.serializer(), s); out += notices.read(x.e, s); val no = r as? No
+                if (s != null || no?.kind == "not_found" || x.tries >= 5 || x.e.at.isBefore(now().minusSeconds(3 * 86_400L))) after += { items.drop("unseen", x.e.id) } else { if (late) more = true; if (no != null && !no.offline) after += { put("unseen", x.e.id, Unseen.serializer(), x.copy(tries = x.tries + 1)) } }
+            }
+            if (out.isNotEmpty()) syncLock.withLock { weigh(out) { after.forEach { it() }; items.older("seen", System.currentTimeMillis() - 60L * 86_400_000) } }
+        } finally { lookLock.unlock() }
+        if (more) scope.launch { look(120_000) }
+    }
+    private suspend fun seen(e: RailEvent): Got<Seen> {
+        val all = ArrayList<List<List<Ink>>>(); for (i in e.pics.indices) { val r = picture("${e.id}/$i"); if (r is No) { if (r.kind == "not_found") continue; return r }
+            all += Scan.looks(app, (r as Ok).kept.data) { l -> (l.size == 2 && l.none { q -> q.any { w -> Regex("\\d{5}").containsMatchIn(w.s) } }) || (l.size > 1 && reader.read(listOf(l), e.at).enough) } ?: return No("bad_data", "") }
+        return if (all.isEmpty()) No("not_found", "") else Ok(Kept(reader.read(all, e.at), e.source, Instant.now().toString()), null)
+    }
+    /** A picture of a post: from this phone, or from the server. X never learns who looks at it. */
+    suspend fun picture(p: String): Got<ByteArray> {
+        if (!Regex("[A-Za-z0-9-]{1,80}/[0-3]").matches(p)) return No("not_found", ""); val f = File(File(app.cacheDir, "pics").apply { mkdirs() }, p.replace('/', '-'))
+        withContext(Dispatchers.IO) { runCatching { f.takeIf { it.length() > 0 }?.readBytes() }.getOrNull() }?.let { return Ok(Kept(it, Source("server", "", Label.THIRD_PARTY), Instant.now().toString()), null) }
+        val r = reach { it.picture("/v1/pic/$p") }; if (r is Ok) withContext(Dispatchers.IO) { runCatching { val n = File(f.path + ".new"); n.writeBytes(r.kept.data); n.renameTo(f); f.parentFile?.listFiles()?.sortedByDescending { it.lastModified() }?.drop(30)?.forEach { it.delete() } } }; return r
+    }
+    /** The first start of a version that reads pictures: the posts of the last days are gone through once more. */
+    suspend fun firstPictures() { ready.await(); if (memory.value.pictured) return; if (memory.value.cursor != null) lookAgain(); remember { it.copy(pictured = true) } }
     /** The phone watches the server too. What says nothing about the server, such as no internet or a wrong date, changes nothing. */
     private suspend fun pulse(r: Got<EventPage>) {
         val f = when (r) { is Ok -> Watchman.judge(r.kept.data.looked, r.kept.data.posts, r.server ?: now()); is No -> when (r.kind) { "quota" -> Fault.SPENT; "offline", "down", "bad_data" -> if (online.value && Join.internet()) Fault.SILENT else return; else -> return } }
@@ -502,20 +545,23 @@ object Repo {
     }
 
     // ---- Watched trains, checked from the phone within the free allowance
-    const val AUTO = 14
+    /** Only a brake for the case that something goes wrong. The server knows what the free services still give, and spreads it over the day. */
+    const val AUTO = 100
     /** Asks about the most important watched trains that are due now. Returns how many questions it used. */
     suspend fun checkWatched(limit: Int = 2): Int {
-        ready.await(); if (!reachable || !online.value) return 0; val today = now().ist().toLocalDate().toString(); if (memory.value.autoDay != today) remember { it.copy(autoDay = today, autoUsed = 0, autoFull = false) }
+        ready.await(); if (!reachable || !online.value) return 0; val today = now().ist().toLocalDate().toString(); if (memory.value.autoDay != today) remember { it.copy(autoDay = today, autoUsed = 0, dry = false) }
         var used = 0; val now = now(); fun old(at: String?) = (instant(at)?.let { now.epochSecond - it.epochSecond } ?: Long.MAX_VALUE) > 40 * 60
         val done = HashSet<String>()
         // A journey that is on comes first: its alarm depends on the lateness. In the last hour before boarding, the platform matters most.
         for ((no, start, c) in runs().distinct()) { if (used >= limit || memory.value.autoUsed + used >= AUTO) break; val x = tt.train(no) ?: continue; val s = statusOf(x, start, now); val due = c?.let { s.expected(it) ?: x.stop(it)?.let { q -> s.time(q) } } ?: continue
             if (s.phase != Phase.OFF && due.epochSecond - now.epochSecond in -300L..3600L && (boards.value[c]?.let { now.epochSecond - it.time.epochSecond } ?: Long.MAX_VALUE) > 840 && done.add(c)) { board(c); used++ } }
         for ((no, start) in runs().map { it.first to it.second }.distinct()) { if (used >= limit || memory.value.autoUsed + used >= AUTO) break; val x = tt.train(no) ?: continue; val s = statusOf(x, start, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }
+        // Whatever is only watched uses what the free services can spare. "Paced" means a little later; only "quota" means that there is nothing left.
+        var enough = false; suspend fun said(r: Got<*>) { val k = (r as? No)?.kind; if (k != "paced") used++; if (k == "paced" || k == "quota") enough = true; val dry = if (k == "quota") true else if (r is Ok) false else memory.value.dry; if (dry != memory.value.dry) remember { it.copy(dry = dry) } }
         for (w in watches.value.filter { !it.muted && it.type != WatchType.SPECIALS }.sortedByDescending { it.pinned }) {
-            if (used >= limit) break; if (memory.value.autoUsed + used >= AUTO) { if (!memory.value.autoFull) remember { it.copy(autoFull = true) }; break }
-            if (w.type == WatchType.TRAIN) { if (memory.value.unknown[w.train] == today) continue; val x = tt.train(w.train) ?: (schedule(w.train!!) as? Ok)?.kept?.data ?: continue; val s = statusOf(x, null, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) { live(x.no, s.start); used++ } }
-            else { val c = (if (w.type == WatchType.ROUTE) w.from else w.station) ?: continue; val h = now.ist().hour; if (h in 4..23 && done.add(c) && old(items.get("board", c)?.let { Instant.ofEpochMilli(it.at).toString() })) { board(c); used++ } }
+            if (used >= limit || memory.value.autoUsed + used >= AUTO || enough) break
+            if (w.type == WatchType.TRAIN) { if (memory.value.unknown[w.train] == today) continue; val x = tt.train(w.train) ?: (schedule(w.train!!) as? Ok)?.kept?.data ?: continue; val s = statusOf(x, null, now); val leave = s.time(x.stops.first())?.let { (it.epochSecond - now.epochSecond) / 60 } ?: 0; if ((s.phase == Phase.ON || (s.phase == Phase.WAIT && leave in 0..90)) && old(lives.value[x.no]?.at) && done.add(x.no)) said(live(x.no, s.start, true)) }
+            else { val c = (if (w.type == WatchType.ROUTE) w.from else w.station) ?: continue; val h = now.ist().hour; if (h in 4..23 && done.add(c) && old(items.get("board", c)?.let { Instant.ofEpochMilli(it.at).toString() })) said(board(c, true)) }
         }
         if (used > 0) remember { it.copy(autoUsed = it.autoUsed + used) }; return used
     }

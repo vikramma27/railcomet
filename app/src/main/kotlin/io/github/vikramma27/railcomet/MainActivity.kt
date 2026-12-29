@@ -112,7 +112,7 @@ class MainActivity : FragmentActivity() {
             Notify.Fix.START -> { ui.run { Repo.remember { it.copy(cut = null) } }; return if (Need.AUTOSTART.fits(this)) Need.AUTOSTART.open(this) else if (!Need.BATTERY.have(this)) Need.BATTERY.open(this) else details() }
             Notify.Fix.CHANNEL, Notify.Fix.DULL -> { val c = (if (f == Notify.Fix.DULL) Notify.dulled(this) else Notify.muted(this)) ?: Notify.URGENT; Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, c) }
             Notify.Fix.SILENCE -> Intent("android.settings.ZEN_MODE_SETTINGS"); Notify.Fix.STORAGE -> Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
-            Notify.Fix.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me); Notify.Fix.EXACT -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me) else app; Notify.Fix.FULLSCREEN -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me) else app; Notify.Fix.CLOCK -> Intent(Settings.ACTION_DATE_SETTINGS); Notify.Fix.UNUSED -> if (Build.VERSION.SDK_INT >= 30) Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, me) else app; else -> return }
+            Notify.Fix.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me); Notify.Fix.EXACT -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, me) else app; Notify.Fix.FULLSCREEN -> if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, me) else app; Notify.Fix.CLOCK -> Intent(Settings.ACTION_DATE_SETTINGS); Notify.Fix.UNUSED -> return ui.unused(); else -> return }
         runCatching { startActivity(i) }.onFailure { runCatching { startActivity(if (f == Notify.Fix.SILENCE) Intent(Settings.ACTION_SOUND_SETTINGS) else app) } }
     }
     private var asked = false
@@ -131,7 +131,8 @@ class MainActivity : FragmentActivity() {
     }
     /** Goes to a page of the phone's settings, says what to do there, and carries on when the person comes back. */
     private fun visit(n: Need) { away = n; left = false; n.hint?.let { android.widget.Toast.makeText(this, it, android.widget.Toast.LENGTH_LONG).show() }; n.open(this); lifecycleScope.launch { delay(3000); if (away == n && !left && lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
-    fun details(pkg: String = packageName) { runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))) } }
+    /** The page of an app in the phone's settings, with the line about its permissions lit up where the phone can do that. */
+    fun details(pkg: String = packageName) { runCatching { startActivity(Unused.lit(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")), "permission_settings")) } }
     /** Asks for the booking messages. When Android does not even show its question, the app's own settings page is the only way left. */
     fun allowSms() = need(Auto.ASK) { if (!Auto.sms(this) && Auto.ASK.none { shouldShowRequestPermissionRationale(it) }) details() }
     /** Goes on through the railway's messages from the last time, without being asked. Says something only when there is a ticket to show. */

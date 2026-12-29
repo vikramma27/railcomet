@@ -17,6 +17,7 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.multi.qrcode.QRCodeMultiReader
 import com.googlecode.tesseract.android.TessBaseAPI
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -66,11 +67,33 @@ object Scan {
     internal fun codes(b: Bitmap): List<String> { val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); val s = RGBLuminanceSource(b.width, b.height, p); val how = mapOf(DecodeHintType.TRY_HARDER to true)
         return listOf(HybridBinarizer(s), GlobalHistogramBinarizer(s)).flatMap { z -> runCatching { QRCodeMultiReader().decodeMultiple(BinaryBitmap(z), how).mapNotNull { it.text } }.getOrDefault(emptyList()) }.distinct() }
 
+    /** Where the shapes of the letters lie. The reader wants them as a file. */
+    private fun letters(c: Context): File {
+        val home = File(c.noBackupFilesDir, "tess"); val f = File(home, "tessdata/eng.traineddata"); val size = c.assets.openFd("tess/tessdata/eng.traineddata").use { it.length }
+        if (f.length() != size) { f.parentFile!!.mkdirs(); val half = File(f.path + ".new"); c.assets.open("tess/tessdata/eng.traineddata").use { i -> half.outputStream().use { i.copyTo(it) } }; check(half.renameTo(f)) }; return home
+    }
+    /** Four ways to look at a picture with coloured boxes: loose words or one block, each with a border between ink and paper of its own for every spot, and with one for the whole picture. */
+    private val LOOKS = listOf(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT to "2", TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK to "2", TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT to "0", TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK to "0")
+    /**
+     * The words of a picture and where they stand, read again in another way until [enough] says that nothing more will come of it.
+     * Null when this phone cannot read it just now.
+     */
+    suspend fun looks(c: Context, data: ByteArray, enough: (List<List<Ink>>) -> Boolean): List<List<Ink>>? = withContext(Dispatchers.Default) { turn.withLock {
+        try {
+            val raw = picture(data) ?: return@withLock emptyList(); val k = 2000f / maxOf(raw.width, raw.height); val b = Bitmap.createScaledBitmap(raw, (raw.width * k).toInt().coerceAtLeast(1), (raw.height * k).toInt().coerceAtLeast(1), true); if (b !== raw) raw.recycle()
+            val api = TessBaseAPI(); try {
+                check(api.init(letters(c).path, "eng", TessBaseAPI.OEM_LSTM_ONLY)); val out = ArrayList<List<Ink>>()
+                for ((mode, edge) in LOOKS) { ensureActive(); api.pageSegMode = mode; api.setVariable("thresholding_method", edge); api.setImage(b); api.utF8Text; val l = ArrayList<Ink>(); val word = TessBaseAPI.PageIteratorLevel.RIL_WORD
+                    api.resultIterator?.let { i -> i.begin(); do { val s = i.getUTF8Text(word)?.trim(); if (!s.isNullOrEmpty() && i.confidence(word) >= 20) i.getBoundingRect(word).let { r -> l += Ink(s, r.left.toFloat(), r.top.toFloat(), r.width().toFloat(), r.height().toFloat()) } } while (i.next(word)); i.delete() }
+                    api.clear(); out += l; if (enough(out)) break }
+                out
+            } finally { api.recycle(); b.recycle() }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null } catch (e: OutOfMemoryError) { null } catch (e: UnsatisfiedLinkError) { null }
+    } }
+
     private val RAIL = Regex("(?i)PNR|IRCTC|Reservation|Train|CNF|RAC\\b|WL\\b")
     private fun words(c: Context, data: ByteArray, at: List<Int>, r: TicketReader, now: Instant): List<Ticket> {
-        val home = File(c.noBackupFilesDir, "tess"); val f = File(home, "tessdata/eng.traineddata"); val size = c.assets.openFd("tess/tessdata/eng.traineddata").use { it.length }
-        if (f.length() != size) { f.parentFile!!.mkdirs(); val half = File(f.path + ".new"); c.assets.open("tess/tessdata/eng.traineddata").use { i -> half.outputStream().use { i.copyTo(it) } }; check(half.renameTo(f)) }
-        val api = TessBaseAPI(); try {
+        val home = letters(c); val api = TessBaseAPI(); try {
             check(api.init(home.path, "eng", TessBaseAPI.OEM_LSTM_ONLY)); api.setVariable("preserve_interword_spaces", "1")
             // One look sees the page as a block of lines, which keeps tables together. The others look for columns, and cost time, so they are for pages about trains only.
             fun read(mode: Int) = at.map { i -> page(c, data, i)?.let { b -> api.pageSegMode = mode; api.setImage(b); val s = api.utF8Text.orEmpty(); api.clear(); b.recycle(); TicketReader.mend(s) }.orEmpty() }

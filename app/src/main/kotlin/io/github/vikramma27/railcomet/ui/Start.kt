@@ -66,12 +66,12 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
         BATTERY -> t("Without it, Android may hold alerts back for hours.", "இது இல்லாமல் Android அறிவிப்புகளை மணிக்கணக்கில் தாமதிக்கலாம்.")
         EXACT -> t("The wake-up alarm would otherwise ring late.", "இல்லையெனில் எழுப்பும் அலாரம் தாமதமாக ஒலிக்கும்.")
         FULL -> t("Shows the wake-up alarm on the whole screen.", "எழுப்பும் அலாரத்தை முழுத்திரையில் காட்டும்.")
-        KEEP -> t("Stops Android from switching the app off after a few quiet months. Turn off \"Pause app if unused\".", "சில மாதங்கள் திறக்காவிட்டால் Android ஆப்பை நிறுத்துவதைத் தடுக்கும். \"Pause app if unused\" என்பதை அணைக்கவும்.")
+        KEEP -> t("Stops Android from switching the app off after a few quiet months. The next page has one switch to turn off.", "சில மாதங்கள் திறக்காவிட்டால் Android ஆப்பை நிறுத்துவதைத் தடுக்கும். அடுத்த பக்கத்தில் ஒரு சுவிட்சை அணைக்க வேண்டும்.")
         AUTOSTART -> Notify.brand()
         POSTS -> t("A second way to hear of changes. Only posts by the railway are looked at.", "மாற்றங்களை அறிய இரண்டாவது வழி. ரயில்வே பதிவுகள் மட்டுமே பார்க்கப்படும்.")
     }
     /** What to do on the page of the settings that opens. */
-    val hint get() = when (this) { BATTERY, NOTICES, PLACE, SMS -> null; ALWAYS -> t("Tap Permissions, Location, then \"Allow all the time\"", "Permissions, Location, பின் \"Allow all the time\" என்பதைத் தட்டவும்"); KEEP -> t("Turn off \"Pause app if unused\", then go back", "\"Pause app if unused\" என்பதை அணைத்து, திரும்பி வரவும்"); else -> t("Turn it on for Railcomet, then go back", "Railcomet-க்கு இயக்கிவிட்டு, திரும்பி வரவும்") }
+    val hint get() = when (this) { BATTERY, NOTICES, PLACE, SMS -> null; ALWAYS -> t("Tap Permissions, Location, then \"Allow all the time\"", "Permissions, Location, பின் \"Allow all the time\" என்பதைத் தட்டவும்"); KEEP -> Unused.hint(Repo.app); else -> t("Turn it on for Railcomet, then go back", "Railcomet-க்கு இயக்கிவிட்டு, திரும்பி வரவும்") }
     /** Whether this phone has it at all. */
     fun fits(c: Context): Boolean = when (this) {
         NOTICES, PLACE, BATTERY -> true; ALWAYS -> Build.VERSION.SDK_INT >= 29; SMS -> c.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY); EXACT -> Build.VERSION.SDK_INT in 31..32; KEEP -> Build.VERSION.SDK_INT >= 30; AUTOSTART -> starters() != null; POSTS -> Auto.apps.any { Auto.has(c, it) } || Auto.posts(c)
@@ -86,7 +86,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
         KEEP -> Build.VERSION.SDK_INT < 30 || c.packageManager.isAutoRevokeWhitelisted; AUTOSTART -> Repo.settings.value.autostart; POSTS -> Auto.posts(c)
     }
     /** Opens the page of the settings where this is switched on. */
-    fun open(a: MainActivity) { when (this) { NOTICES -> a.fix(Notify.Fix.NOTIFICATIONS); PLACE, ALWAYS, SMS -> a.details(); BATTERY -> a.fix(Notify.Fix.BATTERY); EXACT -> a.fix(Notify.Fix.EXACT); FULL -> a.fix(Notify.Fix.FULLSCREEN); KEEP -> a.fix(Notify.Fix.UNUSED); POSTS -> a.allowPosts()
+    fun open(a: MainActivity) { when (this) { NOTICES -> a.fix(Notify.Fix.NOTIFICATIONS); PLACE, ALWAYS, SMS -> a.details(); BATTERY -> a.fix(Notify.Fix.BATTERY); EXACT -> a.fix(Notify.Fix.EXACT); FULL -> a.fix(Notify.Fix.FULLSCREEN); KEEP -> Unused.open(a); POSTS -> a.allowPosts()
         // Android has no way to ask whether this is on, so having been on the page counts.
         AUTOSTART -> { a.ui.run { Repo.set { it.copy(autostart = true) } }; if (starters().orEmpty().none { n -> runCatching { a.startActivity(Intent().setComponent(n)) }.isSuccess }) a.details() } } }
     companion object {
