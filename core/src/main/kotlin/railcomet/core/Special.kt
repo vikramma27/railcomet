@@ -50,6 +50,15 @@ object Special {
         return Card(if (all.size > 1) t("${all.size} new special trains", "${all.size} புதிய சிறப்பு ரயில்கள்") else t("New special train", "புதிய சிறப்பு ரயில்"), e?.first?.let(::short), e?.second?.let(::short), both, a.title.removePrefix(t("New special: ", "புதிய சிறப்பு ரயில்: ")),
             lines.ifEmpty { listOfNotNull(days.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) Ahead.date(it[0]) else span(it) }) }, booking(a.opens), a.mine, a.loose, all.size - same.size)
     }
+    /** One special train in the list of all of them. */
+    data class Run(val alert: Alert, val from: String?, val to: String?, val day: String?, val time: String?)
+    /** All special trains between two places, both ways. [from] and [to] are null when the announcements name no places. */
+    data class Way(val from: String?, val to: String?, val runs: List<Run>)
+    /** Every special train that has a number, by the two ends of its way: the owner's own first, then whatever leaves next. */
+    fun board(all: List<Alert>, train: (String?) -> Train?, stations: StationIndex): List<Way> = all.filter { it.kind == Kind.SPECIAL && it.train != null }.map { a -> val e = ends(a, train(a.train), stations); val d = a.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.sorted()
+        Run(a, e?.first?.let(::short), e?.second?.let(::short), if (d.isEmpty()) null else if (d.size in 2..4) d.joinToString(", ") { Ahead.date(it) } else if (d.size == 1) Ahead.date(d[0]) else span(d), listOfNotNull(a.newTime?.takeIf { Regex("\\d\\d:\\d\\d").matches(it) }?.let { t("leaves $it", "புறப்பாடு $it") }, arrival(a.arr, a.plus)?.let { t("arrives $it", "வருகை $it") }).joinToString(", ").ifEmpty { null }) }
+        .groupBy { r -> listOf(r.from ?: r.alert.train.orEmpty(), r.to.orEmpty()).sorted() }.values.map { l -> val s = l.sortedWith(compareBy({ it.alert.days.minOrNull() ?: "9" }, { it.alert.newTime ?: "9" }, { it.alert.train })); Way(s[0].from, s[0].to, s) }
+        .sortedWith(compareBy({ w -> w.runs.none { it.alert.mine } }, { w -> w.runs[0].alert.days.minOrNull() ?: "9" }))
     /** "08:30 the next day". */
     fun arrival(arr: String?, plus: Int?): String? = arr?.let { when (plus) { 1 -> t("$it the next day", "$it, அடுத்த நாள்"); 2 -> t("$it on the third day", "$it, மூன்றாம் நாள்"); 3 -> t("$it on the fourth day", "$it, நான்காம் நாள்"); else -> it } }
     /** "Booking opens Mon 28 Dec, 08:00". */

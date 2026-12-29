@@ -58,7 +58,7 @@ class NoticeParser(private val stations: StationIndex) {
         val done = (out + fresh).mapNotNull { it.trainNo }.toSet(); val more = if (e.source.label != Label.OFFICIAL) emptyList() else seen.numbers.filter { it !in done }
         return fresh + out + more.map { no -> event(Kind.NOTICE, no, null, emptyList(), e.original, e.source, pub, got, text = News.first(e.original)).copy(id = id(e.id, no, "named"), shown = true) }
     }
-    private fun named(x: Shown, e: RailEvent) = if (x.from == null || x.to == null) null else "${stations.name(x.from)} - ${stations.name(x.to)}" + (Regex("(?i)\\b(vande|amrit) bharat\\b").find(e.original)?.let { " ${it.groupValues[1].lowercase().replaceFirstChar { c -> c.uppercase() }} Bharat Special" } ?: "")
+    private fun named(x: Poster, e: RailEvent) = if (x.from == null || x.to == null) null else "${stations.name(x.from)} - ${stations.name(x.to)}" + (Regex("(?i)\\b(vande|amrit) bharat\\b").find(e.original)?.let { " ${it.groupValues[1].lowercase().replaceFirstChar { c -> c.uppercase() }} Bharat Special" } ?: "")
     private fun words(e: RailEvent): List<RailEvent> {
         if (e.parsed || e.kind != Kind.NOTICE || e.source.label == Label.THIRD_PARTY || e.original.isBlank()) return listOf(e)
         val pub = instant(e.publishedAt); val got = instant(e.fetchedAt) ?: return listOf(e); val all = parse(e.original, e.source, pub, got); val sure = all.filter { it.parsed }
