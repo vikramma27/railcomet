@@ -40,11 +40,11 @@ class PictureReader(private val stations: StationIndex) {
 
     /** [pictures]: for each picture its readings, each a list of words. [told]: train numbers that the text of the post gives; those need no second reading. */
     fun read(pictures: List<List<List<Ink>>>, published: Instant?, told: Collection<String> = emptyList()): Gleaned {
-        val votes = LinkedHashMap<String, Votes>(); val named = HashMap<String, Int>(); val both = LinkedHashSet<Pair<String, String>>(); val calls = HashMap<String, Votes>(); val other = Votes(); var change = 0
+        val votes = LinkedHashMap<String, Votes>(); val named = HashMap<String, Int>(); val both = LinkedHashSet<Pair<String, String>>(); val calls = HashMap<String, Votes>(); val other = Votes(); var change = 0; var span = false
         for (picture in pictures) {
             val looks = picture.map(::bits); val marks = marks(looks); val areas = areas(marks, looks); val words = looks.map { l -> blocks(l).map { it.s } }
             for (l in looks) for (b in l) { val n = numbers(b.s); if (n.size == 2) both += n[0] to n[1]; for (x in n + LISTED.findAll(b.s).flatMap { NUM.findAll(it.value) }.map { it.value }) named.merge(x, 1, Int::plus) }
-            if (words.count { w -> CHANGE.containsMatchIn(w.joinToString(" ")) } > 0) change++
+            if (words.count { w -> CHANGE.containsMatchIn(w.joinToString(" ")) } > 0) change++; if (words.any { w -> PERIOD.containsMatchIn(w.joinToString(" ")) }) span = true
             for (w in words) for (s in w) if (Regex("(?i)reservation|booking").containsMatchIn(s)) other.add("opens", NoticeParser.opening(s, published))
             for (a in areas) for (l in looks) hear(votes.getOrPut(a.no) { Votes() }, blocks(l.filter { a.has(it) }).map { it.s }, published)
             // A table of stops: what is read as a station in most readings.
@@ -53,9 +53,11 @@ class PictureReader(private val stations: StationIndex) {
         val sure = votes.filterKeys { (named[it] ?: 0) > 1 || it in told }; val out = sure.map { (no, v) ->
             val way = v.best("way") as? Pair<*, *>; val n = v.best("services") as? Int; val w = v.best("days"); val days = v.all("dates").filterKeys { d -> val l = (d as List<*>).map { LocalDate.parse(it as String) }; (w == null || l.map { it.dayOfWeek.value }.toSortedSet().toList() == w) && (n == null || l.size == n) }.entries.sortedByDescending { it.value }
             val date = days.firstOrNull()?.takeIf { (it.value > 1 || w != null) && it.value > (days.getOrNull(1)?.value ?: 0) }?.key as? List<*>
+            // Under "From" and "To" stand the first and the last day. With one weekday beside them they mean every week in between, otherwise the days stay open.
+            val runs = date.orEmpty().map { it as String }.let { l -> if (!span || l.size != 2) l else { val (p, q) = l.map(LocalDate::parse); if ((w as? List<*>)?.size == 1 && p.plusDays(200) > q) generateSequence(p) { it.plusDays(7) }.takeWhile { it <= q }.map { it.toString() }.toList() else emptyList() } }
             // Read once on the card is not enough, unless the table of stops says the same.
             fun time(k: String) = (v.best(k, 2) ?: v.best(k)?.takeIf { it in v.all("$k in the table") }) as? String
-            Billed(no, way?.first as? String, way?.second as? String, date.orEmpty().map { it as String }, time("dep"), time("arr"), v.best("plus") as? Int)
+            Billed(no, way?.first as? String, way?.second as? String, runs, time("dep"), time("arr"), v.best("plus") as? Int)
         }.associateBy { it.no }.toMutableMap()
         // A train and its return: when only one of the two ways could be read, the other one is the same way back.
         for ((a, b) in both) { val x = out[a] ?: continue; val y = out[b] ?: continue; if (x.from != null && y.from == null) out[b] = y.copy(from = x.to, to = x.from) else if (y.from != null && x.from == null) out[a] = x.copy(from = y.to, to = y.from) }
@@ -155,6 +157,8 @@ class PictureReader(private val stations: StationIndex) {
         /** The small letters of "31st" are often read as signs or as another figure: 315t, 31*, 03"!. */
         private val DAY = Regex("(?i)(?<![\\d.:])([0-3]?\\d)([^\\s\\d]{1,3}|\\d[^\\s\\d]{1,2}|[^\\s\\d]\\d?[^\\s\\d]?)?(?=\\s*(?:&|,|and\\b|(?:$MONTH)\\b))"); private val NTH = Regex("(?i)(\\d)[\"'°*]?(st|nd|rd|th)[°*'\"]?\\b")
         fun ordinals(s: String) = DAY.replace(NTH.replace(s, "$1$2"), "$1")
+        /** A table that gives a first and a last day. */
+        private val PERIOD = Regex("(?i)\\bperiod\\b|\\bdays? of (?:service|run|operation)")
         /** Words about trains that already run. */
         private val CHANGE = Regex("(?i)\\bcancel|re-?schedul|\\bdiver(?:t|sion)|\\bdelay|late\\s+(?:by|running)|terminat(?:ed|ion)|\\bexten(?:d|sion)|\\bregulat|\\bwithdraw|\\baugment")
     }

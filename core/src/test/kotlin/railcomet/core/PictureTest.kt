@@ -20,6 +20,8 @@ class PictureTest {
             "742972-0" to listOf("01019 LTT>CAPE 12-30 00:55>13:45", "01020 CAPE>LTT 12-31 15:45>03:55 +2"), "821749-0" to listOf("06028 PTJ>MAS 12-31,01-01,01-03 07:40>16:45", "06027 MAS>PTJ 12-31,01-01,01-03 17:45>03:00 +1"), "398767-0" to listOf("06024 CBE>MS 01-03 23:55>10:15 +1", "06023 MS>CBE 01-04 23:00>08:30 +1"))
         val got = want.mapValues { (n, l) -> reader.read(listOf(looks(n)), pub, l.map { it.take(5) }).trains.map(::say) }; println(got.entries.joinToString("\n")); val bad = want.flatMap { (n, l) -> l.filter { w -> got[n]!!.none { it.startsWith(w) } }.map { "$n: $it, but read ${got[n]}" } }; assertTrue(bad.joinToString("\n"), bad.isEmpty()); assertTrue(got.values.all { it.size == 2 })
     }
+    /** Columns "From 01.01.2027" and "To 22.01.2027" beside "Friday" and "4 trips": every Friday, not the first and the last. */
+    @Test fun aPeriodIsEveryWeekOfIt() { val x = seen("weekly-0"); assertTrue(x.change); assertEquals(listOf("06231 MAQ>QLN 01-01,01-08,01-15,01-22 null>null +null", "06232 QLN>MAQ 01-02,01-09,01-16,01-23 null>null +null"), x.trains.map(::say)) }
     @Test fun aTableWithoutCardsClaimsNothing() { val s = seen("981930-1"); println(s); assertTrue(s.trains.toString(), s.trains.all { it.leaves == null && it.arrives == null && it.dates.isEmpty() }) }
     @Test fun oneReadingIsNotEnough() { val s = reader.read(listOf(looks("954056-0").take(1)), pub); assertTrue(s.toString(), s.trains.all { it.leaves == null && it.arrives == null }); assertFalse(s.enough); assertEquals(Gleaned(), reader.read(emptyList(), pub)); assertEquals(Gleaned(), reader.read(listOf(listOf(emptyList(), emptyList())), pub)) }
     /** The post that names no train at all: its picture turns into one alert for each train. */
