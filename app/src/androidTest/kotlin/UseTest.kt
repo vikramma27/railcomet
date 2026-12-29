@@ -129,7 +129,7 @@ class UseTest : Phone() {
         rakes("12637", Rake("12637", rake, second = Second("RailCore", Rakes.turned(rake), "reversed"))); page(); find("Another service shows this train the other way round"); shot("use-coach-reversed")
         rakes("12637", Rake("12637", rake - "S5", second = Second("RailCore", rake, "different"))); page(); find("This order is from RailCore"); see("Another service gives a different order"); shot("use-coach-second")
         rakes("12637", Rake("12637", rake - "S5")); go(P.PLATFORM, "MS", "12637", Made.DAY); find("Your coach S5 is not in this list"); shot("use-coach-missing"); rakes("12637", Rake("12637")); go(P.PLATFORM, "MS", "12637", Made.DAY); find("The coach order is not known")
-        rakes("22671", Rake("22671", listOf("C1", "C2", "C3", "E1"))); go(P.PLATFORM, "MS", "22671", Made.DAY); find("Tap a coach to walk there"); not("of 4 from"); find("C2"); tap("C2"); find("Coach 2 of 4 from the front"); shot("use-coach-no-engine")
+        rakes("22671", Rake("22671", listOf("C1", "C2", "C3", "E1"))); go(P.PLATFORM, "MS", "22671", Made.DAY); find("Order of the coaches"); not("of 4 from"); find("C2"); tap("C2"); find("Coach 2 of 4 from the front"); shot("use-coach-no-engine")
     }
     /** On the real map: trains go back the way they came at Kollam, and run straight through Dindigul, whatever a service says. */
     @Test fun theOrderTurnsWhereTheTrainTurns() {
