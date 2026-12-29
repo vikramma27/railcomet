@@ -60,13 +60,16 @@ object Importer {
     suspend fun file(c: Context, u: Uri): Result = withContext(Dispatchers.IO) {
         val data = bytes(c, u) ?: return@withContext Result.Failed(t("This file could not be opened, or it is larger than 20 MB.", "கோப்பைத் திறக்க முடியவில்லை, அல்லது 20 MB-க்கு மேல் உள்ளது."))
         if (picture(data)) return@withContext photo(c, u, data) ?: several(emptyList(), "pdf") { ("pdf-" + UUID.randomUUID()).also { Vault.save(c, it, data) } }
-        if (pdf(data)) { val r = TicketReader(Repo.stations); val now = Instant.now(); val ways = words(c, data) ?: return@withContext Result.Failed(t("This PDF is locked with a password. Open it in the app it came from, print it to a new PDF there, and share that one.", "இந்த PDF கடவுச்சொல்லால் பூட்டப்பட்டுள்ளது. அது வந்த ஆப்பில் திறந்து, புதிய PDF ஆக அச்சிட்டு, அதைப் பகிரவும்."))
+        if (pdf(data)) { val all = tickets(c, data) ?: return@withContext Result.Failed(t("This PDF is locked with a password. Open it in the app it came from, print it to a new PDF there, and share that one.", "இந்த PDF கடவுச்சொல்லால் பூட்டப்பட்டுள்ளது. அது வந்த ஆப்பில் திறந்து, புதிய PDF ஆக அச்சிட்டு, அதைப் பகிரவும்."))
             // Every ticket keeps its own copy, so that deleting one does not take the paper away from the others.
-            val told = ways.map { r.pdf(it, now) }.maxByOrNull { l -> l.sumOf(r::known) }.orEmpty()
-            // Some PDFs hold only a picture of the ticket, and of some only half can be read as words. Then the page is looked at.
-            val all = if (told.isNotEmpty() && told.all(Scan::whole)) told else { val seen = Scan.tickets(c, data, r, now); if (told.isEmpty()) seen else if (told.size == 1 && told[0].pnr == null) seen.ifEmpty { told } else told.map { k -> seen.firstOrNull { it.pnr == k.pnr }?.let { TicketReader.merge(it, k) } ?: k } }
             several(all, "pdf") { ("pdf-" + UUID.randomUUID()).also { Vault.save(c, it, data) } } }
         else { val s = data.toString(Charsets.UTF_8); if (s.count { it == '\uFFFD' } > s.length / 50) Result.Failed(t("Only tickets as PDF, picture or text can be read.", "PDF, படம் அல்லது உரை டிக்கெட்டுகளை மட்டுமே படிக்க முடியும்.")) else text(s, "file") }
+    }
+    /** The tickets in a PDF or a picture. Null when a password is needed. */
+    private suspend fun tickets(c: Context, data: ByteArray): List<Ticket>? { val r = TicketReader(Repo.stations); val now = Instant.now(); if (!pdf(data)) return Scan.tickets(c, data, r, now); val ways = words(c, data) ?: return null
+        val told = ways.map { r.pdf(it, now) }.maxByOrNull { l -> l.sumOf(r::known) }.orEmpty()
+        // Some PDFs hold only a picture of the ticket, and of some only half can be read as words. Then the page is looked at.
+        return if (told.isNotEmpty() && told.all(Scan::whole)) told else { val seen = Scan.tickets(c, data, r, now); if (told.isEmpty()) seen else if (told.size == 1 && told[0].pnr == null) seen.ifEmpty { told } else told.map { k -> seen.firstOrNull { it.pnr == k.pnr }?.let { TicketReader.merge(it, k) } ?: k } }
     }
     /** The tickets in a picture, or null when there is none in it. */
     private suspend fun photo(c: Context, u: Uri, had: ByteArray? = null): Result? = withContext(Dispatchers.IO) { val d = had ?: bytes(c, u)?.takeIf(::picture) ?: return@withContext null; val l = Scan.tickets(c, d, TicketReader(Repo.stations), Instant.now()); if (l.isEmpty()) null else several(l, "pdf") { ("pdf-" + UUID.randomUUID()).also { Vault.save(c, it, d) } } }
@@ -81,6 +84,11 @@ object Importer {
         n.pnr?.let(Pass::faint)?.takeIf { it in Repo.memory.value.gone }?.let { m -> Repo.remember { it.copy(gone = it.gone - m) } }
         Repo.keep(n); return if (n.complete) Result.Added(n.id, old != null) else Result.Fill(n)
     }
+    /** Tickets that lack a coach or berth although their own paper is on this phone: older versions could lose the place after a PNR check, or could not read it. Each paper is read once more, once for every version of the app. */
+    suspend fun again(c: Context) = withContext(Dispatchers.IO) { val today = Instant.now().ist().toLocalDate().minusDays(1)
+        for (k in Repo.withTickets { it }) { val id = k.pdf ?: continue; val mark = "$id|${io.github.vikramma27.railcomet.BuildConfig.VERSION_CODE}"; if (!k.placeless || k.pnr == null || k.day?.isBefore(today) == true || mark in Repo.memory.value.reread) continue
+            runCatching { Vault.load(c, id)?.let { d -> tickets(c, d) }?.firstOrNull { it.pnr == k.pnr }?.let { p -> Repo.changeTicket(k.id) { it.placed(p) } } }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            Repo.remember { it.copy(reread = (it.reread + mark).takeLast(40)) } } }
     suspend fun paper(c: Context, u: Uri): String? = withContext(Dispatchers.IO) { val d = bytes(c, u) ?: return@withContext t("This file could not be opened, or it is larger than 20 MB.", "கோப்பைத் திறக்க முடியவில்லை, அல்லது 20 MB-க்கு மேல் உள்ளது."); val mime = c.contentResolver.getType(u) ?: if (pdf(d)) "application/pdf" else "image/*"
         if (mime != "application/pdf" && !mime.startsWith("image/")) return@withContext t("Only PDFs and pictures can be kept here.", "PDF மற்றும் படங்களை மட்டுமே இங்கு வைக்கலாம்."); val id = "doc-" + UUID.randomUUID(); Vault.save(c, id, d); Repo.put("paper", id, Paper.serializer(), Paper(id, name(c, u), mime, d.size.toLong(), Instant.now().toString())); null }
     /** Words may come with styles, several files in one go, and a file that was opened with Railcomet as its address. */

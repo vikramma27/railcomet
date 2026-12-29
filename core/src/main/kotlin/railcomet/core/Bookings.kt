@@ -31,6 +31,7 @@ object Bookings {
     private val racSeat = Regex("(?:RAC|RC|R)[/ ,-]+($COACH)[/ ,.-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val rac = Regex("RAC[/ ,:#-]*(\\d{1,4})?$QUOTA"); private val wait = Regex("((?:[A-Z]{2})?W/?L|RLGN)[/ ,:#-]*(\\d{1,4})?$QUOTA")
     private val seat = Regex("$YES[/ ,-]*($COACH)[/ ,-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val coach = Regex("$YES[/ ,-]*($COACH)/?"); private val yes = Regex("$YES$QUOTA(?:[/ ]*0+/?)?(?: ?\\(.*\\))?")
     private val bare = Regex("($COACH)[ ,./-]+(\\d{1,3})(?:[/ ]?($WORDS))?"); private val only = Regex(COACH)
+    private val near = Regex("\\b($COACH)\\W+(?:(?:BERTH|SEAT|NO)\\W+){0,2}(\\d{1,3})\\b(?:\\W*($WORDS)\\b)?")
     private fun real(c: String) = Coaches.classOf(c) != null || Coaches.letters(c) in setOf("HA", "HB", "AB", "EX", "ES")
     fun read(raw: String?): Booked? {
         val s = raw.orEmpty().uppercase().replace(Regex("\\s+"), " ").replace(Regex(" ?/ ?"), "/").trim(' ', ',', '.', ';', '|'); if (s.isEmpty() || s == "-" || s == "--" || s == "NULL") return null
@@ -45,6 +46,8 @@ object Bookings {
         seat.matchEntire(s)?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) }
         coach.matchEntire(s)?.let { return Booked(Stand.SURE, s, coach = it.groupValues[1]) }; if (yes.matches(s)) return Booked(Stand.SURE, s)
         bare.matchEntire(s)?.takeIf { real(it.groupValues[1]) }?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) }
+        // Still confirmed, only with something between or behind that nobody has listed yet: "CNF S1 80 PT", "CNF/S1/BERTH 80".
+        if (Regex("$YES\\b.*").matches(s) && !Regex("WL|RAC|CAN|NOSB|NOT\\b|NO B").containsMatchIn(s)) { near.find(s)?.takeIf { real(it.groupValues[1]) }?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) } }
         if (only.matches(s) && real(s)) return Booked(Stand.SURE, s, coach = s)
         return Booked(Stand.OTHER, s)
     }

@@ -5,8 +5,8 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 
-/** [booking] and [current] are the railway's own words. [coach], [berth] and [spot] come from a PNR check or older versions. [nth] is the passenger's number on the ticket. */
-@Serializable data class Rider(val name: String? = null, val age: String? = null, val booking: String? = null, val current: String? = null, val coach: String? = null, val berth: String? = null, val spot: String? = null, val nth: Int? = null) {
+/** [booking] and [current] are the railway's own words. [coach], [berth] and [spot] come from a PNR check or older versions. [nth] is the passenger's number on the ticket. [kept]: the place is older than the status, which only said "confirmed". */
+@Serializable data class Rider(val name: String? = null, val age: String? = null, val booking: String? = null, val current: String? = null, val coach: String? = null, val berth: String? = null, val spot: String? = null, val nth: Int? = null, val kept: Boolean = false) {
     /** The newest status, with the seat it gives. A waiting or cancelled passenger never has a seat, whatever stood there before. */
     val booked: Booked? get() {
         val c = coach?.trim()?.uppercase()?.takeIf { it.any(Char::isLetter) }; val n = berth?.let { Regex("\\d{1,3}").find(it)?.value?.toInt() }?.takeIf { it > 0 }; val w = spot ?: berth?.uppercase()?.let { Regex("[A-Z][A-Z ]*$").find(it)?.value }
@@ -15,9 +15,14 @@ import java.time.LocalDate
         if (then != null && then.seated && then.stand == b.stand && !b.seated && n == null && (c ?: b.coach).let { it == null || it == then.coach }) return b.copy(coach = then.coach, no = then.no, word = then.word ?: w, place = null)
         return if (c == null || b.seated || (b.stand != Stand.SURE && b.stand != Stand.SHARED)) b else b.copy(coach = c, no = n, word = w, place = null)
     }
+    /** Whether somebody is said to have a place, but not which. */
+    val placeless: Boolean get() = booked?.let { !it.seated && (it.stand == Stand.SURE || it.stand == Stand.SHARED) } == true
+    /** The same passenger with the place that [o] names, when this says only "confirmed" or RAC. A paper with coach and berth on it knows more than an answer without them. Another standing or another coach keeps the old place out. */
+    fun placed(o: Rider?): Rider { val b = booked ?: return this; val p = o?.booked?.takeIf { it.seated } ?: return this
+        return if (b.seated || b.stand != p.stand || (b.coach != null && b.coach != p.coach)) this else copy(coach = p.coach, berth = p.no.toString(), spot = p.word, kept = true) }
     /** What the owner typed. Someone on RAC stays on RAC. */
     fun typed(c: String, n: String): Rider { val b = booked; val a = c.trim().uppercase(); if (a == b?.coach.orEmpty() && n == b?.no?.toString().orEmpty()) return this
-        return if (a.isEmpty()) copy(current = null, booking = booking.takeIf { b?.seated != true }, coach = null, berth = null, spot = null) else copy(current = (if (b?.stand == Stand.SHARED) "RAC" else "CNF") + "/$a" + (if (n.isEmpty()) "" else "/$n"), coach = null, berth = null, spot = null) }
+        return if (a.isEmpty()) copy(current = null, booking = booking.takeIf { b?.seated != true }, coach = null, berth = null, spot = null, kept = false) else copy(current = (if (b?.stand == Stand.SHARED) "RAC" else "CNF") + "/$a" + (if (n.isEmpty()) "" else "/$n"), coach = null, berth = null, spot = null, kept = false) }
 }
 @Serializable data class Ticket(
     val id: String, val pnr: String? = null, val train: String? = null, val trainName: String? = null, val date: String? = null, val from: String? = null, val to: String? = null, val cls: String? = null,
@@ -45,9 +50,16 @@ import java.time.LocalDate
         /** How it was booked does not change. A paper that names the place knows more than an answer that says only "CNF". */
         fun told(a: String?, b: String?): String? { val x = Bookings.read(a) ?: return b; val y = Bookings.read(b) ?: return a; return if (y.seated && !x.seated && x.stand == y.stand) b else a }
         // The phone's owner is a person, not a place in the list: the answer may have more people than the message had, or another order.
-        val mark = mine?.nth; val l = p.passengers.mapIndexed { i, x -> val o = old(i); Rider(o?.name, o?.age, told(x.booking, o?.booking), x.current ?: x.booking, x.coach, x.berth, x.spot, i + 1) }; val c = p.cls?.let(TicketReader::cls)?.takeIf { it in TicketReader.CODES }
+        val c = p.cls?.let(TicketReader::cls)?.takeIf { it in TicketReader.CODES }; val moved = c != null && cls != null && c != cls
+        val mark = mine?.nth; val l = p.passengers.mapIndexed { i, x -> val o = old(i); Rider(o?.name, o?.age, told(x.booking, o?.booking), x.current ?: x.booking, x.coach, x.berth, x.spot, i + 1).let { r -> if (moved) r else r.placed(o) } }
         return copy(train = p.trainNo ?: train, trainName = p.trainName ?: trainName, date = p.date ?: date, from = p.from ?: from, to = p.to ?: to, cls = c ?: cls, was = was ?: cls.takeIf { c != null && c != it }, chart = p.chart, checkedAt = at, checkedBy = by, riders = l.ifEmpty { riders }, me = if (l.isEmpty() || mark == null) me else l.indexOfFirst { it.nth == mark }.coerceAtLeast(0),
             cancelled = if (l.isEmpty()) cancelled else l.all { it.booked?.stand == Stand.GONE }, doubt = if (l.isEmpty()) doubt else false) }
+    /** Somebody on it is confirmed or on RAC, and nobody has said where. Or nothing at all is known about the people on it. */
+    val placeless get() = !cancelled && (riders.isEmpty() || riders.any { it.booked == null || it.placeless })
+    /** This ticket with the places that its own paper names, and nothing else changed. */
+    fun placed(paper: Ticket): Ticket { if (paper.pnr == null || paper.pnr != pnr || paper.cancelled || !placeless) return this; if (riders.isEmpty()) return copy(riders = paper.riders, cls = cls ?: paper.cls)
+        val same = riders.size == paper.riders.size; val l = riders.mapIndexed { i, r -> val o = paper.riders.firstOrNull { it.nth != null && it.nth == r.nth } ?: paper.riders.getOrNull(i)?.takeIf { same && (it.nth == null || r.nth == null) }; if (r.booked == null && o != null) r.copy(booking = o.booking, current = o.current, coach = o.coach, berth = o.berth, spot = o.spot) else r.placed(o) }
+        return copy(riders = l, cls = cls ?: paper.cls) }
     /** How late in a booking's life these statuses are: 2 with the chart, 1 before it, 0 from the booking itself. */
     internal val stage get() = if (chart == true) 2 else if (chart == false || checkedAt != null) 1 else 0
 }
@@ -273,7 +285,9 @@ class TicketReader(private val stations: StationIndex) {
             // A booking message shared once more knows less than the chart that came after it.
             val win = if (a.riders.isEmpty() || (b.riders.isNotEmpty() && b.stage > a.stage)) b else a; val lose = if (win === a) b else a; val same = win.riders.size == lose.riders.size; val stale = win === b && a.riders.isNotEmpty()
             fun twin(i: Int, r: Rider) = lose.riders.firstOrNull { it.nth != null && it.nth == r.nth } ?: lose.riders.getOrNull(i)?.takeIf { same && (it.nth == null || r.nth == null) }
-            var l = win.riders.mapIndexed { i, r -> twin(i, r).let { o -> r.copy(name = r.name ?: o?.name, age = r.age ?: o?.age, booking = r.booking ?: o?.booking, nth = r.nth ?: o?.nth) } }
+            // Nobody goes back from a berth of their own to the queue. So a paper that shows one was printed after the check that still said waiting.
+            fun later(r: Rider, o: Rider?): Rider = if (stale && o?.booked?.let { it.stand == Stand.SURE && it.seated } == true && r.booked?.stand in setOf(Stand.WAITING, Stand.SHARED)) o else r
+            var l = win.riders.mapIndexed { i, x -> twin(i, x).let { o -> val r = later(x, o); r.copy(name = r.name ?: o?.name, age = r.age ?: o?.age, booking = r.booking ?: o?.booking, nth = r.nth ?: o?.nth).placed(o) } }
             // Somebody who was on the ticket and is missing from the chart message is not shown with the old seat.
             if (win.chart != null && l.isNotEmpty() && l.all { it.nth != null }) l = (l + lose.riders.filter { o -> o.nth != null && l.none { it.nth == o.nth } }.map { Rider(it.name, it.age, it.booking, "?", nth = it.nth) }).sortedBy { it.nth }
             // A message that could not be turned into facts, a cancellation above all, changes nothing about the journey itself.

@@ -58,6 +58,7 @@ import java.util.UUID
     /** What the reminders have said already, and where the phone last was. Neither is part of a backup. */ val told: Map<String, String> = emptyMap(), val spot: Spotted? = null,
     /** What has been packed for a journey, by its name and the thing. */ val packed: Set<String> = emptySet(),
     /** Up to when the railway's messages were looked through, and the marks of those that were read and of deleted tickets. A mark cannot be turned back into what it stands for. */ val smsTo: String? = null, val heard: List<String> = emptyList(), val gone: List<String> = emptyList(),
+    /** The papers of tickets that were read once more, each with the version that did it. */ val reread: List<String> = emptyList(),
     /** How the server has been answering this phone. */ val pulse: Pulse = Pulse(), /** When the app last looked by itself, and for how many hours the phone kept it from doing so. */ val beat: String? = null, val cut: Long? = null,
 )
 @Serializable data class Trip(val id: String, val train: String, val start: String, val from: String, val to: String, val plan: AlarmPlan, val on: Boolean = true, val delay: Int = 0, val lastKm: Double? = null, val lastAt: String? = null, val guide: Guide = Guide.TIMETABLE, val rang: Boolean = false, val coach: String? = null, val tracking: Boolean = false,

@@ -25,5 +25,5 @@ class App : Application() {
         ContextCompat.registerReceiver(this, object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { runCatching { unregisterReceiver(this) }; begin() } }, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
     /** Opens the saved data. Whoever needs it first calls this, and it happens once. */
-    @Synchronized fun begin() { if (begun) return; begun = true; if (!WorkManager.isInitialized()) WorkManager.initialize(this, Configuration.Builder().build()); Notify.channels(this); Repo.start(this); Work.schedule(this); Repo.scope.launch { Repo.ready.await(); Journeys.catchUp(this@App) } }
+    @Synchronized fun begin() { if (begun) return; begun = true; if (!WorkManager.isInitialized()) WorkManager.initialize(this, Configuration.Builder().build()); Notify.channels(this); Repo.start(this); Work.schedule(this); Repo.scope.launch { Repo.ready.await(); Journeys.catchUp(this@App); io.github.vikramma27.railcomet.trip.Importer.again(this@App) } }
 }
