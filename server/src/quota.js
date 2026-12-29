@@ -1,6 +1,6 @@
 // The allowance ledger. A call is counted BEFORE it is made, in one SQL statement, so two
 // requests at the same moment can never both take the last one.
-import { addDays, daysBetween, istDate, midnight, MINUTE, spoken } from './time.js';
+import { addDays, daysBetween, istDate, istMinute, midnight, MINUTE, spoken } from './time.js';
 
 /** The dates a monthly allowance starts and ends, for a given start day (1 to 31). */
 export function monthWindow(today, startDay = 1) {
@@ -76,6 +76,15 @@ export function leftForUser(env, source, row, now) {
   return Math.max(0, Math.min(a.userDayLimit - a.dayUser, a.dayLimit - a.dayUsed, a.monthLimit - a.monthUsed));
 }
 
+/**
+ * How many of today's questions may have been asked by now, for a look nobody asked for. The day's share is given out evenly
+ * between four in the morning and midnight, and a part always stays for people. At the end of a month the share grows by itself,
+ * because what is left would be lost.
+ */
+export function paced(a, now) {
+  return Math.ceil(a.userDayLimit * 0.6 * Math.min(1, Math.max(0.1, (istMinute(now) / 60 - 3) / 20)));
+}
+
 /** Plain words for whichever limit is reached, or null. */
 export function reached(source, a, user) {
   if (a.monthUsed >= (user ? a.userMonthLimit : a.autoMonthLimit)) {
@@ -90,6 +99,12 @@ export function reached(source, a, user) {
     return { scope: 'minute', say: `${source.name} has been asked too often this minute; try again shortly`, until: (a.minKey + 1) * MINUTE };
   }
   return null;
+}
+
+/** Whether a look nobody asked for may still use this source just now. */
+export function spareFor(env, source, row, now, shared) {
+  const own = allowance(env, source, row, now), a = shared ? forAll(own) : own;
+  return !reached(source, a, true) && a.dayUser < paced(a, now);
 }
 
 /** Half of what people may ask in a day is for everybody's phones. The rest is kept for the owner's, whose keys these are. */

@@ -19,7 +19,7 @@ const CHANCE = 10 * MINUTE, PLACES = 5, GUESTS = 300, NEW = 1000; // new guests 
  */
 const ROOM = { h: 300, g: 100 };
 /** a: requests a minute. day: requests a day. asks: questions a day that go on to a railway service. */
-export const LIMITS = { owner: { a: 120, day: 8000, asks: 400 }, phone: { a: 60, day: 2000, asks: 80 }, guest: { a: 40, day: 1200, asks: 40 } };
+export const LIMITS = { owner: { a: 120, day: 8000, asks: 400 }, phone: { a: 60, day: 2000, asks: 120 }, guest: { a: 40, day: 1200, asks: 80 } };
 
 const own = (env) => (env.APP_TOKEN ?? '').trim();
 const seal = (env, what) => createHmac('sha256', own(env)).update(`railcomet:${what}`).digest('hex').slice(0, 40);
@@ -94,13 +94,21 @@ export async function count(ctx, id) {
   return { id, kind: r.kind };
 }
 
-/** Takes one question to a railway service out of this phone's share for today. The free allowances are for everybody together. */
+/**
+ * Takes one question to a railway service out of this phone's share for today. The free allowances are for everybody together.
+ * What the app asks by itself may take only half of the share, so that its owner can always still ask.
+ */
 export async function spend(ctx) {
-  const most = LIMITS[ctx.who?.kind]?.asks;
-  if (!most) return; // the owner's PC
+  const all = LIMITS[ctx.who?.kind]?.asks;
+  if (!all) return; // the owner's PC
+  const most = ctx.auto ? Math.floor(all / 2) : all;
   const r = await ctx.db.prepare('UPDATE installs SET day_asks = day_asks + 1 WHERE id = ?1 AND day_asks < ?2 RETURNING id').bind(ctx.who.id, most).first();
+  if (!r && ctx.auto) throw later();
   if (!r) throw new Fail('quota', "This phone's share of the free live requests is used up for today. It opens again at midnight; alerts still arrive.");
 }
+
+/** The app's own look comes too early or too often. Nothing is used up, and nobody needs to be told. */
+export const later = () => new Fail('paced', 'The next look of its own comes later.', 429);
 
 /** Phones not seen for four months are forgotten. A place of the owner's is kept. */
 export const forget = (db, now) => db.prepare("DELETE FROM installs WHERE seen_at < ?1 AND kind IN ('phone', 'guest')").bind(now - 120 * DAY).run();

@@ -72,13 +72,17 @@ const handleOf = (v, f) => { need(typeof v === 'string' && /^\w{1,20}$/.test(v),
 /** Pictures and videos leave a short link at the end of the text. It says nothing. */
 const words = (s) => s.replace(/(?:\s*https:\/\/t\.co\/\w+)+\s*$/, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim();
 
+/** The names of a post's pictures. The railway often writes the trains, days and times only there. Nothing but X's own picture store counts. */
+const pics = (urls) => (Array.isArray(urls) ? urls : []).map((u) => /^https:\/\/pbs\.twimg\.com\/media\/([\w-]{5,40})(?:\.(jpg|jpeg|png|webp)|\?format=(jpg|jpeg|png|webp))/.exec(u ?? '')).filter(Boolean).map((m) => `${m[1]}.${m[2] ?? m[3]}`).slice(0, 4);
+export const PICTURE = /^[\w-]{5,40}\.(?:jpg|jpeg|png|webp)$/;
+
 /** One post as FxTwitter tells it, or null for one that is not ours to use. */
 function whole(p) {
   const a = obj(p.author, 'author');
   if (!byNumber.has(a.id)) return null;
   const handle = handleOf(a.screen_name, 'author.screen_name'), to = p.replying_to?.screen_name;
   if (to && to.toLowerCase() !== handle.toLowerCase()) return null; // an answer to a passenger
-  return { id: number(p.id, 'id'), author: a.id, handle, at: num(p.created_timestamp, 'created_timestamp') * 1000, text: words(p.text ?? ''), cut: false };
+  return { id: number(p.id, 'id'), author: a.id, handle, at: num(p.created_timestamp, 'created_timestamp') * 1000, text: words(p.text ?? ''), cut: false, pics: pics(p.media?.photos?.map?.((x) => x?.url)) };
 }
 
 export const xposts = {
@@ -139,7 +143,7 @@ export const xembed = {
         need(!Number.isNaN(at), 'created_at');
         if (t.in_reply_to_screen_name && t.in_reply_to_screen_name.toLowerCase() !== handle.toLowerCase()) continue;
         const text = words(t.full_text ?? t.text ?? '');
-        out.push({ id: number(t.id_str, 'id_str'), author: u.id_str, handle, at, text, cut: text.length >= FULL });
+        out.push({ id: number(t.id_str, 'id_str'), author: u.id_str, handle, at, text, cut: text.length >= FULL, pics: pics((t.extended_entities ?? t.entities)?.media?.filter?.((x) => x?.type === 'photo').map((x) => x.media_url_https)) });
       }
       return { posts: out };
     },

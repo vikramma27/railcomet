@@ -287,7 +287,7 @@ export async function takePosts(ctx, read) {
         id: sha256(`x|${p.id}`), kind: 'notice', trainNo: null, trainName: null, dates: [], from: null, to: null, skips: [], delayMin: null, newTime: null,
         text: p.text.length > 140 ? p.text.slice(0, 137) + '...' : p.text, original: p.text.slice(0, 4000),
         source: { id: a.id, name: a.name, label: a.label, url: `https://x.com/${p.handle}/status/${p.id}` }, otherSources: [],
-        publishedAt: ist(p.at), fetchedAt: ist(now), replaces: null, parsed: false,
+        publishedAt: ist(p.at), fetchedAt: ist(now), replaces: null, parsed: false, ...(p.pics?.length ? { pics: p.pics } : {}),
       };
       loud ||= urgent(ev);
       // A phone paired later still gets it for two weeks.

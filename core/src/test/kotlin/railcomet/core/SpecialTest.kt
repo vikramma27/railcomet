@@ -30,7 +30,7 @@ class SpecialTest {
         assertNotNull(m.match(e, down)); assertNull("the other way", m.match(e, up)); assertNull("its days count too", m.match(e, down.copy(days = "0111111"))); assertNull("a cancelled one from Tambaram is not about Egmore", m.match(e.copy(kind = Kind.CANCELLED), down))
     }
     @Test fun oneCardForATrainAndItsReturn() {
-        val c = Special.card(alerts(PAIR).map { it.alert }, { null }, STN); assertEquals("New special train", c.title); assertEquals("Tambaram" to "Madurai", c.from to c.to); assertTrue(c.both); assertTrue(c.mine); assertFalse(c.loose); assertEquals(0, c.more)
+        val c = Special.card(alerts(PAIR).map { it.alert }, { null }, STN); assertEquals("2 new special trains", c.title); assertEquals("Tambaram" to "Madurai", c.from to c.to); assertTrue(c.both); assertTrue(c.mine); assertFalse(c.loose); assertEquals(0, c.more)
         assertEquals(listOf("06019  Mon 28 Dec", "06020  Tue 29 Dec"), c.trains); assertEquals("Booking opens Sun 27 Dec, 08:00", c.booking)
         val far = alerts("Special trains between Mangaluru and Kollam!").single().alert; val two = Special.card(listOf(far) + alerts(PAIR).map { it.alert }, { null }, STN); assertEquals("3 new special trains", two.title); assertEquals("mine comes first", "Tambaram", two.from); assertEquals(1, two.more)
     }

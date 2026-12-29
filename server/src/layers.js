@@ -1,19 +1,21 @@
 // Asks the sources for one kind of answer, best first, until one gives it.
 import { Fail } from './answer.js';
 import { callSource, rows, SourceError, unusable } from './call.js';
-import { spend } from './installs.js';
-import { leftForUser } from './quota.js';
+import { later, spend } from './installs.js';
+import { leftForUser, spareFor } from './quota.js';
 import { together } from './rake.js';
 import { ORDER } from './sources/index.js';
+import { MINUTE } from './time.js';
 
 const EMPTY = 3600; // seconds to remember "no trains between these stations"
 const NOBODY = 6 * 3600; // and that no source knows a train number, which a new timetable can take away for good
 
 const keyFor = (what, p) => `${what}|${Object.values(p).map((v) => v ?? '').join('|')}`;
 
+const SHARED = 30 * MINUTE; // for a phone's own look an answer another phone got half an hour ago is good enough
 /** A kept answer, still good. `source` says who gave it and when. */
 async function kept(ctx, key) {
-  const r = await ctx.db.prepare('SELECT source, body, fetched_at FROM cache WHERE key = ?1 AND expires_at > ?2').bind(key, ctx.now()).first();
+  const r = await ctx.db.prepare("SELECT source, body, fetched_at FROM cache WHERE key = ?1 AND (expires_at > ?2 OR (?3 = 1 AND source <> '' AND fetched_at > ?4))").bind(key, ctx.now(), ctx.auto ? 1 : 0, ctx.now() - SHARED).first();
   return r && { from: r.source, data: JSON.parse(r.body), fetchedAt: r.fetched_at };
 }
 
@@ -46,6 +48,18 @@ async function second(ctx, what, first, others, params) {
 }
 
 /**
+ * The sources a phone's own look may use. Credits that never come back are left for people. When every source that starts anew
+ * has nothing left at all, that is said; otherwise the look only comes later.
+ */
+async function sparing(ctx, line) {
+  const all = await rows(ctx.db), now = ctx.now(), row = (s) => all.get(s.id) ?? {}, use = line.filter((s) => !unusable(ctx.env, s) && !s.quota.total);
+  const free = use.filter((s) => spareFor(ctx.env, s, row(s), now, !['owner', 'admin'].includes(ctx.who?.kind ?? 'admin')));
+  if (free.length) return free;
+  if (use.length && line.every((s) => unusable(ctx.env, s) || leftForUser(ctx.env, s, row(s), now) === 0)) throw new Fail('quota', 'The free live services have given all they give today. They open again at midnight.');
+  throw later();
+}
+
+/**
  * what: a key of ORDER. params: checked by the route, in a fixed order.
  * only: the sources to choose from, when not every one of them will do.
  * A PNR question is never kept: neither the question nor the answer touches the database.
@@ -58,8 +72,9 @@ export async function ask(ctx, what, params, only = ORDER[what]) {
     if (hit?.from === '') throw verdict([new SourceError('not_found', '')]);
     if (hit) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
   }
-  await spend(ctx);
   let line = only.filter((s) => !s[what].can || s[what].can(params));
+  if (ctx.auto) line = await sparing(ctx, line);
+  await spend(ctx);
   if (what === 'schedule' || what === 'between') {
     const all = await rows(ctx.db), now = ctx.now();
     // Requests that come back every month are cheaper than credits that never do.
@@ -91,6 +106,7 @@ export async function ask(ctx, what, params, only = ORDER[what]) {
     }
   }
   const said = verdict(errors);
+  if (ctx.auto && said.error === 'quota') throw later();
   if (what === 'schedule' && said.sure) {
     await ctx.db.prepare("INSERT OR REPLACE INTO cache(key, source, body, fetched_at, expires_at) VALUES (?1, '', 'null', ?2, ?3)").bind(key, ctx.now(), ctx.now() + NOBODY * 1000).run();
   }

@@ -68,7 +68,8 @@ export function world({ env = {}, replies = [], at = T0, within } = {}) {
       method, headers: { ...(token === null ? {} : { authorization: `Bearer ${token}` }), ...headers },
       body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
     }), w.env, after ? { waitUntil: (p) => after.push(p) } : undefined);
-    return { status: res.status, headers: res.headers, json: await res.json() };
+    const plain = res.headers.get('content-type')?.startsWith('application/json') !== false;
+    return { status: res.status, headers: res.headers, json: plain ? await res.json() : null, bytes: plain ? null : new Uint8Array(await res.arrayBuffer()) };
   };
   w.cron = (cron) => app.scheduled({ cron, scheduledTime: w.time }, w.env);
   w.to = (part) => w.calls.filter((c) => c.url.includes(part));

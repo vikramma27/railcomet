@@ -257,3 +257,27 @@ test('what is worth waking a phone for', () => {
     'CHANGES IN PATTERN OF TRAIN SERVICES. Line Block/Power Block is permitted at Kodambakkam Yard', 'TEMPORARY CHANGES IN MEMU TRAIN SERVICES!', 'Special Vande Bharat trains will be operated', 'ரயில் எண் 12635 ரத்து']) assert.ok(useful(s), s);
   for (const s of ['Which day is Veer Bal Diwas? #VeerBalDiwas #TrainUpdate', 'Mini Marathon with 160 participants', 'Merry Christmas! 🎄 #SpecialTrains', 'Snow? Vande Bharat has the whole valley covered!', 'E-auction for catering outlets on 28 December 2026']) assert.ok(!useful(s), s);
 });
+
+test('the pictures of a post are named in the notice and passed on by this server, and nothing else is', async () => {
+  const at = (n, q = '?name=orig') => ({ type: 'photo', url: `https://pbs.twimg.com/media/${n}.jpg${q}`, width: 1254, height: 1254 });
+  const post = { ...fx('New Year special trains will be operated to clear the extra rush of passengers.'), media: { photos: [at('Har9pDfaMAAHp3w'), { url: 'https://elsewhere.example/media/abcdefgh.jpg' }, at('Har9pztaAAAc6N8', '')] } };
+  const picture = () => new Response(new Uint8Array([255, 216, 1, 2]), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+  const w = world({ env: ON, replies: set(feed([post, fx(LATE)]), [['pbs.twimg.com', picture]]) });
+  await tick(w);
+  const l = await w.events(), e = l.find((x) => x.pics), plain = l.find((x) => !x.pics);
+  assert.deepEqual(e.pics, ['Har9pDfaMAAHp3w.jpg', 'Har9pztaAAAc6N8.jpg']); assert.ok(plain && !('pics' in plain));
+  const r = await w.ask(`/v1/pic/${e.id}/1`);
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/jpeg'); assert.deepEqual([...r.bytes], [255, 216, 1, 2]);
+  assert.equal(w.to('pbs.twimg.com')[0].url, 'https://pbs.twimg.com/media/Har9pztaAAAc6N8.jpg?name=large');
+  assert.doesNotMatch(JSON.stringify(w.to('pbs.twimg.com')[0].headers), /Bearer|railcomet/, 'X learns nothing about who asks');
+  for (const p of [`/v1/pic/${e.id}/2`, `/v1/pic/${plain.id}/0`, `/v1/pic/${'0'.repeat(64)}/0`, '/v1/pic/../etc/0']) assert.equal((await w.ask(p)).status, 404, p);
+  assert.equal((await w.ask(`/v1/pic/${e.id}/0`, { token: null })).status, 401);
+  w.replies = [['pbs.twimg.com', html()]]; assert.equal((await w.ask(`/v1/pic/${e.id}/0`)).status, 503, 'a web page is no picture');
+  w.replies = [['pbs.twimg.com', dead()]]; assert.equal((await w.ask(`/v1/pic/${e.id}/0`)).status, 503);
+});
+
+test('the backup page names its pictures too', async () => {
+  const t = tweet('Special trains between Chennai Egmore and Madurai', { at: T0 - MINUTE }); t.content.tweet.extended_entities = { media: [{ type: 'photo', media_url_https: 'https://pbs.twimg.com/media/HaoqD84bUAAjThf.jpg' }, { type: 'video', media_url_https: 'https://pbs.twimg.com/media/Video12345.jpg' }] };
+  const w = world({ env: ON, replies: [['api.fxtwitter.com', broken], ['syndication', embed([t])]] });
+  await tick(w); assert.deepEqual((await w.events())[0].pics, ['HaoqD84bUAAjThf.jpg']);
+});

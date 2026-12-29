@@ -53,6 +53,9 @@ fun t(en: String, ta: String) = if (Lang.tamil) ta else en
     val text: String = "", val original: String = "", val source: Source, val publishedAt: String? = null, val fetchedAt: String,
     val replaces: String? = null, val parsed: Boolean = true, val otherSources: List<Source> = emptyList(),
     /** When booking for a special train opens: a time, only a day, or [Special.NOW]. Null when the notice does not say it clearly. */ val opens: String? = null,
+    /** The pictures of the post it comes from. The server gives their names, [NoticeParser.read] turns them into the places where the server hands them out. */ val pics: List<String> = emptyList(),
+    /** Of a special train: when it arrives, how many days after its start, and stations on its way in order, first to last, though not always all of them. */ val arr: String? = null, val plus: Int? = null, val stops: List<String> = emptyList(),
+    /** Something of this was read from a picture. */ val shown: Boolean = false,
 ) {
     val at: Instant get() = instant(publishedAt) ?: instant(fetchedAt) ?: Instant.EPOCH
     val days: List<LocalDate> get() = dates.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }

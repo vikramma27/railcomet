@@ -10,6 +10,7 @@ import { ask } from './layers.js';
 import { book, collect } from './local.js';
 import { client, EVERYONE, pushProblem, sendTest, TOPIC } from './push.js';
 import { addDays, isDate, ist, istDate, MINUTE } from './time.js';
+import { PICTURE } from './sources/xposts.js';
 import { tomtom } from './sources/index.js';
 import { condition, watched } from './up.js';
 
@@ -79,6 +80,8 @@ const pick = (v, set, usual, say) => {
 };
 const deviceId = (v) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw wrong('The phone id is not right.'); return v; };
 
+/** Marks a look that the app takes by itself. Such looks are paced and share each other's answers. */
+const own = (ctx, q) => (q.get('auto') === '1' ? { ...ctx, auto: true } : ctx);
 const answer = async (ctx, what, params) => {
   const r = await ask(ctx, what, params);
   return success(ctx.now(), r.data, r.source, r.fetchedAt);
@@ -166,6 +169,24 @@ async function testPush(ctx, request) {
   return success(ctx.now(), { sent: true });
 }
 
+/**
+ * A picture of a post that is in the feed, passed on as it comes. The phone reads it itself, and X never learns which phone asked.
+ * Only the number of an event and of its picture are taken, so this can fetch nothing else.
+ */
+async function picture(ctx, id, n) {
+  const none = new Fail('not_found', 'There is no such picture.'), r = await ctx.db.prepare("SELECT json_extract(body, '$.pics') AS pics FROM events WHERE id = ?1").bind(id).first();
+  const name = r?.pics ? JSON.parse(r.pics)[n] : null;
+  if (!name || !PICTURE.test(name)) throw none;
+  let res;
+  try {
+    res = await ctx.fetch(`https://pbs.twimg.com/media/${name}?name=large`, { redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'feed-reader/1.0' }, cf: { cacheTtl: 86_400, cacheEverything: true } });
+  } catch { throw new Fail('down', 'The picture could not be fetched.'); }
+  const type = /^image\/(?:jpeg|png|webp)/.exec(res.headers.get('content-type') ?? '')?.[0];
+  if (res.status === 404) throw none;
+  if (res.status !== 200 || !type || Number(res.headers.get('content-length')) > 6_000_000) throw new Fail('down', 'The picture could not be fetched.');
+  return new Response(res.body, { status: 200, headers: { 'content-type': type, 'cache-control': 'private, max-age=86400', 'x-content-type-options': 'nosniff' } });
+}
+
 const onlyPc = (ctx) => { if (ctx.who.kind !== 'admin') throw new Fail('not_found', 'There is nothing at this address.'); };
 
 const ROUTES = [
@@ -188,8 +209,9 @@ const ROUTES = [
     if (overdue(ctx, beat, list)) ctx.later(catchUp(ctx, beat, list));
     return send(200, `{"ok":true,"serverTime":"${ist(now)}","source":null,"fetchedAt":"${ist(now)}","data":${data}}`);
   }],
-  ['GET', /^\/v1\/live\/([^/]+)$/, (ctx, m, q) => answer(ctx, 'live', { train: trainNo(m[1]), date: day(q.get('date'), ctx.now(), { optional: true }) })],
-  ['GET', /^\/v1\/board\/([^/]+)$/, (ctx, m) => answer(ctx, 'board', { station: station(m[1], 'board') })],
+  ['GET', /^\/v1\/pic\/([0-9a-f]{16,64})\/([0-3])$/, (ctx, m) => picture(ctx, m[1], Number(m[2]))],
+  ['GET', /^\/v1\/live\/([^/]+)$/, (ctx, m, q) => answer(own(ctx, q), 'live', { train: trainNo(m[1]), date: day(q.get('date'), ctx.now(), { optional: true }) })],
+  ['GET', /^\/v1\/board\/([^/]+)$/, (ctx, m, q) => answer(own(ctx, q), 'board', { station: station(m[1], 'board') })],
   ['GET', /^\/v1\/coach\/([^/]+)$/, (ctx, m) => answer(ctx, 'coach', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/schedule\/([^/]+)$/, (ctx, m) => answer(ctx, 'schedule', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/timetable$/, readTimetable],

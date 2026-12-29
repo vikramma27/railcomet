@@ -45,11 +45,13 @@ object Special {
         val both = e != null && '↔' in a.name.orEmpty() || same.size > 1 && e != null && same.any { ends(it, train(it.train), stations) == e.second to e.first }
         fun number(x: Alert) = x.train ?: NoticeParser.numbers(x.original).filter { it.startsWith("0") }.takeIf { it.size in 1..2 }?.joinToString("/")
         val lines = same.sortedBy { it.days.minOrNull() ?: "9" }.filter { number(it) != null }.take(3).map { x -> val d = x.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
-            listOfNotNull(number(x), if (d.isEmpty()) null else if (d.size == 1) Ahead.date(d[0]) else span(d), x.newTime?.takeIf { Regex("\\d\\d:\\d\\d").matches(it) }).joinToString("  ") }
+            listOfNotNull(number(x), if (d.isEmpty()) null else if (d.size == 1) Ahead.date(d[0]) else span(d), x.newTime?.takeIf { Regex("\\d\\d:\\d\\d").matches(it) }?.let { it + (x.arr?.let { z -> " → $z" } ?: "") }).joinToString("  ") }
         val days = a.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
-        return Card(if (all.size - same.size > 0) t("${all.size} new special trains", "${all.size} புதிய சிறப்பு ரயில்கள்") else t("New special train", "புதிய சிறப்பு ரயில்"), e?.first?.let(::short), e?.second?.let(::short), both, a.title.removePrefix(t("New special: ", "புதிய சிறப்பு ரயில்: ")),
+        return Card(if (all.size > 1) t("${all.size} new special trains", "${all.size} புதிய சிறப்பு ரயில்கள்") else t("New special train", "புதிய சிறப்பு ரயில்"), e?.first?.let(::short), e?.second?.let(::short), both, a.title.removePrefix(t("New special: ", "புதிய சிறப்பு ரயில்: ")),
             lines.ifEmpty { listOfNotNull(days.takeIf { it.isNotEmpty() }?.let { if (it.size == 1) Ahead.date(it[0]) else span(it) }) }, booking(a.opens), a.mine, a.loose, all.size - same.size)
     }
+    /** "08:30 the next day". */
+    fun arrival(arr: String?, plus: Int?): String? = arr?.let { when (plus) { 1 -> t("$it the next day", "$it, அடுத்த நாள்"); 2 -> t("$it on the third day", "$it, மூன்றாம் நாள்"); 3 -> t("$it on the fourth day", "$it, நான்காம் நாள்"); else -> it } }
     /** "Booking opens Mon 28 Dec, 08:00". */
     fun booking(v: String?): String? { if (v == null) return null; if (v == NOW) return t("Booking is open", "முன்பதிவு நடைபெறுகிறது"); val day = runCatching { LocalDate.parse(v) }.getOrNull(); if (day != null) return t("Booking opens ${Ahead.date(day)}", "முன்பதிவு தொடக்கம் ${Ahead.date(day)}")
         val at = instant(v) ?: return null; return t("Booking opens ${Ahead.date(at.ist().toLocalDate())}, ${hm(at)}", "முன்பதிவு தொடக்கம் ${Ahead.date(at.ist().toLocalDate())}, ${hm(at)}") }

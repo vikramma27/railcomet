@@ -232,3 +232,25 @@ test('the PC keeps working with the password', async () => {
   const w = world();
   assert.equal((await w.ask('/v1/events', { token: TOKEN })).status, 200);
 });
+
+test("a phone's own looks are paced over the day, share answers, spare the credits that never return and leave people their part", async () => {
+  const w = world({ env: { RAILCORE_KEY: 'k', IRCTCDEV_KEY: 'k' }, replies: [['railcore', (c) => json(JSON.parse(JSON.stringify(fixture('railcore-live')).replaceAll('12723', /trains\/(\d{5})/.exec(c.url)[1])))()]] });
+  const a = inside(w, 'guest', 1), b = inside(w, 'guest', 2), look = (token, n = 0, auto = '?auto=1') => w.ask(`/v1/live/${12000 + n}${auto}`, { token });
+  assert.equal((await look(a)).status, 200); w.time += 20 * MINUTE;
+  assert.equal((await look(b)).status, 200); assert.equal(w.to('railcore').length, 1, 'what one phone got twenty minutes ago is good enough for another');
+  w.time += 20 * MINUTE; await look(b); assert.equal(w.to('railcore').length, 2);
+  let last; for (let n = 1; n < 90; n++) { last = await look(n % 2 ? a : b, n); w.time += 2000; if (last.status !== 200) break; }
+  assert.equal(last.status, 429); assert.equal(last.json.error, 'paced', 'it is only early, nothing is used up');
+  const used = w.to('railcore').length; assert.ok(used >= 2 && used < 60, String(used));
+  assert.equal(w.to('irctc').length, 0, 'credits that never come back are for people');
+  assert.equal((await look(a, 500, '')).status, 200, 'a person may still ask');
+  w.time += 5 * HOUR; assert.equal((await look(a, 600)).status, 200, 'and later in the day it looks again');
+  w.db.all("UPDATE sources SET month_used = 500 WHERE id = 'railcore'"); w.env.IRCTCDEV_KEY = '';
+  const none = await look(a, 700); assert.equal(none.json.error, 'quota', 'now it really is used up'); assert.match(none.json.message, /given all they give/);
+});
+
+test('at the end of a month what is left is given out, because it would be lost', async () => {
+  const { allowance, paced } = await import('../src/quota.js'), s = { id: 'x', quota: { minute: 60, month: 500 } }, at = (d) => Date.parse(`2026-12-${d}T18:00:00+05:30`);
+  const first = paced(allowance({}, s, {}, at('01')), at('01')), end = paced(allowance({}, s, { month_key: '2026-12-01', month_used: 245, day_key: '2026-12-30', day_used: 0, day_user: 0 }, at('30')), at('30'));
+  assert.ok(first >= 10 && first <= 30, String(first)); assert.ok(end >= 100, String(end));
+});

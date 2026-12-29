@@ -38,8 +38,28 @@ class NoticeParser(private val stations: StationIndex) {
      * An official notice as the server passes it on, in its own words, becomes what it says about each train.
      * Whatever could not be read, and work on a line, is also kept as it was written. A train that such words name
      * is noted without a claim, so that whoever watches it can read them. Accounts that are not the railway's go the same way.
+     * [seen] is what the pictures of the post say. They fill in what the text leaves open, and the text wins where the two disagree.
      */
-    fun read(e: RailEvent): List<RailEvent> {
+    fun read(e: RailEvent, seen: Seen? = null): List<RailEvent> {
+        val l = words(e); if (e.pics.isEmpty() || l.singleOrNull() === e && e.parsed) return l; val at = e.pics.indices.map { "${e.id}/$it" }; return (if (seen == null) l else shown(e, l, seen)).map { if (it.id == e.id) it else it.copy(pics = at) }
+    }
+    /** Whether the pictures of a post may say more than its text: about special trains always, otherwise when the railway names no train in the text. */
+    fun wants(e: RailEvent): Boolean = e.pics.isNotEmpty() && !e.parsed && e.kind == Kind.NOTICE && e.source.label != Label.THIRD_PARTY && (special(e) || (e.source.label == Label.OFFICIAL && numbers(e.original).isEmpty()))
+    private fun special(e: RailEvent) = News.announces(e.original) || News.special(e.original) != null || words(e).any { it.kind == Kind.SPECIAL }
+    private fun shown(e: RailEvent, l: List<RailEvent>, seen: Seen): List<RailEvent> {
+        val pub = instant(e.publishedAt); val got = instant(e.fetchedAt) ?: return l; val trains = if (seen.change || !special(e)) emptyList() else seen.trains; val opens = opening(e.original, pub) ?: seen.opens
+        val fresh = trains.filter { x -> l.none { it.kind == Kind.SPECIAL && it.trainNo == x.no } && numbers(e.original).none { it == x.no && l.any { q -> q.trainNo == it && !q.named } } }.map { x ->
+            event(Kind.SPECIAL, x.no, named(x, e), x.dates, e.original, e.source, pub, got, time = x.leaves, text = News.headline(e.original)).copy(id = id(e.id, x.no, "pic"), opens = opens, arr = x.arrives, plus = x.plus, stops = x.stops, shown = true) }
+        val out = l.filter { it.kind != Kind.SPECIAL || it.trainNo != null || fresh.isEmpty() }.filter { q -> !q.named || fresh.none { it.trainNo == q.trainNo } }.map { q -> val x = trains.firstOrNull { it.no == q.trainNo }
+            // The text often gives one list of days for a train and its return, and the picture each train its own.
+            // Another day in the text than in the picture: then the picture may be about another run, and nothing of it is taken over.
+            if (q.kind != Kind.SPECIAL || x == null || (q.dates.isNotEmpty() && !q.dates.containsAll(x.dates)) || (q.newTime != null && x.leaves != null && q.newTime != x.leaves)) q
+            else q.copy(trainName = q.trainName?.takeIf { '↔' !in it && !Special.plain(it) } ?: named(x, e) ?: q.trainName, dates = x.dates.ifEmpty { q.dates }, newTime = q.newTime ?: x.leaves, arr = x.arrives, plus = x.plus, stops = x.stops, opens = q.opens ?: opens, shown = true) }
+        val done = (out + fresh).mapNotNull { it.trainNo }.toSet(); val more = if (e.source.label != Label.OFFICIAL) emptyList() else seen.numbers.filter { it !in done }
+        return fresh + out + more.map { no -> event(Kind.NOTICE, no, null, emptyList(), e.original, e.source, pub, got, text = News.first(e.original)).copy(id = id(e.id, no, "named"), shown = true) }
+    }
+    private fun named(x: Shown, e: RailEvent) = if (x.from == null || x.to == null) null else "${stations.name(x.from)} - ${stations.name(x.to)}" + (Regex("(?i)\\b(vande|amrit) bharat\\b").find(e.original)?.let { " ${it.groupValues[1].lowercase().replaceFirstChar { c -> c.uppercase() }} Bharat Special" } ?: "")
+    private fun words(e: RailEvent): List<RailEvent> {
         if (e.parsed || e.kind != Kind.NOTICE || e.source.label == Label.THIRD_PARTY || e.original.isBlank()) return listOf(e)
         val pub = instant(e.publishedAt); val got = instant(e.fetchedAt) ?: return listOf(e); val all = parse(e.original, e.source, pub, got); val sure = all.filter { it.parsed }
         val out = if (sure.isNotEmpty()) { if (sure.size == all.size && sure.none { it.kind == Kind.BLOCK }) sure else sure + e } else special(e, pub, got) + e
