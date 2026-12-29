@@ -90,7 +90,8 @@ class AnnounceTest : Phone() {
     }
     /** Two real pictures of December 2026, straight from the railway's posts. They are not kept in this project, so the test is left out when they cannot be fetched. */
     @Test fun realPicturesAreRead() {
-        fun get(n: String) = runCatching { val c = java.net.URL("https://pbs.twimg.com/media/$n?name=large").openConnection() as java.net.HttpURLConnection; c.connectTimeout = 10_000; c.readTimeout = 15_000; c.setRequestProperty("User-Agent", "feed-reader/1.0"); c.inputStream.use { it.readBytes() } }.getOrNull(); val r = PictureReader(Repo.stations); val pub = Instant.parse("2026-12-29T06:00:00Z")
+        fun get(n: String) = runCatching { val c = java.net.URL("https://pbs.twimg.com/media/$n?name=large").openConnection() as java.net.HttpURLConnection; c.connectTimeout = 10_000; c.readTimeout = 15_000; c.setRequestProperty("User-Agent", "feed-reader/1.0"); c.inputStream.use { it.readBytes() } }.getOrNull()
+        val r = PictureReader(Repo.stations); val pub = Instant.parse("2026-12-29T06:00:00Z")
         for ((n, want) in REAL) { val d = get(n); org.junit.Assume.assumeTrue("no internet", d != null); val t = System.currentTimeMillis(); val s = r.read(listOf(wait { io.github.vikramma27.railcomet.trip.Scan.looks(ctx, d!!) { it.size > 1 && r.read(listOf(it), pub).enough } }!!), pub); val got = s.trains.map { "${it.no} ${it.from}>${it.to} ${it.dates.joinToString(",") { x -> x.drop(5) }} ${it.leaves}>${it.arrives} ${it.plus ?: 0}" }; android.util.Log.i("RailcometTest", "$n in ${System.currentTimeMillis() - t} ms: $got"); assertEquals(n, want, got) }
     }
     private val REAL = mapOf("Har9pDfaMAAHp3w.jpg" to listOf("06036 TEN>TBM 12-31 00:15>13:15 0", "06035 TBM>TEN 12-31 19:00>08:30 1"), "HaovDrGbAAAp_VX.jpg" to listOf("06024 CBE>MS 01-03 23:55>10:15 1", "06023 MS>CBE 01-04 23:00>08:30 1"))

@@ -39,12 +39,12 @@ object Special {
     }
     private fun short(s: String) = s.replace(TAIL, "")
     /** The alert that speaks for all of them: on the owner's own way first, then the railway's own word, then the earliest. */
-    fun first(l: List<Alert>): Alert = l.sortedWith(compareBy({ !it.mine }, { it.loose }, { it.days.minOrNull() ?: "9" }, { it.train ?: "9" })).first()
+    fun first(l: List<Alert>): Alert = l.sortedWith(compareBy({ !it.mine }, { it.loose }, { it.days.minOrNull() ?: "9" }, { it.newTime ?: "9" }, { it.train ?: "9" })).first()
     fun card(all: List<Alert>, train: (String?) -> Train?, stations: StationIndex): Card {
         val a = first(all); val e = ends(a, train(a.train), stations); val same = all.filter { x -> x === a || ends(x, train(x.train), stations).let { it != null && e != null && (it == e || it == e.second to e.first) } }
         val both = e != null && '↔' in a.name.orEmpty() || same.size > 1 && e != null && same.any { ends(it, train(it.train), stations) == e.second to e.first }
         fun number(x: Alert) = x.train ?: NoticeParser.numbers(x.original).filter { it.startsWith("0") }.takeIf { it.size in 1..2 }?.joinToString("/")
-        val lines = same.sortedBy { it.days.minOrNull() ?: "9" }.filter { number(it) != null }.take(3).map { x -> val d = x.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+        val lines = same.sortedWith(compareBy({ it.days.minOrNull() ?: "9" }, { it.newTime ?: "9" })).filter { number(it) != null }.take(3).map { x -> val d = x.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
             listOfNotNull(number(x), if (d.isEmpty()) null else if (d.size == 1) Ahead.date(d[0]) else span(d), x.newTime?.takeIf { Regex("\\d\\d:\\d\\d").matches(it) }?.let { it + (x.arr?.let { z -> " → $z" } ?: "") }).joinToString("  ") }
         val days = a.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
         return Card(if (all.size > 1) t("${all.size} new special trains", "${all.size} புதிய சிறப்பு ரயில்கள்") else t("New special train", "புதிய சிறப்பு ரயில்"), e?.first?.let(::short), e?.second?.let(::short), both, a.title.removePrefix(t("New special: ", "புதிய சிறப்பு ரயில்: ")),
