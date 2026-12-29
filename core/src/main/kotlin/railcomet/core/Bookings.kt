@@ -10,7 +10,7 @@ enum class Stand { SURE, SHARED, WAITING, FREE, GONE, OTHER }
 data class Booked(val stand: Stand, val raw: String, val list: String? = null, val place: Int? = null, val coach: String? = null, val no: Int? = null, val word: String? = null) {
     val seated get() = coach != null && no != null
     val title: String get() = when (stand) {
-        Stand.SURE -> t("Confirmed", "உறுதி"); Stand.SHARED -> if (place != null) t("RAC $place", "RAC $place") else "RAC"
+        Stand.SURE -> if (coach == null && no != null) t("Confirmed, number $no", "உறுதி, எண் $no") else t("Confirmed", "உறுதி"); Stand.SHARED -> if (place != null) t("RAC $place", "RAC $place") else "RAC"
         Stand.WAITING -> t("Waiting list", "காத்திருப்பு") + (place?.let { " $it" } ?: ""); Stand.FREE -> t("No berth of its own", "தனிப் படுக்கை இல்லை"); Stand.GONE -> t("Cancelled", "ரத்து")
         Stand.OTHER -> when (raw) { "?" -> t("Not in the chart message", "அட்டவணைச் செய்தியில் இல்லை"); "NT" -> t("Marked as not travelled", "பயணிக்கவில்லை எனக் குறிப்பு"); "TDR" -> t("Refund claimed (TDR)", "பணம் திரும்பக் கோரப்பட்டது (TDR)"); "RELEASED" -> t("Moved to another place", "வேறு இடத்துக்கு மாற்றம்"); else -> raw }
     }
@@ -30,6 +30,8 @@ object Bookings {
     private val gone = Regex("(?:CAN|CANCELLED|CANCELED|CNCL|WEBCAN|WEBCANRF)(?:[ /].*)?"); private val free = Regex("NOSB\\b.*"); private val pair = Regex("[A-Z]*(?:WL|RAC) ?\\d+/([A-Z]*(?:WL|RAC) ?\\d+)")
     private val racSeat = Regex("(?:RAC|RC|R)[/ ,-]+($COACH)[/ ,.-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val rac = Regex("RAC[/ ,:#-]*(\\d{1,4})?$QUOTA"); private val wait = Regex("((?:[A-Z]{2})?W/?L|RLGN)[/ ,:#-]*(\\d{1,4})?$QUOTA")
     private val seat = Regex("$YES[/ ,-]*($COACH)[/ ,-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val coach = Regex("$YES[/ ,-]*($COACH)/?"); private val yes = Regex("$YES$QUOTA(?:[/ ]*0+/?)?(?: ?\\(.*\\))?")
+    // "CNF 23": the number alone, with the coach in a field of its own or not at all. "CNF 23 S4" turns the two round.
+    private val number = Regex("$YES[/ ,#-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val turned = Regex("$YES[/ ,-]+(\\d{1,3})[/ ,-]+($COACH)")
     private val bare = Regex("($COACH)[ ,./-]+(\\d{1,3})(?:[/ ]?($WORDS))?"); private val only = Regex(COACH)
     private val near = Regex("\\b($COACH)\\W+(?:(?:BERTH|SEAT|NO)\\W+){0,2}(\\d{1,3})\\b(?:\\W*($WORDS)\\b)?")
     private fun real(c: String) = Coaches.classOf(c) != null || Coaches.letters(c) in setOf("HA", "HB", "AB", "EX", "ES")
@@ -39,21 +41,23 @@ object Bookings {
         pair.matchEntire(s)?.let { return read(it.groupValues[1])?.copy(raw = s) }
         if (gone.matches(s)) return Booked(Stand.GONE, s); if (free.matches(s)) return Booked(Stand.FREE, s)
         // "CNF (S5/42)" and "CNF/S5/42 (MIDDLE)" say the same as without the brackets.
-        if ('(' in s) s.replace(Regex("[ /]*[()][ /]*"), "/").trim('/').let { f -> if (seat.matches(f) || racSeat.matches(f)) return read(f)?.copy(raw = s) }
+        if ('(' in s) s.replace(Regex("[ /]*[()][ /]*"), "/").trim('/').let { f -> if (seat.matches(f) || racSeat.matches(f) || number.matches(f)) return read(f)?.copy(raw = s) }
         racSeat.matchEntire(s)?.let { val (c, n, w) = it.destructured; return Booked(Stand.SHARED, s, "RAC", null, c, num(n), w.ifEmpty { null }) }
         rac.matchEntire(s)?.let { return Booked(Stand.SHARED, s, "RAC", num(it.groupValues[1])) }
         wait.matchEntire(s)?.let { return Booked(Stand.WAITING, s, it.groupValues[1].replace("/", ""), num(it.groupValues[2])) }
         seat.matchEntire(s)?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) }
         coach.matchEntire(s)?.let { return Booked(Stand.SURE, s, coach = it.groupValues[1]) }; if (yes.matches(s)) return Booked(Stand.SURE, s)
+        number.matchEntire(s)?.let { val (n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, null, num(n), w.ifEmpty { null }) }
+        turned.matchEntire(s)?.takeIf { real(it.groupValues[2]) }?.let { return Booked(Stand.SURE, s, null, null, it.groupValues[2], num(it.groupValues[1])) }
         bare.matchEntire(s)?.takeIf { real(it.groupValues[1]) }?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) }
         // Still confirmed, only with something between or behind that nobody has listed yet: "CNF S4 23 PT", "CNF/S4/BERTH 23".
-        if (Regex("$YES\\b.*").matches(s) && !Regex("WL|RAC|CAN|NOSB|NOT\\b|NO B").containsMatchIn(s)) { near.find(s)?.takeIf { real(it.groupValues[1]) }?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) } }
+        if (Regex("$YES\\b.*").matches(s) && !Regex("WL|RAC|CAN|NOSB|NOT\\b|NO B").containsMatchIn(s)) { near.find(s)?.takeIf { real(it.groupValues[1]) }?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) }; if (s.none(Char::isDigit)) return Booked(Stand.SURE, s) }
         if (only.matches(s) && real(s)) return Booked(Stand.SURE, s, coach = s)
         return Booked(Stand.OTHER, s)
     }
     /** What a status means for the journey, in plain words. [all] are the passengers of the same booking. Null when the seat itself says everything. */
     fun means(b: Booked, chart: Boolean?, all: List<Booked>, spot: Spot?): String? = when (b.stand) {
-        Stand.SURE -> if (b.no != null) null else if (b.coach != null) t("The seat number is not given yet. It comes with the chart.", "இருக்கை எண் இன்னும் தரப்படவில்லை. அட்டவணையுடன் வரும்.") else t("Your coach and seat are not known here yet. At the latest they come with the chart, some hours before the train starts.", "உங்கள் பெட்டியும் இருக்கையும் இங்கு இன்னும் தெரியவில்லை. ரயில் புறப்படச் சில மணி நேரம் முன் அட்டவணையுடன் வந்துவிடும்.")
+        Stand.SURE -> if (b.no != null) (if (b.coach != null) null else t("The answer names your number, ${b.no}, but not your coach.", "பதிலில் உங்கள் எண் ${b.no} உள்ளது; பெட்டி இல்லை.")) else if (b.coach != null) t("The seat number is not given yet. It comes with the chart.", "இருக்கை எண் இன்னும் தரப்படவில்லை. அட்டவணையுடன் வரும்.") else t("Your coach and seat are not known here yet. At the latest they come with the chart, some hours before the train starts.", "உங்கள் பெட்டியும் இருக்கையும் இங்கு இன்னும் தெரியவில்லை. ரயில் புறப்படச் சில மணி நேரம் முன் அட்டவணையுடன் வந்துவிடும்.")
         Stand.SHARED -> if (b.seated) (if (spot == Spot.SL) t("You may travel. You sit on this side lower berth and share it with one other passenger.", "பயணிக்கலாம். இந்தப் பக்கக் கீழ் படுக்கையில் இன்னொரு பயணியுடன் பகிர்ந்து அமர்வீர்கள்.") else t("You may travel. You share this place with one other passenger.", "பயணிக்கலாம். இந்த இடத்தை இன்னொரு பயணியுடன் பகிர்வீர்கள்.")) + (if (chart == true) t(" If a berth stays empty, the ticket examiner can give it to you.", " காலிப் படுக்கை இருந்தால் பரிசோதகர் தரலாம்.") else t(" If someone cancels, you get a berth of your own.", " யாராவது ரத்து செய்தால் தனிப் படுக்கை கிடைக்கும்."))
             else t("You may travel, with a seat on a shared side lower berth.", "பயணிக்கலாம்; பகிர்ந்த பக்கக் கீழ் படுக்கையில் இருக்கை உண்டு.") + (b.place?.let { t(" $it is your place in the queue, not a seat number.", " $it என்பது வரிசை எண், இருக்கை எண் அல்ல.") } ?: "") + (if (chart == true) t(" Check the PNR for coach and berth.", " பெட்டி, படுக்கை எண்ணுக்கு PNR-ஐச் சரிபார்க்கவும்.") else t(" The chart will say which berth.", " எந்தப் படுக்கை என்பது அட்டவணையில் வரும்."))
         Stand.WAITING -> if (chart != true) (b.listName?.let { t("You have no berth yet. This is the $it.", "இன்னும் படுக்கை இல்லை. இது $it.") } ?: t("You have no berth yet.", "இன்னும் படுக்கை இல்லை.")) + (b.place?.let { t(" $it is your place in the queue, not a seat number.", " $it என்பது வரிசை எண், இருக்கை எண் அல்ல.") } ?: "") + t(" It can change until the chart is made.", " அட்டவணை தயாராகும் வரை மாறலாம்.")

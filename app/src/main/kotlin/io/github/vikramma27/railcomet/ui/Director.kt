@@ -160,7 +160,7 @@ class Director(private val ui: Ui, private val stage: Stage) {
         }
         // Before unlocking, the scene says nothing about the ticket.
         val seat = t?.seat?.takeIf { ui.open }; val st = Repo.stations[t?.from]?.takeIf { ui.open }; val rake = standing(t?.train, t?.from, mine = seat?.coach)?.coaches.orEmpty().map(::plate); val name = seat?.coach?.let(::plate) ?: ""; val list = if (seat != null && name in rake) rake else listOf("ENG", "", name, ""); val i = list.indexOf(name).coerceAtLeast(1); val (room, mine) = inside(t?.takeIf { ui.open })
-        stage.platform(Platform(st?.name ?: "", st?.ta, list, if (seat != null) i else 2, room, mine, if (room != null) Platform.Mode.SEAT else Platform.Mode.PLATFORM, true, mine != null, near = if (mine != null) t?.near.orEmpty() else emptySet()), .3f, st?.let { above(it, 22f) }); stage.seatTag(mine?.let { n -> t?.where(seat)?.spot?.let { "$n ${shelf(it)}" } ?: t("Seat $n", "இருக்கை $n") }, false)
+        stage.platform(Platform(st?.name ?: "", st?.ta, list, if (seat != null) i else 2, room, mine, if (room != null) Platform.Mode.SEAT else Platform.Mode.PLATFORM, true, mine != null, near = if (mine != null) t?.near.orEmpty() else emptySet()), .3f, st?.let { above(it, 22f) }); stage.seatTag(mine?.let { n -> t?.where(seat ?: t.lights)?.spot?.let { "$n ${shelf(it)}" } ?: t("Seat $n", "இருக்கை $n") }, false)
     }
 
     /** The places a notice names, in its own order, so that a train nobody has a timetable for still has a line on the map. */

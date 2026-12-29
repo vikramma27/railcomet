@@ -12,14 +12,14 @@ import java.time.LocalDate
         val c = coach?.trim()?.uppercase()?.takeIf { it.any(Char::isLetter) }; val n = berth?.let { Regex("\\d{1,3}").find(it)?.value?.toInt() }?.takeIf { it > 0 }; val w = spot ?: berth?.uppercase()?.let { Regex("[A-Z][A-Z ]*$").find(it)?.value }
         val then = Bookings.read(booking); val now = Bookings.read(current); val b = now ?: then ?: return c?.let { Booked(Stand.SURE, "", coach = it, no = n, word = w) }
         // Some answers say only "CNF", or only the coach. The place from the booking still holds then, as long as nothing speaks against it.
-        if (then != null && then.seated && then.stand == b.stand && !b.seated && n == null && (c ?: b.coach).let { it == null || it == then.coach }) return b.copy(coach = then.coach, no = then.no, word = then.word ?: w, place = null)
-        return if (c == null || b.seated || (b.stand != Stand.SURE && b.stand != Stand.SHARED)) b else b.copy(coach = c, no = n, word = w, place = null)
+        if (then != null && then.seated && then.stand == b.stand && !b.seated && n == null && (b.no == null || b.no == then.no) && (c ?: b.coach).let { it == null || it == then.coach }) return b.copy(coach = then.coach, no = then.no, word = then.word ?: w, place = null)
+        return if (c == null || b.seated || (b.stand != Stand.SURE && b.stand != Stand.SHARED)) b else b.copy(coach = c, no = n ?: b.no, word = w ?: b.word, place = null)
     }
     /** Whether somebody is said to have a place, but not which. */
     val placeless: Boolean get() = booked?.let { !it.seated && (it.stand == Stand.SURE || it.stand == Stand.SHARED) } == true
-    /** The same passenger with the place that [o] names, when this says only "confirmed" or RAC. A paper with coach and berth on it knows more than an answer without them. Another standing or another coach keeps the old place out. */
+    /** The same passenger with the place that [o] names, when this says only "confirmed" or RAC. A paper with coach and berth on it knows more than an answer without them. Another standing, another coach or another number keeps the old place out. */
     fun placed(o: Rider?): Rider { val b = booked ?: return this; val p = o?.booked?.takeIf { it.seated } ?: return this
-        return if (b.seated || b.stand != p.stand || (b.coach != null && b.coach != p.coach)) this else copy(coach = p.coach, berth = p.no.toString(), spot = p.word, kept = true) }
+        return if (b.seated || b.stand != p.stand || (b.coach != null && b.coach != p.coach) || (b.no != null && b.no != p.no)) this else copy(coach = p.coach, berth = p.no.toString(), spot = p.word, kept = true) }
     /** What the owner typed. Someone on RAC stays on RAC. */
     fun typed(c: String, n: String): Rider { val b = booked; val a = c.trim().uppercase(); if (a == b?.coach.orEmpty() && n == b?.no?.toString().orEmpty()) return this
         return if (a.isEmpty()) copy(current = null, booking = booking.takeIf { b?.seated != true }, coach = null, berth = null, spot = null, kept = false) else copy(current = (if (b?.stand == Stand.SHARED) "RAC" else "CNF") + "/$a" + (if (n.isEmpty()) "" else "/$n"), coach = null, berth = null, spot = null, kept = false) }
@@ -37,6 +37,8 @@ import java.time.LocalDate
     val mine get() = riders.getOrNull(own)
     /** Your coach and seat. When you have none but somebody on the same ticket has, theirs. */
     val seat: Booked? get() = if (cancelled) null else mine?.booked?.takeIf { it.coach != null } ?: riders.firstNotNullOfOrNull { r -> r.booked?.takeIf { it.coach != null } }
+    /** What a picture can light up: [seat], or the number alone when the answer left out the coach. The number and the class already say where in a coach it is. */
+    val lights: Booked? get() = seat ?: mine?.booked?.takeIf { !cancelled && it.stand == Stand.SURE && it.no != null }
     /** The seats of the others on this ticket in the same coach. */
     val near: Set<Int> get() { val s = seat ?: return emptySet(); return riders.mapNotNull { it.booked }.filter { it.coach == s.coach && it.no != s.no }.mapNotNull { it.no }.toSet() }
     val complete get() = train != null && date != null && from != null && to != null
@@ -48,7 +50,7 @@ import java.time.LocalDate
     /** The answer of a PNR check. It replaces every status, so an old seat never stays beside a new one. */
     fun checked(p: Pnr, at: String, by: String): Ticket { val same = p.passengers.size == riders.size; fun old(i: Int) = riders.firstOrNull { it.nth == i + 1 } ?: riders.getOrNull(i)?.takeIf { same && it.nth == null }
         /** How it was booked does not change. A paper that names the place knows more than an answer that says only "CNF". */
-        fun told(a: String?, b: String?): String? { val x = Bookings.read(a) ?: return b; val y = Bookings.read(b) ?: return a; return if (y.seated && !x.seated && x.stand == y.stand) b else a }
+        fun told(a: String?, b: String?): String? { val x = Bookings.read(a) ?: return b; val y = Bookings.read(b) ?: return a; return if (y.seated && !x.seated && x.stand == y.stand && (x.no == null || x.no == y.no)) b else a }
         // The phone's owner is a person, not a place in the list: the answer may have more people than the message had, or another order.
         val c = p.cls?.let(TicketReader::cls)?.takeIf { it in TicketReader.CODES }; val moved = c != null && cls != null && c != cls
         val mark = mine?.nth; val l = p.passengers.mapIndexed { i, x -> val o = old(i); Rider(o?.name, o?.age, told(x.booking, o?.booking), x.current ?: x.booking, x.coach, x.berth, x.spot, i + 1).let { r -> if (moved) r else r.placed(o) } }

@@ -20,7 +20,7 @@ class Inside(val coach: Coach?, val no: Int?, val gap: Gap) {
     }
     companion object {
         fun of(k: Ticket): Inside {
-            if (k.cancelled) return Inside(null, null, Gap.CANCELLED); val b = k.seat; if (Coaches.open(b?.coach)) return Inside(null, null, Gap.UNRESERVED); val w = k.where(b); w?.draw?.let { return Inside(it, w.no, Gap.NONE) }
+            if (k.cancelled) return Inside(null, null, Gap.CANCELLED); val b = k.lights; if (Coaches.open(b?.coach)) return Inside(null, null, Gap.UNRESERVED); val w = k.where(b); w?.draw?.let { return Inside(it, w.no, Gap.NONE) }
             // The usual coach of the class is still true when the place in it is not known.
             val all = Coaches.types(k.train, k.trainName, k.cls, b?.coach); val like = all.firstOrNull(); val mine = k.mine?.booked
             return Inside(like, null, when {
