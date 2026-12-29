@@ -20,6 +20,7 @@ import org.junit.Test
 import railcomet.core.*
 import java.io.File
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Every feature, used the way its owner uses it: typed, tapped, read and changed. */
@@ -118,7 +119,7 @@ class UseTest : Phone() {
         Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("16101", schDep = Made.ist(m).toString(), platform = "3", platformConfirmed = true))))
         fun asked() = Fake.asked.count { it.startsWith("/v1/board/MS") }
         wait { Repo.checkWatched() }; assertEquals(1, asked()); assertEquals("3", Repo.track(Repo.tt.train("16101")!!, LocalDate.parse(Made.DAY), "MS")?.no)
-        wait { Repo.forget(); Repo.checkWatched() }; assertEquals("asked a moment ago", 1, asked()); wait { Repo.saveTicket(night) }; until("the later train") { Repo.tickets.value.single().train == "12637" }; Repo.boards.value = emptyMap(); wait { Repo.checkWatched() }; assertEquals("it is hours until boarding", 1, asked())
+        wait { Repo.forget(); Repo.checkWatched() }; assertEquals("asked a moment ago", 1, asked()); wait { Repo.forget(); Repo.remember { it.copy(tracks = emptyMap()) }; Repo.boards.value = emptyMap(); val l = List(3) { Repo.scope.launch { Repo.checkWatched() } }; l.forEach { it.join() } }; assertEquals("three looks at the same moment are one question", 2, asked()); wait { Repo.saveTicket(night) }; until("the later train") { Repo.tickets.value.single().train == "12637" }; Repo.boards.value = emptyMap(); wait { Repo.checkWatched() }; assertEquals("it is hours until boarding", 2, asked())
     }
     private val rake = listOf("ENG", "SLRD", "GEN", "S1", "S2", "S3", "S4", "S5", "S6", "B1", "GEN", "LPR")
     private fun rakes(no: String, r: Rake) { Fake.rakes = mapOf(no to r); wait { Repo.forget() }; main { Seen.clear(); Nav.go(Page(P.HOME)) }; calm() }
@@ -135,7 +136,7 @@ class UseTest : Phone() {
         val x = Train("16791", "Palaruvi Express", "EXP", "1111111", listOf("SL"), stops = listOf(Stop("TEN", null, 1400, 0.0), Stop("SCT", 1500, 1505, 72.0), Stop("QLN", 1690, 1700, 168.0), Stop("KYJ", 1740, 1742, 209.0), Stop("ERS", 1880, null, 310.0))); keep(x); val r = Rake("16791", rake, turns = listOf("QLN"))
         val way = Repo.route(x)!!; assertTrue("Kollam ${way.bend("QLN")}", way.bend("QLN")!! > 120); assertEquals(rake, Repo.standing(r, x, "TEN", null).coaches); assertEquals(Rakes.turned(rake), Repo.standing(r, x, "ERS", null).coaches); assertTrue(Repo.standing(r, x, "QLN", null).here)
         val dg = Repo.route(Made.VAIGAI)!!.bend("DG"); assertTrue("Dindigul $dg", dg == null || dg < 60); if (dg != null) assertEquals(rake, Repo.standing(Rake("12635", rake, turns = listOf("DG")), Made.VAIGAI, "MDU", null).coaches)
-        open(); rakes("16791", r); go(P.PLATFORM, "ERS", "16791", Made.DAY); find("The train turns round at Kollam"); shot("use-coach-turned"); go(P.PLATFORM, "TEN", "16791", Made.DAY); find("behind the engine"); not("turns round")
+        open(); rakes("16791", r); go(P.PLATFORM, "ERS", "16791", Made.DAY); find("The train turns round at Kollam"); shot("use-coach-turned"); go(P.PLATFORM, "TEN", "16791", Made.DAY); find("Tap a coach to walk there"); not("behind the engine"); not("turns round"); find("Coach S1"); tap("Coach S1"); find("Coach 3 of 11 behind the engine")
     }
 
     // ---- Around the train

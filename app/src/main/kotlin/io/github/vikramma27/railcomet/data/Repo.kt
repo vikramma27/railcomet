@@ -360,12 +360,12 @@ object Repo {
     }
     private suspend fun noted(key: String, f: (Shown?) -> Shown) = remember { m -> m.copy(tracks = (m.tracks - key + (key to f(m.tracks[key]))).entries.toList().takeLast(12).associate { it.toPair() }) }
     /** Services that say when a platform is announced. RailRadar names only the usual one, so its board settles nothing here. */
-    private val naming = setOf("railcore", "irctcdev")
-    /** Asks the station for the platform of one journey when it is time for that, and gives the time of the next question. See [Platforms.next]. */
-    suspend fun standAt(no: String, start: LocalDate, code: String, due: Instant): Instant? {
+    private val naming = setOf("railcore", "irctcdev"); private val standLock = Mutex()
+    /** Asks the station for the platform of one journey when it is time for that, and gives the time of the next question. See [Platforms.next]. The alarm and the quarter-hourly look can come together; then the second one finds the question already asked. */
+    suspend fun standAt(no: String, start: LocalDate, code: String, due: Instant): Instant? = standLock.withLock {
         val key = "$no|$start|$code"; fun next(): Instant? { val had = memory.value.tracks[key]; return Platforms.next(due, now(), had, listOfNotNull(instant(had?.tried), boards.value[code]?.takeIf { it.source.id in naming }?.time).maxOrNull()) }
-        val at = next() ?: return null; if (now().isBefore(at)) return at; if (!online.value || !reachable) return now().plusSeconds(300)
-        noted(key) { (it ?: Shown()).let { o -> o.copy(tries = o.tries + 1, tried = now().toString()) } }; kotlinx.coroutines.withTimeoutOrNull(12_000) { board(code, track = true) }; return next()
+        val at = next() ?: return@withLock null; if (now().isBefore(at)) return@withLock at; if (!online.value || !reachable) return@withLock now().plusSeconds(300)
+        noted(key) { (it ?: Shown()).let { o -> o.copy(tries = o.tries + 1, tried = now().toString()) } }; kotlinx.coroutines.withTimeoutOrNull(12_000) { board(code, track = true) }; next()
     }
     /** Every journey of the owner in these days: the train, the day it leaves its first station, and where they board. */
     private fun runs(): List<Triple<String, LocalDate, String?>> { val day = now().ist().toLocalDate(); return trips.value.filter { it.on && !it.rang && !it.tracking }.map { Triple(it.train, LocalDate.parse(it.start), it.from) } + tickets.value.filter { !it.cancelled && it.complete && it.day != null }.map { Triple(it.train!!, startOf(it.train!!, it.from, it.day!!, it.dep), it.from) }.filter { it.second in day.minusDays(4)..day.plusDays(1) }.sortedBy { it.second } }
