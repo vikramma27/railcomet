@@ -364,7 +364,7 @@ object Repo {
     suspend fun standAt(no: String, start: LocalDate, code: String, due: Instant): Instant? {
         val key = "$no|$start|$code"; fun next(): Instant? { val had = memory.value.tracks[key]; return Platforms.next(due, now(), had, listOfNotNull(instant(had?.tried), boards.value[code]?.takeIf { it.source.id in naming }?.time).maxOrNull()) }
         val at = next() ?: return null; if (now().isBefore(at)) return at; if (!online.value || !reachable) return now().plusSeconds(300)
-        noted(key) { (it ?: Shown()).let { o -> o.copy(tries = o.tries + 1, tried = now().toString()) } }; withTimeoutOrNull(12_000) { board(code, track = true) }; return next()
+        noted(key) { (it ?: Shown()).let { o -> o.copy(tries = o.tries + 1, tried = now().toString()) } }; kotlinx.coroutines.withTimeoutOrNull(12_000) { board(code, track = true) }; return next()
     }
     /** Every journey of the owner in these days: the train, the day it leaves its first station, and where they board. */
     private fun runs(): List<Triple<String, LocalDate, String?>> { val day = now().ist().toLocalDate(); return trips.value.filter { it.on && !it.rang && !it.tracking }.map { Triple(it.train, LocalDate.parse(it.start), it.from) } + tickets.value.filter { !it.cancelled && it.complete && it.day != null }.map { Triple(it.train!!, startOf(it.train!!, it.from, it.day!!, it.dep), it.from) }.filter { it.second in day.minusDays(4)..day.plusDays(1) }.sortedBy { it.second } }
