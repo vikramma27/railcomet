@@ -100,8 +100,9 @@ The app finds the server's address in the app itself and, should it ever move, i
 | `DELETE /v1/devices/:id` | Forget a phone |
 | `POST /v1/test-push` `{"id"}` | Send one test message to that phone |
 | `GET /v1/events?since=<cursor>` | `{"events":[],"cursor":"...","looked":"...","posts":"..."}`, oldest first, at most 200. `looked` is when the server last looked for news, `posts` when it last read Southern Railway's posts. The phone judges the server by them |
-| `GET /v1/live/:train?date=` | Live status |
-| `GET /v1/board/:station` | Live arrivals and departures |
+| `GET /v1/pic/:event/:n` | One picture of a post, by the event it belongs to. An event with pictures carries their names in `pics`, at most four. The server fetches it from X's picture host and passes it on; it keeps nothing. The phone reads the words in it by itself |
+| `GET /v1/live/:train?date=&auto=1` | Live status. `auto=1` marks a look that the app makes on its own. Such looks are spread over the day, never use credits that do not come back, and may get an answer up to 30 minutes old. When the share for this hour is used, the answer is `paced`: nothing is wrong, the next look comes later |
+| `GET /v1/board/:station?auto=1` | Live arrivals and departures |
 | `GET /v1/coach/:train` | Coach order |
 | `POST /v1/pnr` `{"pnr"}` | PNR status. Never logged or stored |
 | `GET /v1/schedule/:train` | One train's timetable, in the `trains.json` shape. Cached 7 days |
@@ -116,7 +117,7 @@ The app finds the server's address in the app itself and, should it ever move, i
 | `GET /v1/sky?lat=&lon=` | The weather at a station, hour by hour. Cached 1 hour |
 
 Success: `{"ok":true,"serverTime":"...","source":{"id","name","label"},"fetchedAt":"...","data":{}}`.
-Failure: `{"ok":false,"serverTime":"...","error":"quota|down|not_found|not_configured|bad_data|bad_request","message":"plain words"}` with a fitting HTTP status.
+Failure: `{"ok":false,"serverTime":"...","error":"quota|paced|down|not_found|not_configured|bad_data|bad_request","message":"plain words"}` with a fitting HTTP status.
 
 `data` shapes:
 - live: `{"trainNo","trainName","startDate","state":"not_started|running|arrived|cancelled|unknown","delayMin","lastStation","lastStationTime","nextStation","lat","lon","reportedAt","stops":[{"code","schArr","schDep","expArr","expDep","delayMin","platform","platformConfirmed":false,"done":false}]}`; stop times are ISO instants.

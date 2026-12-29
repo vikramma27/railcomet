@@ -40,6 +40,7 @@ Checked against: the railway's own online chart of one train (all 104 berths of 
 |---|---|
 | `CNF/S5/42/MIDDLE`, `S5 42`, `S5,42`, `CNFB1/14UPPER` | Confirmed, with the seat |
 | `CNF`, `CNF/H1`, `CNF/B2/0` | Confirmed, place not named. A place known from the ticket stays; otherwise the page offers to type it in |
+| `CNF 42`, `CNF/42`, `CNF (42)` | Confirmed, with the number but without the coach. The coach comes from its own field of the answer, or from the ticket kept on the phone when that names the same number. Without either, the number is lit where it is in every coach of that class |
 | `CNF S5 42 PT`, `CNF/S5/BERTH 42` | Confirmed, with the seat, also when other words stand beside it |
 | `RAC 5`, `RAC/12/GN` | May travel. Place in the queue, no berth number yet |
 | `RAC/S7/31`, `RC, S6.47` | May travel, on a side lower berth shared by two people. Two people then have the same number, and that is right |
