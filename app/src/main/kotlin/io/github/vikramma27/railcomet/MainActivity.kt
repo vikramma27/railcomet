@@ -76,7 +76,7 @@ class MainActivity : FragmentActivity() {
         val s = runCatching { Stage(this, Repo.net, font, ui.still) }.getOrNull() ?: return; s.onFail = { stage = null; dir = null; ui.toast(t("This phone cannot draw the 3D map. Everything else works.", "இந்த மொபைலில் 3D வரைபடம் இயங்கவில்லை. மற்ற அனைத்தும் இயங்கும்.")) }
         s.onBuzz = { p -> if (!ui.still) runCatching { getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(p, -1)) } }; stage = s; val d = Director(ui, s); dir = d; s.clock(d.clockMin(), true); if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) s.resume()
     }
-    override fun onResume() { super.onResume(); stage?.resume(); if (::ui.isInitialized) ui.resumed(); if (Planner.unsaid && Notify.may(this)) lifecycleScope.launch { Planner.look(this@MainActivity) }; if (Specials.unsaid && Notify.may(this)) lifecycleScope.launch { Specials.look(this@MainActivity) }; if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
+    override fun onResume() { super.onResume(); stage?.resume(); lifecycleScope.launch { Unused.opened() }; if (::ui.isInitialized) ui.resumed(); if (Planner.unsaid && Notify.may(this)) lifecycleScope.launch { Planner.look(this@MainActivity) }; if (Specials.unsaid && Notify.may(this)) lifecycleScope.launch { Specials.look(this@MainActivity) }; if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
     override fun onPause() { stage?.pause(); ui.paused(); if (away != null) left = true; super.onPause() }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); lifecycleScope.launch { Repo.ready.await(); handle(i) } }
 

@@ -84,7 +84,7 @@ class PushService : FirebaseMessagingService() {
 /** The safety net: looks every quarter of an hour or so even if no message arrived. */
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        Repo.ready.await(); Repo.beat(); runCatching { Auto.inbox(applicationContext) }; runCatching { Specials.look(applicationContext) }; if (!Repo.online.value) { Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; whenBack(applicationContext, 0); return Result.success() }
+        Repo.ready.await(); Repo.beat(); runCatching { io.github.vikramma27.railcomet.ui.Unused.remind(applicationContext) }; runCatching { Auto.inbox(applicationContext) }; runCatching { Specials.look(applicationContext) }; if (!Repo.online.value) { Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; whenBack(applicationContext, 0); return Result.success() }
         runCatching { Repo.fetchTimetable() }; runCatching { Repo.fetchLocal() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; runCatching { Cloud.daily() }; health(applicationContext); return Result.success()
     }
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }

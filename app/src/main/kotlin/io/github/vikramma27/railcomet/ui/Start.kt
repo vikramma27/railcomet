@@ -83,7 +83,7 @@ enum class Need(val icon: Ic, /** What Android asks in its own small window. The
         PLACE -> c.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; ALWAYS -> Planner.always(c); SMS -> Auto.sms(c) && Auto.reads(c)
         BATTERY -> c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
         EXACT -> Build.VERSION.SDK_INT < 31 || Build.VERSION.SDK_INT > 32 || c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms(); FULL -> Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
-        KEEP -> Build.VERSION.SDK_INT < 30 || c.packageManager.isAutoRevokeWhitelisted; AUTOSTART -> Repo.settings.value.autostart; POSTS -> Auto.posts(c)
+        KEEP -> !Unused.fixable(c); AUTOSTART -> Repo.settings.value.autostart; POSTS -> Auto.posts(c)
     }
     /** Opens the page of the settings where this is switched on. */
     fun open(a: MainActivity) { when (this) { NOTICES -> a.fix(Notify.Fix.NOTIFICATIONS); PLACE, ALWAYS, SMS -> a.details(); BATTERY -> a.fix(Notify.Fix.BATTERY); EXACT -> a.fix(Notify.Fix.EXACT); FULL -> a.fix(Notify.Fix.FULLSCREEN); KEEP -> Unused.open(a); POSTS -> a.allowPosts()

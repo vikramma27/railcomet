@@ -106,6 +106,16 @@ class EdgeTest : Phone() {
             sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED ignore"); dev.pressBack(); until("the notice is gone") { Notify.problems(ctx).none { it.fix == Notify.Fix.UNUSED } }; Thread.sleep(1500); not("Android may switch this app off")
         } finally { sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED default") }
     }
+    /** An Android without that switch, or with it somewhere else: the notice can be put away, and the app asks to be opened long before Android would act. */
+    @Test fun withoutTheSwitchTheAppAsksToBeOpened() {
+        val me = ctx.packageName; sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED allow"); try {
+            open(); go(P.CHECKS); find("Android may switch this app off"); tap("Android may switch this app off"); val no = dev.wait(androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.res("android", "button3")), 15_000); assertNotNull(no); shot("unused-none"); no!!.click(); until("it is put away") { Notify.problems(ctx).none { it.fix == Notify.Fix.UNUSED } }; assertTrue("Android could still do it", Unused.risk(ctx))
+            wait { Repo.remember { it.copy(noSwitch = 29) } }; assertTrue("a newer Android is a new chance", Notify.problems(ctx).any { it.fix == Notify.Fix.UNUSED })
+            Fake.skew = Instant.now().ist().toLocalDate().atTime(12, 0).atZone(IST).toEpochSecond() - Instant.now().epochSecond; wait { Repo.checkHealth() }; val day = Repo.now().ist().toLocalDate()
+            fun closed(days: Long, asked: Long?) = wait { nm.cancel(Notify.HEALTH); Repo.remember { it.copy(opened = day.minusDays(days).toString(), nudged = asked?.let { a -> day.minusDays(a).toString() }) }; Unused.remind(ctx) }
+            closed(44, null); Thread.sleep(800); assertNull("too early", title(Notify.HEALTH)); closed(45, null); until("the request") { title(Notify.HEALTH) == "Please open Railcomet once" }; closed(50, 5); Thread.sleep(800); assertNull("asked five days ago", title(Notify.HEALTH)); closed(60, 14); until("the second request") { title(Notify.HEALTH) == "Please open Railcomet once" }; nm.cancel(Notify.HEALTH)
+        } finally { sh("cmd appops set $me AUTO_REVOKE_PERMISSIONS_IF_UNUSED default") }
+    }
     @Test fun repeatedQuestionsAreAskedOnce() { keep(); Fake.lives = mapOf("12635" to Made.live()); wait { repeat(5) { Repo.live("12635") } }; assertEquals(1, Fake.asked.count { it.startsWith("/v1/live/12635") }) }
     @Test fun longSilenceFromTheServerShows() { wait { Repo.remember { it.copy(contact = Instant.now().minusSeconds(9 * 3600).toString()) } }; Fake.mode = "dead"; open(); go(P.CHECKS); see("9 hours"); shot("edge-silence") }
     /** Nobody pairs, types or scans anything: a new phone is let in by itself, a pass that has run out is renewed on the way, and a refusal is said once instead of being asked for again and again. */

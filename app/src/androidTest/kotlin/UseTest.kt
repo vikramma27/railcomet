@@ -99,7 +99,9 @@ class UseTest : Phone() {
     }
     /** An answer that names only the number leaves the coach open. The coach in the middle of the train once looked like the owner's own. */
     @Test fun aCoachNobodyNamedIsNotMarked() {
-        keep(); wait { Repo.saveTicket(night.copy(riders = listOf(Rider("A KUMAR", "41", "CNF", "CNF 42")))) }; until("the ticket") { Repo.tickets.value.size == 1 }; open(); rakes("12637", Rake("12637", rake)); board("5"); go(P.PLATFORM, "MS", "12637", Made.DAY); find("Your coach is not known here"); shot("use-coach-unknown"); not("Your coach S"); not("Inside S"); not("Stand under"); assertNull(coachAt(rake, "12637", Made.DAY)); find("Add your coach"); tap("Add your coach"); opened(P.TICKET, "n1")
+        keep(); wait { Repo.saveTicket(night.copy(riders = listOf(Rider("A KUMAR", "41", "CNF", "CNF 42")))) }; until("the ticket") { Repo.tickets.value.size == 1 }; open(); rakes("12637", Rake("12637", rake)); board("5"); go(P.PLATFORM, "MS", "12637", Made.DAY); find("Your coach is not known here"); shot("use-coach-unknown"); not("Your coach S"); not("Inside S"); not("Stand under"); assertNull(coachAt(rake, "12637", Made.DAY))
+        fun train(mark: Boolean) = io.github.vikramma27.railcomet.gl.Platform("Chennai Egmore", null, rake, 6, null, null, io.github.vikramma27.railcomet.gl.Platform.Mode.PLATFORM, true, false, mark = mark)
+        assertEquals("the board above the platform names nobody's coach either", listOf("?", "S3"), listOf(train(false).over(6), train(false).over(5))); assertEquals("S4", train(true).over(6)); find("Add your coach"); tap("Add your coach"); opened(P.TICKET, "n1")
     }
     /** The app is closed and nobody looks. The phone wakes up by itself, asks once, and says it. */
     @Test fun theAnnouncedPlatformComesByItself() {
