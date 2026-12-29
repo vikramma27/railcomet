@@ -64,7 +64,8 @@ class NoticeParser(private val stations: StationIndex) {
     fun run(no: String, own: String, words: String, d: List<String>, way: Pair<String, String>?, pub: Instant?): Run {
         val mark = TRAIN.find(own); val all = mark?.let { m -> NUM.findAll(m.value).map { it.value }.toList() }.orEmpty(); val tail = own.substring((mark?.range?.last ?: -1) + 1)
         val at = all.map { Regex("(?<!\\d)$it(?!\\d)").find(tail)?.range?.first ?: -1 }; val split = no in all && all.size > 1 && at.all { it >= 0 }
-        fun part(i: Int) = tail.substring(at[i] + 5, at.filter { it > at[i] }.minOrNull() ?: tail.length); fun days(s: String) = dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub)
+        fun part(i: Int) = tail.substring(at[i] + 5, at.filter { it > at[i] }.minOrNull() ?: tail.length)
+        fun days(s: String) = dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub)
         val line = if (split) part(all.indexOf(no)) else null; val each = if (split) all.indices.map { days(part(it)) } else emptyList()
         val time = if (line == null && all.size > 1 && no != all.first()) null else LEAVE.find(line ?: words)?.let { clock(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }?.let { hm(it) }
         val a = DEPARTS.find(line ?: words)?.groupValues?.get(1)?.let { cased(it) }; val z = ARRIVES.find(line ?: words)?.groupValues?.get(1)?.let { cased(it) }

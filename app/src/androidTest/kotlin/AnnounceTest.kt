@@ -66,7 +66,8 @@ class AnnounceTest : Phone() {
     /** One number pair with a line for each train below. Each card names its own way and time, and an alert that an older version misread is put right. */
     @Test fun aTrainAndItsReturnInOnePost() {
         val both = "NEW YEAR SPECIAL TRAINS BETWEEN LOKMANYA TILAK TERMINUS AND KANNIYAKUMARI\n\nTRAIN NO. 01019/01020\n01019 DEPARTS: Lokmanya Tilak Terminus at 00.55 hrs on 8th January 2027 (Friday)\nARRIVES: Kanniyakumari at 13.45 hrs the next day\n01020 DEPARTS: Kanniyakumari at 15.45 hrs on 9th January 2027 (Saturday)\nARRIVES: Lokmanya Tilak Terminus at 03.55 hrs the third day\n\nPlan your journey accordingly."
-        fun titles() = Repo.alerts.value.filter { it.kind == Kind.SPECIAL }.sortedBy { it.train }.map { it.title to it.newTime }; val right = listOf("New special: Lokmanya Tilak Terminus - Kanniyakumari" to "00:55", "New special: Kanniyakumari - Lokmanya Tilak Terminus" to "15:45")
+        fun titles() = Repo.alerts.value.filter { it.kind == Kind.SPECIAL }.sortedBy { it.train }.map { it.title to it.newTime }
+        val right = listOf("New special: Lokmanya Tilak Terminus - Kanniyakumari" to "00:55", "New special: Kanniyakumari - Lokmanya Tilak Terminus" to "15:45")
         come(post(both)); assertEquals("New special train: Lokmanya Tilak Terminus ⇄ Kanniyakumari", title(one())); until("both trains") { titles() == right }; shot("special-pair")
         val junk = "01019 DEPARTS: Lokmanya Tilak Terminus at"; wait { for (a in Repo.alerts.value) Repo.put("alert", a.key, Alert.serializer(), a.copy(name = junk, title = "New special: $junk", newTime = "00:55")) }; until("the old mistake") { titles().all { junk in it.first } }; wait { Repo.mend() }; until("it is mended") { titles() == right }
         open(); go(P.ALERTS); see("Kanniyakumari - Lokmanya Tilak Terminus"); shot("special-pair-list") }
