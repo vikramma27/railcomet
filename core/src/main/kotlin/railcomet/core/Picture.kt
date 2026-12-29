@@ -12,7 +12,7 @@ data class Ink(val s: String, val x: Float, val y: Float, val w: Float, val h: F
     val whole get() = from != null && to != null && dates.isNotEmpty() && leaves != null
 }
 /** Everything the pictures of one post say. [numbers] are the trains they name. [change] means that they speak of trains that already run: then nothing is claimed about any of them. */
-@Serializable data class Seen(val trains: List<Billed> = emptyList(), val numbers: List<String> = emptyList(), val change: Boolean = false, val opens: String? = null) {
+@Serializable data class Gleaned(val trains: List<Billed> = emptyList(), val numbers: List<String> = emptyList(), val change: Boolean = false, val opens: String? = null) {
     /** Another look would not tell more. */
     val enough get() = trains.isNotEmpty() && trains.all { it.whole }
 }
@@ -38,8 +38,8 @@ class PictureReader(private val stations: StationIndex) {
         /** What most readings say, if they are clearly more than those that say something else. */
         fun best(k: String, least: Int = 1): Any? { val l = all(k).entries.sortedByDescending { it.value }; val a = l.firstOrNull() ?: return null; val b = l.getOrNull(1)?.value ?: 0; return a.key.takeIf { a.value >= least && a.value > b && a.value >= 2 * b } } }
 
-    /** [pictures]: for each picture its readings, each a list of words. */
-    fun read(pictures: List<List<List<Ink>>>, published: Instant?): Seen {
+    /** [pictures]: for each picture its readings, each a list of words. [told]: train numbers that the text of the post gives; those need no second reading. */
+    fun read(pictures: List<List<List<Ink>>>, published: Instant?, told: Collection<String> = emptyList()): Gleaned {
         val votes = LinkedHashMap<String, Votes>(); val named = HashMap<String, Int>(); val both = LinkedHashSet<Pair<String, String>>(); val calls = HashMap<String, Votes>(); val other = Votes(); var change = 0
         for (picture in pictures) {
             val looks = picture.map(::bits); val marks = marks(looks); val areas = areas(marks, looks); val words = looks.map { l -> blocks(l).map { it.s } }
@@ -50,15 +50,17 @@ class PictureReader(private val stations: StationIndex) {
             // A table of stops: what is read as a station in most readings.
             if (looks.any { l -> l.count { ROW.containsMatchIn(it.s) } > 2 }) { val v = Votes(); for (l in looks) l.flatMap { b -> names(b.s) }.distinct().forEach { v.add(it, "") }; for (n in marks.map { it.no }.distinct()) { val o = calls.getOrPut(n) { Votes() }; for (s in stations.all) if (v.all(s.code).values.sum() > 1) o.add("at", s.code) } }
         }
-        val sure = votes.filterKeys { (named[it] ?: 0) > 1 }; val out = sure.map { (no, v) ->
+        val sure = votes.filterKeys { (named[it] ?: 0) > 1 || it in told }; val out = sure.map { (no, v) ->
             val way = v.best("way") as? Pair<*, *>; val n = v.best("services") as? Int; val w = v.best("days"); val days = v.all("dates").filterKeys { d -> val l = (d as List<*>).map { LocalDate.parse(it as String) }; (w == null || l.map { it.dayOfWeek.value }.toSortedSet().toList() == w) && (n == null || l.size == n) }.entries.sortedByDescending { it.value }
             val date = days.firstOrNull()?.takeIf { (it.value > 1 || w != null) && it.value > (days.getOrNull(1)?.value ?: 0) }?.key as? List<*>
-            Billed(no, way?.first as? String, way?.second as? String, date.orEmpty().map { it as String }, v.best("dep", 2) as? String, v.best("arr", 2) as? String, v.best("plus") as? Int)
+            // Read once on the card is not enough, unless the table of stops says the same.
+            fun time(k: String) = (v.best(k, 2) ?: v.best(k)?.takeIf { it in v.all("$k in the table") }) as? String
+            Billed(no, way?.first as? String, way?.second as? String, date.orEmpty().map { it as String }, time("dep"), time("arr"), v.best("plus") as? Int)
         }.associateBy { it.no }.toMutableMap()
         // A train and its return: when only one of the two ways could be read, the other one is the same way back.
         for ((a, b) in both) { val x = out[a] ?: continue; val y = out[b] ?: continue; if (x.from != null && y.from == null) out[b] = y.copy(from = x.to, to = x.from) else if (y.from != null && x.from == null) out[a] = x.copy(from = y.to, to = y.from) }
         val trains = out.values.filter { it.from != null || it.dates.isNotEmpty() || it.leaves != null }.map { x -> x.copy(stops = along(x, calls[x.no]?.all("at")?.keys.orEmpty().map { it as String })) }.sortedBy { x -> both.indexOfFirst { it.first == x.no }.let { if (it >= 0) "$it${x.no}" else "9${x.no}" } }
-        return Seen(trains, named.filterValues { it > 1 }.keys.sorted(), change > 0, other.best("opens") as? String)
+        return Gleaned(trains, named.filterValues { it > 1 }.keys.sorted(), change > 0, other.best("opens") as? String)
     }
     private fun km(p: Station, q: Station) = Geo.km(p.lat, p.lon, q.lat, q.lon)
     /** Stations between the two ends, in the order in which the train comes by. */
@@ -70,6 +72,7 @@ class PictureReader(private val stations: StationIndex) {
     private fun hear(v: Votes, l: List<String>, published: Instant?) {
         val all = l.joinToString(" "); v.add("way", told(all)); SERVICES.find(all)?.let { v.add("services", it.groupValues[1].toInt()) }; val dated = MONTHLY.containsMatchIn(all) && l.none { TABLE.containsMatchIn(it) }
         for (s in l) {
+            ROWS.findAll(s).forEach { m -> v.add(if (m.groupValues[3].startsWith("D")) "dep in the table" else "arr in the table", m.groupValues[1] + ":" + m.groupValues[2]) }
             v.add("way", way(s)); if (dated) v.add("days", weekdays(s)); v.add("dep", clock(s, DEP, ARR)); v.add("arr", clock(s, ARR, DEP))
             if (!Regex("(?i)arriv").containsMatchIn(s) || Regex("(?i)dep").containsMatchIn(s)) v.add("dates", dates(s, published)); if (!TABLE.containsMatchIn(s)) LATER.find(s)?.let { m -> v.add("plus", when (m.groupValues[1].lowercase().take(3)) { "sam" -> 0; "nex", "sec" -> 1; "thi" -> 2; else -> 3 }) }
         }
@@ -145,12 +148,13 @@ class PictureReader(private val stations: StationIndex) {
         private val DEP = Regex("(?i)\\bDep\\w*|\\bleaves?\\b"); private val ARR = Regex("(?i)\\bArr\\w*|\\breach\\w*"); private val CLOCK = Regex("(?<![\\d.:/])([0-2]?\\d)\\s?[.:]\\s?([0-5]\\d)(?!\\d|[./:]\\d)")
         /** Times in the rows of a table carry no word that says whose they are. */
         private val TABLE = Regex("\\d\\d[.:]\\d\\d\\s*/\\s*\\d\\d[.:]|\\d\\d[.:]\\d\\d\\s*\\W?(?:Dep|Arr)|(?i:dep\\W+arr)|\\(a/d"); private val ROW = Regex("\\d\\d[.:]\\s?\\d\\d\\s*/\\s*\\d\\d[.:]\\s?\\d\\d|^\\W*\\d\\d[.:]\\d\\d\\W*$")
+        private val ROWS = Regex("(?<!\\d)([0-2]\\d)[.:]([0-5]\\d)\\s*\\((Dep|Arr)\\b")
         private val END = Regex("(?i)coach\\s*comp|^\\W*station\\W*$|reservation|booking"); private val SERVICES = Regex("(?i)\\b(\\d{1,2}) ?Services?\\b"); private val LATER = Regex("(?i)\\b(same|next|second|third|fourth)\\s+day\\b")
         private const val MONTH = "Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?"
         private val MONTHLY = Regex("(?i)\\b(?:$MONTH)\\b|\\d\\d\\.\\d\\d\\.20\\d\\d"); private val WEEK = listOf("mon", "tue", "wed", "thu", "fri", "sat", "sun"); private val WEEKDAY = Regex("(?i)\\b(mon|tues?|wednes|thurs?|fri|satur|sun)day\\b")
         /** The small letters of "31st" are often read as signs or as another figure: 315t, 31*, 03"!. */
         private val DAY = Regex("(?i)(?<![\\d.:])([0-3]?\\d)([^\\s\\d]{1,3}|\\d[^\\s\\d]{1,2}|[^\\s\\d]\\d?[^\\s\\d]?)?(?=\\s*(?:&|,|and\\b|(?:$MONTH)\\b))"); private val NTH = Regex("(?i)(\\d)[\"'°*]?(st|nd|rd|th)[°*'\"]?\\b")
-        internal fun ordinals(s: String) = DAY.replace(NTH.replace(s, "$1$2"), "$1")
+        fun ordinals(s: String) = DAY.replace(NTH.replace(s, "$1$2"), "$1")
         /** Words about trains that already run. */
         private val CHANGE = Regex("(?i)\\bcancel|re-?schedul|\\bdiver(?:t|sion)|\\bdelay|late\\s+(?:by|running)|terminat(?:ed|ion)|\\bexten(?:d|sion)|\\bregulat|\\bwithdraw|\\baugment")
     }

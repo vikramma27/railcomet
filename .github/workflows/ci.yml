@@ -25,6 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v7.0.2
         with: { name: debug-apks, path: '**/build/outputs/apk/**/*.apk', retention-days: 7 }
       - uses: actions/upload-artifact@v7.0.2
+        if: always()
         with: { name: core-jar, path: 'core/build/libs/*.jar', if-no-files-found: ignore, retention-days: 7 }
   lint-and-server:
     runs-on: ubuntu-24.04

@@ -462,7 +462,7 @@ object Repo {
     private val lookLock = Mutex(); private val reader by lazy { PictureReader(stations) }
     /** What a notice says in words. One with a picture that may say more is first written down, and [look] tells it together with its picture. */
     private suspend fun words(e: RailEvent): List<RailEvent> {
-        if (!notices.wants(e)) return notices.read(e); val s = read("seen", e.id, Seen.serializer()); if (s != null || e.at.isBefore(now().minusSeconds(10 * 86_400L))) return notices.read(e, s)
+        if (!notices.wants(e)) return notices.read(e); val s = read("seen", e.id, Gleaned.serializer()); if (s != null || e.at.isBefore(now().minusSeconds(10 * 86_400L))) return notices.read(e, s)
         if (items.get("unseen", e.id) == null) put("unseen", e.id, Unseen.serializer(), Unseen(e)); return emptyList()
     }
     /**
@@ -475,17 +475,17 @@ object Repo {
             val end = System.currentTimeMillis() + limit; val done = HashSet<String>(); val out = ArrayList<RailEvent>(); val after = ArrayList<suspend () -> Unit>()
             while (true) {
                 val x = list("unseen", Unseen.serializer()).filter { it.e.id !in done }.maxByOrNull { it.e.at } ?: break; done += x.e.id; val late = System.currentTimeMillis() > end; val r = if (late) null else seen(x.e); val s = (r as? Ok)?.kept?.data
-                if (s != null) put("seen", x.e.id, Seen.serializer(), s); out += notices.read(x.e, s); val no = r as? No
+                if (s != null) put("seen", x.e.id, Gleaned.serializer(), s); out += notices.read(x.e, s); val no = r as? No
                 if (s != null || no?.kind == "not_found" || x.tries >= 5 || x.e.at.isBefore(now().minusSeconds(3 * 86_400L))) after += { items.drop("unseen", x.e.id) } else { if (late) more = true; if (no != null && !no.offline) after += { put("unseen", x.e.id, Unseen.serializer(), x.copy(tries = x.tries + 1)) } }
             }
             if (out.isNotEmpty()) syncLock.withLock { weigh(out) { after.forEach { it() }; items.older("seen", System.currentTimeMillis() - 60L * 86_400_000) } }
         } finally { lookLock.unlock() }
         if (more) scope.launch { look(120_000) }
     }
-    private suspend fun seen(e: RailEvent): Got<Seen> {
+    private suspend fun seen(e: RailEvent): Got<Gleaned> {
         val all = ArrayList<List<List<Ink>>>(); for (i in e.pics.indices) { val r = picture("${e.id}/$i"); if (r is No) { if (r.kind == "not_found") continue; return r }
-            all += Scan.looks(app, (r as Ok).kept.data) { l -> (l.size == 2 && l.none { q -> q.any { w -> Regex("\\d{5}").containsMatchIn(w.s) } }) || (l.size > 1 && reader.read(listOf(l), e.at).enough) } ?: return No("bad_data", "") }
-        return if (all.isEmpty()) No("not_found", "") else Ok(Kept(reader.read(all, e.at), e.source, Instant.now().toString()), null)
+            all += Scan.looks(app, (r as Ok).kept.data) { l -> (l.size == 2 && l.none { q -> q.any { w -> Regex("\\d{5}").containsMatchIn(w.s) } }) || (l.size > 1 && reader.read(listOf(l), e.at, NoticeParser.numbers(e.original)).enough) } ?: return No("bad_data", "") }
+        return if (all.isEmpty()) No("not_found", "") else Ok(Kept(reader.read(all, e.at, NoticeParser.numbers(e.original)), e.source, Instant.now().toString()), null)
     }
     /** A picture of a post: from this phone, or from the server. X never learns who looks at it. */
     suspend fun picture(p: String): Got<ByteArray> {
