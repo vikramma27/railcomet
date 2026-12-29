@@ -46,6 +46,35 @@ class SpecialTest {
         val far = "Special trains between Mangaluru and Kollam for Pongal"; val q = alerts(far, fan).single(); assertFalse("one that is not on my way is not told twice", alerts(far + "!", gm, known = listOf(q.alert)).single().notify)
     }
 
+    // Posts of December 2026, as the railway wrote them.
+    private val LTT = "NEW YEAR SPECIAL TRAINS BETWEEN LOKMANYA TILAK TERMINUS AND KANNIYAKUMARI\n\n\uD83D\uDE86 TRAIN NO. 01019/01020\n\u2028\uD83D\uDCC5 01019 DEPARTS: Lokmanya Tilak Terminus at 00.55 hrs on 30th December 2026 (Wednesday)\n\u2028\uD83D\uDCCD ARRIVES: Kanniyakumari at 13.45 hrs the next day\n\u2028\uD83D\uDCC5 01020 DEPARTS: Kanniyakumari at 15.45 hrs on 31st December 2026 (Thursday)\n\u2028\uD83D\uDCCD ARRIVES: Lokmanya Tilak Terminus at 03.55 hrs the third day\n\n\uD83D\uDECF\uFE0F 18 coaches including AC Two Tier, AC Three Tier, Sleeper, General, a Divyangjan friendly coach and a Luggage cum Brake Van\n\nPlan your journey accordingly.\n\n#SouthernRailway #NewYearSpecial #IndianRailways"
+    private val TEN = "New Year Special Trains between Tirunelveli and Tambaram! \uD83C\uDF89\uD83D\uDE86\n\nTrain Nos. 06036/06035 will operate on 31st December 2026. \n\nCheck the detailed timings, stoppages and coach composition.\n\n#SouthernRailway #NewYearSpecialTrains #TrainUpdate"
+    private val PTJ = "3 Days-a-Week Express Special Trains between Podanur and Dr MGR Chennai Central! \uD83D\uDE86\n\nTrain Nos. 06028/06027 will operate on Thursdays, Fridays and Sundays. \n\nCheck the detailed timings, stoppages and coach composition.\n\n#SouthernRailway #ExpressSpecials #TrainUpdate"
+    private val CBE = "Express Special Trains between Coimbatore and Chennai Egmore! \uD83D\uDE86\n\nTrain Nos. 06024/06023 will operate as a special service on 3rd and 4th January 2027. \n\nCheck the detailed timings, stoppages and coach composition.\n#SouthernRailway #ExpressSpecialTrains #TrainUpdate"
+    private val VANDE = "New Year Vande Bharat Special Trains\n\nTrain No: 06063/06064\n\nVande Bharat Special Trains (Trains on Demand) will operate between Chennai Egmore and Madurai on 31.12.2026 to clear the extra rush of passengers during New Year.\n\nThe trains will stop at Tambaram, Tiruchchirappalli and Dindigul.\n\nAdvance reservation opens at 14.00 hrs on 29.12.2026."
+    private fun told(s: String) = post(s, t = at("2026-12-28T18:06:08+05:30")).filter { it.kind == Kind.SPECIAL }
+    /** One number pair above, a line for each train below: every train has its own way, day and time, and the words of the timetable are not its name. */
+    @Test fun aTrainAndItsReturnEachHaveTheirOwnLine() {
+        val l = told(LTT); assertEquals(listOf("01019", "01020"), l.map { it.trainNo }); assertEquals(listOf("Lokmanya Tilak Terminus - Kanniyakumari", "Kanniyakumari - Lokmanya Tilak Terminus"), l.map { it.trainName })
+        assertEquals(listOf(listOf("2026-12-30"), listOf("2026-12-31")), l.map { it.dates }); assertEquals(listOf("00:55", "15:45"), l.map { it.newTime })
+        val a = alerts(LTT, t = at("2026-12-28T18:10:00+05:30")).map { it.alert }; assertEquals("New special: Lokmanya Tilak Terminus - Kanniyakumari", a[0].title); val c = Special.card(a, { null }, STN); assertEquals("Lokmanya Tilak Terminus" to "Kanniyakumari", c.from to c.to); assertTrue(c.both); assertEquals(listOf("01019  Wed 30 Dec  00:55", "01020  Thu 31 Dec  15:45"), c.trains)
+    }
+    /** "Train Nos. 06036/06035 will operate": the places stand only in the heading, and which train goes which way is not said. */
+    @Test fun theHeadingNamesTheWay() {
+        for ((s, n) in listOf(TEN to "Tirunelveli ↔ Tambaram", PTJ to "Podanur ↔ Dr MGR Chennai Central", CBE to "Coimbatore ↔ Chennai Egmore", VANDE to "Chennai Egmore ↔ Madurai Vande Bharat Special")) { val l = told(s); assertEquals(s, 2, l.size); assertTrue(l.toString(), l.all { it.trainName == n && it.newTime == null }) }
+        assertEquals(listOf("2027-01-03", "2027-01-04"), told(CBE)[0].dates); assertEquals(listOf("2026-12-31"), told(VANDE)[1].dates); assertTrue("Thursdays, Fridays and Sundays", told(PTJ).all { it.dates.isEmpty() })
+        val t = at("2026-12-28T21:30:00+05:30"); val v = alerts(VANDE, t = t).map { it.alert }; assertTrue("on my way", v.isNotEmpty() && v.all { it.mine }); val c = Special.card(v, { null }, STN); assertEquals("Chennai Egmore" to "Madurai", c.from to c.to); assertTrue(c.both)
+        assertTrue("only the heading says that it concerns me", alerts(TEN, w = listOf(Watch("w", WatchType.ROUTE, from = "TBM", to = "TEN")), t = t).let { l -> l.size == 2 && l.all { it.alert.mine } })
+        assertEquals("two ways in one post: no guess", listOf<String?>(null), told("Special Trains between Tambaram and Madurai!\nSpecial Trains between Tambaram and Tirunelveli!\n\nTrain No. 06036 will operate on 31 December 2026").map { it.trainName })
+        assertEquals("one time for two trains belongs to the first", listOf("10:15", null), told("Train No. 06151/06152 Tambaram - Madurai Special will leave Tambaram at 10.15 hrs on 31 December 2026").map { it.newTime })
+    }
+    /** What an older version had saved is put right, and what is right stays untouched. */
+    @Test fun oldAlertsAreMended() {
+        val good = alerts(LTT, t = at("2026-12-28T18:10:00+05:30")).map { it.alert }; val bad = good.map { it.copy(name = "01019 DEPARTS: Lokmanya Tilak Terminus at", title = "New special: 01019 DEPARTS: Lokmanya Tilak Terminus at", dates = listOf("2026-12-30", "2026-12-31"), days = listOf("2026-12-30", "2026-12-31"), newTime = "00:55", body = "x", read = true) }
+        assertEquals(good.map { it.copy(read = true) }, bad.map { eng.mend(it, p) }); for (a in good) assertSame(a, eng.mend(a, p))
+        val b = alerts(TEN, t = at("2026-12-28T21:30:00+05:30")).first().alert.copy(name = "will operate", title = "New special: will operate"); assertEquals("its own words name no place", "New special: 06036", eng.mend(b, p).title)
+    }
+
     // ---- When it makes itself heard
     private fun rings(c: Calling, from: String, hours: Int): List<Pair<String, Special.Say>> { var x = c; val out = ArrayList<Pair<String, Special.Say>>(); val z = ist(from); for (m in 0..hours * 60) { val t = z.plusSeconds(m * 60L); Special.due(x, t, quiet)?.let { out += t.ist().let { i -> "%02d %02d:%02d".format(i.dayOfMonth, i.hour, i.minute) } to it; x = Special.done(x, it, t) } }; assertTrue("it comes to an end", Special.over(x, z.plusSeconds(hours * 3600L), quiet)); return out }
     private fun call(at: String, mine: Boolean = true, opens: String? = null) = Calling(listOf("k"), ist(at).toString(), mine = mine, opens = opens)

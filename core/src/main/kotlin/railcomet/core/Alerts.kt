@@ -229,6 +229,11 @@ class AlertEngine(private val matcher: Matcher, private val stations: StationInd
             Kind.PLATFORM -> e.newTime.orEmpty().let { if (e.from != null) t("$n: now platform ${it.replace("/", " or ")}", "$n: இப்போது நடைமேடை ${it.replace("/", " அல்லது ")}") else t("$n: platform $it", "$n: நடைமேடை $it") }; Kind.RESTORED -> t("$n runs again", "$n மீண்டும் ஓடும்"); Kind.BLOCK -> t("Work on the line near $st", "$st அருகே பாதைப் பணி"); Kind.NOTICE -> if (e.named) t("$n is named in a post", "$n பற்றி ஒரு பதிவு") else n
         }
     }
+    /** An older version could take the words after a special train's number for its name, and the time of the first train for its return. Such an alert is read once more from its own post. All others stay as they are. */
+    fun mend(a: Alert, p: NoticeParser): Alert {
+        val was = a.name; if (a.kind != Kind.SPECIAL || a.train == null || was == null || NoticeParser.fit(was)) return a; val r = p.run(a.train, a.original, a.original, a.dates, null, instant(a.eventAt)); val dates = r.dates.ifEmpty { a.dates }; val days = a.days.filter { it in dates }.ifEmpty { a.days }
+        val e = NoticeParser.event(Kind.SPECIAL, a.train, r.name, dates, a.original, a.source, instant(a.eventAt), instant(a.eventAt) ?: Instant.EPOCH, time = r.time); return a.copy(name = name(e), title = a.title.replace(was, name(e) ?: a.train), dates = dates, days = days, newTime = r.time, body = body(e, Match(Watch("", WatchType.SPECIALS), days.map { LocalDate.parse(it) }, null)))
+    }
     private fun body(e: RailEvent, m: Match): String {
         if (e.named) return e.text
         val d = if (m.days.isEmpty()) t("The notice gives no clear dates", "அறிவிப்பில் தெளிவான தேதி இல்லை") else span(m.days); val at = m.station?.let { stations.name(it) }

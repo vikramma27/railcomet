@@ -18,8 +18,11 @@ object Special {
     const val NOW = "now"
     /** The number of its notification, which stays the same for as long as it is about the same train. */
     fun id(key: String) = key.hashCode() and 0x7fffffff
-    private val ARROW = Regex("\\s*[↔→⇄]\\s*"); private val DASH = Regex("\\s+(?:-|to)\\s+"); private val BETWEEN = Regex("(?i)\\bbetween\\s+(.{3,40}?)\\s+(?:and|&|-)\\s+(.{3,40}?)(?=\\s*(?:[!.,;:(]|$)|\\s+(?:for|on|from|via|during|to|in|with|announced)\\b)")
-    private val NOISE = Regex("(?i)\\b(?:weekly|bi-?weekly|daily|superfast|super fast|express|exp|mail|specials?|spl|unreserved|fare|festival|passenger|memu|sf|trains?|christmas|new year|pongal|one way)\\b|(?:சிறப்பு|கிறிஸ்துமஸ்|பொங்கல்|தீபாவளி|முன்பதிவற்ற|இடையே).*$")
+    private val ARROW = Regex("\\s*[↔→⇄]\\s*"); private val DASH = Regex("\\s+(?:-|to)\\s+"); internal val BETWEEN = Regex("(?i)\\bbetween\\s+(.{3,40}?)\\s+(?:and|&|-)\\s+(.{3,40}?)(?=\\s*(?:[!.,;:(]|$)|\\s+(?:for|on|from|via|during|to|in|with|announced)\\b)")
+    private val NOISE = Regex("(?i)\\b(?:weekly|bi-?weekly|daily|superfast|super fast|express|exp|mail|specials?|spl|unreserved|fare|festival|passenger|memu|vande bharat|amrit bharat|sf|trains?|christmas|new year|pongal|one way)\\b|(?:சிறப்பு|கிறிஸ்துமஸ்|பொங்கல்|தீபாவளி|முன்பதிவற்ற|இடையே).*$")
+    private val PLACES = Regex("${ARROW.pattern}|${DASH.pattern}")
+    /** A name that only says what sort of train it is. */
+    internal fun plain(name: String) = name.replace(NOISE, " ").none { it.isLetter() }
     private val TAIL = Regex(" (Junction|Jn\\.?)$")
     /** The two ends of its way: from its timetable, from the name in the notice, or from words that can only mean two places. Null rather than a guess. */
     fun ends(a: Alert, train: Train?, stations: StationIndex): Pair<String, String>? {
@@ -31,7 +34,7 @@ object Special {
             BETWEEN.find(l)?.let { m -> known(m.groupValues[1], m.groupValues[2])?.let { return it } }
             val d = DASH.split(l.split(Regex("[!(,]")).first()); return if (d.size == 2) known(d[0], d[1]) else null
         }
-        if (a.train != null) DASH.split(NoticeParser.tidy(a.name.orEmpty())).takeIf { it.size == 2 }?.let { l -> val f = clean(l[0]); val z = clean(l[1]); if (f != null && z != null) return f to z }
+        if (a.train != null) PLACES.split(NoticeParser.tidy(a.name.orEmpty())).takeIf { it.size == 2 }?.let { l -> val f = clean(l[0]); val z = clean(l[1]); if (f != null && z != null) return f to z }
         return a.original.lines().take(10).firstNotNullOfOrNull { line(NoticeParser.tidy(it)) }
     }
     private fun short(s: String) = s.replace(TAIL, "")
@@ -39,7 +42,7 @@ object Special {
     fun first(l: List<Alert>): Alert = l.sortedWith(compareBy({ !it.mine }, { it.loose }, { it.days.minOrNull() ?: "9" }, { it.train ?: "9" })).first()
     fun card(all: List<Alert>, train: (String?) -> Train?, stations: StationIndex): Card {
         val a = first(all); val e = ends(a, train(a.train), stations); val same = all.filter { x -> x === a || ends(x, train(x.train), stations).let { it != null && e != null && (it == e || it == e.second to e.first) } }
-        val both = same.size > 1 && e != null && same.any { ends(it, train(it.train), stations) == e.second to e.first }
+        val both = e != null && '↔' in a.name.orEmpty() || same.size > 1 && e != null && same.any { ends(it, train(it.train), stations) == e.second to e.first }
         fun number(x: Alert) = x.train ?: NoticeParser.numbers(x.original).filter { it.startsWith("0") }.takeIf { it.size in 1..2 }?.joinToString("/")
         val lines = same.sortedBy { it.days.minOrNull() ?: "9" }.filter { number(it) != null }.take(3).map { x -> val d = x.days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
             listOfNotNull(number(x), if (d.isEmpty()) null else if (d.size == 1) Ahead.date(d[0]) else span(d), x.newTime?.takeIf { Regex("\\d\\d:\\d\\d").matches(it) }).joinToString("  ") }

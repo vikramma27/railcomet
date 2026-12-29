@@ -21,7 +21,7 @@ class NoticeParser(private val stations: StationIndex) {
             return plain(t("The app could not find a train number in this notice.", "இந்த அறிவிப்பில் ரயில் எண் இல்லை."))
         }
         // "Special Trains between A and B!" with a bare list below: the headline says what the trains are. The numbers of special trains begin with 0.
-        val news = News.announces(raw)
+        val news = News.announces(raw); val way = ends(raw)
         // A list of trains belongs to the heading above it, until the next heading starts another list.
         var head = text.substring(0, marks.first().range.first); val parts = ArrayList<Pair<String, String>>()
         marks.forEachIndexed { i, m -> val all = text.substring(m.range.first, marks.getOrNull(i + 1)?.range?.first ?: text.length); val cut = LIST.find(all, m.value.length)?.range?.first
@@ -30,7 +30,7 @@ class NoticeParser(private val stations: StationIndex) {
             val (part, top) = parts[i]; val list = LIST.findAll(top).lastOrNull()?.let { top.substring(it.range.first) }.orEmpty(); val whole = kind(list) ?: kind(top)
             // A list such as "Train Nos. 12635 & 12636 are cancelled": earlier numbers share the last one's words.
             val rest = if (kind(part) == null && part.length < 28) (i + 1..marks.lastIndex).takeWhile { parts[it].second == top }.firstNotNullOfOrNull { k -> parts[k].first.takeIf { s -> kind(s) != null } }?.takeIf { whole == null || kind(it) == whole } else null
-            NUM.findAll(m.value).map { it.value }.toList().map { one(it, part, rest ?: part, whole ?: if (news && it.startsWith("0")) Kind.SPECIAL else null, list, text.substring(maxOf(0, m.range.first - 60), m.range.first), source, publishedAt, fetchedAt) }
+            NUM.findAll(m.value).map { it.value }.toList().map { one(it, part, rest ?: part, whole ?: if (news && it.startsWith("0")) Kind.SPECIAL else null, list, text.substring(maxOf(0, m.range.first - 60), m.range.first), way, source, publishedAt, fetchedAt) }
         }.distinctBy { it.id }
     }
 
@@ -51,9 +51,32 @@ class NoticeParser(private val stations: StationIndex) {
         return listOf(event(Kind.SPECIAL, tamil, if (tamil == null) head else null, if (tamil == null) dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub).orEmpty() else emptyList(), e.original, e.source, pub, got, text = head).copy(id = id(e.id, "special")))
     }
 
-    /** [list] is the heading of the list the train stands in, [before] what comes right before its number. */
-    private fun one(no: String, own: String, words: String, heading: Kind?, list: String, before: String, src: Source, pub: Instant?, got: Instant): RailEvent {
-        val name = NAME.find(own)?.groupValues?.get(1)?.trim()?.trim(',', '-', ' ')?.takeIf { it.length in 3..90 }
+    /** The two ends that a post about special trains gives in its heading or text. Null when it speaks of several ways, or of no place that is known. */
+    private fun ends(raw: String): Pair<String, String>? = raw.lines().map { tidy(it) }.filter { TRAINS.containsMatchIn(it) }.mapNotNull { Special.BETWEEN.find(it) }.map { cased(it.groupValues[1].trim()) to cased(it.groupValues[2].trim()) }
+        .filter { (a, b) -> (a + b).none { it.isDigit() } && !same(a, b) && (stations.resolve(a) != null || stations.resolve(b) != null) }.distinctBy { (a, b) -> Fuzzy.norm(a) to Fuzzy.norm(b) }.singleOrNull()
+    private fun same(a: String, b: String): Boolean { val x = stations.resolve(a); return if (x != null) x == stations.resolve(b) else Fuzzy.norm(a) == Fuzzy.norm(b) }
+    /** What a post says about one special train. */
+    class Run(val name: String?, val dates: List<String>, val time: String?)
+    /**
+     * A train and its return are often announced as "01019/01020", with a line for each of them below. Then each has only the day and the time of its own line.
+     * A time that stands there once belongs to the first of the two. [own] begins with the number, [d] are the days of the whole text.
+     */
+    fun run(no: String, own: String, words: String, d: List<String>, way: Pair<String, String>?, pub: Instant?): Run {
+        val mark = TRAIN.find(own); val all = mark?.let { m -> NUM.findAll(m.value).map { it.value }.toList() }.orEmpty(); val tail = own.substring((mark?.range?.last ?: -1) + 1)
+        val at = all.map { Regex("(?<!\\d)$it(?!\\d)").find(tail)?.range?.first ?: -1 }; val split = no in all && all.size > 1 && at.all { it >= 0 }
+        fun part(i: Int) = tail.substring(at[i] + 5, at.filter { it > at[i] }.minOrNull() ?: tail.length); fun days(s: String) = dates(OPENS.find(s)?.let { s.substring(0, it.range.first) } ?: s, pub)
+        val line = if (split) part(all.indexOf(no)) else null; val each = if (split) all.indices.map { days(part(it)) } else emptyList()
+        val time = if (line == null && all.size > 1 && no != all.first()) null else LEAVE.find(line ?: words)?.let { clock(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }?.let { hm(it) }
+        val a = DEPARTS.find(line ?: words)?.groupValues?.get(1)?.let { cased(it) }; val z = ARRIVES.find(line ?: words)?.groupValues?.get(1)?.let { cased(it) }
+        val route = if (a != null && z != null && !same(a, z) && (line != null || all.size < 2)) "$a - $z" else way?.let { (x, y) -> if (a == null || (line == null && all.size > 1)) "$x ↔ $y" else if (same(a, x)) "$x - $y" else if (same(a, y)) "$y - $x" else "$x ↔ $y" }
+        val given = named(own); val sort = given?.replace(Regex("(?i)\\bspecial trains\\b"), "Special")
+        val name = if (line != null && a != null && route != null) route else if (given == null) route else if (route != null && Special.plain(given)) "$route $sort" else given
+        return Run(name, if (each.any { it == null || it.isNotEmpty() }) each[all.indexOf(no)].orEmpty() else d, time)
+    }
+
+    /** [list] is the heading of the list the train stands in, [before] what comes right before its number, [way] the two ends that the post gives for all its special trains. */
+    private fun one(no: String, own: String, words: String, heading: Kind?, list: String, before: String, way: Pair<String, String>?, src: Source, pub: Instant?, got: Instant): RailEvent {
+        val name = named(own)
         fun unread(why: String) = event(Kind.NOTICE, no, name, emptyList(), own, src, pub, got, text = why, parsed = false)
         val unclear = t("The app could not read this notice with confidence. The original is below.", "இந்த அறிவிப்பை உறுதியாகப் படிக்க முடியவில்லை. மூலம் கீழே உள்ளது.")
         // "The rescheduling of Train No. 12635 stands cancelled" is the opposite of a cancelled train.
@@ -95,7 +118,7 @@ class NoticeParser(private val stations: StationIndex) {
             }
             Kind.DELAYED, Kind.REGULATED -> { val by = minutes(BY.find(words)) ?: return unread(unclear); ev(k, null, null, emptyList(), by, null, if (k == Kind.DELAYED) t("$by min late", "$by நிமிடம் தாமதம்") else t("Held on the way for $by min", "வழியில் $by நிமிடம் நிறுத்தப்படும்")) }
             Kind.PLATFORM -> { val p = Regex("(?i)platform\\s*(?:no\\.?|number)?\\s*(\\d{1,2}[A-Z]?)").find(words)?.groupValues?.get(1) ?: return unread(unclear); ev(k, null, null, emptyList(), null, p, t("Platform $p", "நடைமேடை $p")) }
-            Kind.SPECIAL -> { val lv = LEAVE.find(words)?.let { clock(it.groupValues[1], it.groupValues[2], it.groupValues[3]) }; ev(k, null, null, emptyList(), null, lv?.let { hm(it) }, name ?: t("New special train", "புதிய சிறப்பு ரயில்")) }
+            Kind.SPECIAL -> { val r = run(no, own, words, d, way, pub); event(k, no, r.name, r.dates, own, src, pub, got, time = r.time, text = r.name ?: t("New special train", "புதிய சிறப்பு ரயில்")) }
             Kind.RESTORED -> ev(k, null, null, emptyList(), null, null, t("Runs again as usual", "வழக்கம்போல் ஓடும்"))
             Kind.CANCELLED -> ev(k, null, null, emptyList(), null, null, t("Cancelled", "ரத்து"))
             else -> ev(k, null, null, emptyList(), null, null, own.take(120))
@@ -132,6 +155,14 @@ class NoticeParser(private val stations: StationIndex) {
         /** The words say that a train changes and that it runs as usual. Which day is which is for the reader to see. */
         private fun clash(s: String): Boolean { val x = OTHERS.replace(s, " "); return BACK.containsMatchIn(x) && CHANGED.containsMatchIn(TOLD.replace(BACK.replace(x, " "), " ")) }
         private val NAME = Regex("(?i)^Train\\s*(?:No|Number)s?\\s*[.:]*\\s*\\d{5}(?:\\s*/\\s*\\d{5})?\\s*[,:-]?\\s*(.+?)(?=\\s+(?:scheduled|sch\\.|leaving|will|is|are|has|have|shall|stands?|of|on|from|which|that)\\b|\\(|\\s+\\d|$)")
+        /** Words that go on with the sentence, or with the train's number once more, are not its name. */
+        private val VERB = Regex("(?i)^(?:\\d{5}|will|shall|is|are|was|were|has|have|had|departs?|departure|arrives?|arrival|leaves?|leaving|runs?|running|operates?|operating|stands?|between|and|to|from|on|at|of|for|as|with)\\b")
+        fun fit(name: String) = !VERB.containsMatchIn(name)
+        private fun named(own: String) = NAME.find(own)?.groupValues?.get(1)?.trim()?.trim(',', '-', ' ')?.takeIf { it.length in 3..90 && fit(it) }
+        private val DEPARTS = Regex("\\b(?i:departs?|departing|leaves?|leaving)\\b\\s*:?\\s*(?i:from\\s+)?([A-Z][A-Za-z. ]{2,39}?)\\s+(?i:at|on)\\s+\\d"); private val ARRIVES = Regex("\\b(?i:arrives?|arriving|arrival|reach(?:es)?)\\b\\s*:?\\s*(?i:at\\s+)?([A-Z][A-Za-z. ]{2,39}?)\\s+(?i:at|on)\\s+\\d")
+        private val TRAINS = Regex("(?i)\\b(?:specials?|trains?)\\b")
+        /** "LOKMANYA TILAK TERMINUS" as people write it. Short names without a vowel, such as MGR, stay. */
+        private fun cased(s: String) = if (s.any { it.isLowerCase() }) s else s.split(' ').joinToString(" ") { w -> if (w.length <= 4 && w.none { it in "AEIOUY" }) w else w.lowercase().replaceFirstChar { it.uppercase() } }
         private val WORDS = Regex("(?i)\\b(weekly|bi-?weekly|tri-?weekly|daily|superfast|super fast|express|exp|mail|special|unreserved|fare|festival|passenger|memu|vande bharat|intercity|humsafar|sf|garib rath|duronto|rajdhani|shatabdi|jan)\\b")
         private val BLOCK = Regex("(?i)\\b(?:line|power|traffic|mega|corridor)\\s+block")
         private val BETWEEN = Regex("(?i)(?:partially|partly)\\s+cancelled\\s+between\\s+(.+?)\\s+(?:and|&|-|to)\\s+(.+?)(?=[.,;(]|\\s+(?:and|will|due|the|from|for|on|stations?)\\b|$)")

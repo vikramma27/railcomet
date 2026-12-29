@@ -490,6 +490,8 @@ object Repo {
     }
     /** A public post of Southern Railway's General Manager, as the X app showed it. Read with the same strict rules as a press notice. It comes only once, so it is written down before anything else. */
     suspend fun post(text: String, at: Instant) { ready.await(); val e = notices.read(NoticeParser.event(Kind.NOTICE, null, null, emptyList(), text.trim(), Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL, "https://x.com/GMSRailway"), at, Instant.now(), parsed = false)); e.forEach { put("later", it.id, RailEvent.serializer(), it) }; syncLock.withLock { weigh(emptyList()) } }
+    /** Alerts about special trains that an older version misread are put right from their own words, silently. */
+    suspend fun mend() { ready.await(); syncLock.withLock { val l = savedAlerts().filter { it.kind == Kind.SPECIAL && it.name?.let(NoticeParser::fit) == false }; if (l.isEmpty()) return; val eng = engine(); for (a in l) keepAlert(eng.mend(a, notices)); renew("alert", Alert.serializer(), alerts) } }
     suspend fun readAll() { for (a in alerts.value.filter { !it.read }) items.get("alert", a.key)?.let { i -> items.put(i.copy(json = J.encodeToString(Alert.serializer(), a.copy(read = true)))) } }
     /** News comes straight to the phone and is always marked unconfirmed. */
     suspend fun fetchNews(force: Boolean = false) {
