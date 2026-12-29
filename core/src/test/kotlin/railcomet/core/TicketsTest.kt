@@ -85,7 +85,8 @@ class TicketsTest {
     @Test fun thisIsMe() { val x = family.copy(me = 1); assertEquals(24, x.seat!!.no); assertEquals(setOf(23), x.near); assertEquals("without a seat of your own, the family's is shown", 23, family.copy(me = 2).seat!!.no); assertEquals(23, family.copy(me = 9).seat!!.no) }
 
     /** The PNR was checked first and the answer was only "CNF". The paper that is added afterwards names the berth, and it has to light up. */
-    @Test fun thePaperNamesWhatTheCheckLeftOut() { fun paper(st: String, now: String = st, sec: Long = 600) = r.read(head + "1. A KUMAR 41 M $st $now" + foot, "pdf", this.now.plusSeconds(sec))!!; fun lit(t: Ticket) = Inside.of(t).let { "${t.seat?.coach} ${it.no} ${it.gap}" }
+    @Test fun thePaperNamesWhatTheCheckLeftOut() { fun paper(st: String, now: String = st, sec: Long = 600) = r.read(head + "1. A KUMAR 41 M $st $now" + foot, "pdf", this.now.plusSeconds(sec))!!
+        fun lit(t: Ticket) = Inside.of(t).let { "${t.seat?.coach} ${it.no} ${it.gap}" }
         val bare = Ticket("p", "4123456781", importedAt = now.toString()).let { check(it, false, PnrRider("CNF", "CNF")) }; assertNull(Inside.of(bare).no); assertTrue(bare.placeless); assertNotNull("the coach is drawn without a light", Inside.of(bare).coach)
         val m = TicketReader.merge(bare, paper("CNF/S4/79/SIDE LOWER")); assertEquals("S4 79 NONE", lit(m)); assertEquals(Spot.SL, m.where(m.seat)!!.spot); assertFalse(m.placeless); assertTrue(m.mine!!.kept)
         assertEquals("another bare answer takes nothing away", "S4 79 NONE", lit(check(m, true, PnrRider("CNF", "CNF")))); assertEquals("nor one with only the coach", "S4 79 NONE", lit(check(m, true, PnrRider("CNF", "CNF", "S4", "0")))); assertEquals("a new place wins", "S2 8 NONE", lit(check(m, true, PnrRider("CNF", "CNF", "S2", "8"))))

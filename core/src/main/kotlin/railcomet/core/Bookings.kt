@@ -46,7 +46,7 @@ object Bookings {
         seat.matchEntire(s)?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) }
         coach.matchEntire(s)?.let { return Booked(Stand.SURE, s, coach = it.groupValues[1]) }; if (yes.matches(s)) return Booked(Stand.SURE, s)
         bare.matchEntire(s)?.takeIf { real(it.groupValues[1]) }?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) }
-        // Still confirmed, only with something between or behind that nobody has listed yet: "CNF S1 80 PT", "CNF/S1/BERTH 80".
+        // Still confirmed, only with something between or behind that nobody has listed yet: "CNF S4 23 PT", "CNF/S4/BERTH 23".
         if (Regex("$YES\\b.*").matches(s) && !Regex("WL|RAC|CAN|NOSB|NOT\\b|NO B").containsMatchIn(s)) { near.find(s)?.takeIf { real(it.groupValues[1]) }?.let { val (c, n, w) = it.destructured; return Booked(Stand.SURE, s, null, null, c, num(n), w.ifEmpty { null }) } }
         if (only.matches(s) && real(s)) return Booked(Stand.SURE, s, coach = s)
         return Booked(Stand.OTHER, s)
