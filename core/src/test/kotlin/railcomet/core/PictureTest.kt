@@ -10,7 +10,7 @@ class PictureTest {
     private val gm = Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL); private val tpj = Source("drmtpj-x", "DRM Tiruchchirappalli on X", Label.OFFICIAL); private val any = Watch("w-special", WatchType.SPECIALS)
     private fun looks(n: String): List<List<Ink>> { val out = ArrayList<ArrayList<Ink>>(); javaClass.getResource("/pictures/$n.txt")!!.readText().lineSequence().filter { it.isNotBlank() }.forEach { l -> if (l == "#") out += ArrayList<Ink>() else l.split(' ', limit = 5).let { (x, y, w, h, s) -> out.last() += Ink(s, x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat()) } }; return out }
     private fun seen(vararg n: String) = reader.read(n.map(::looks), pub)
-    private fun say(x: Poster) = "${x.no} ${x.from}>${x.to} ${x.dates.joinToString(",") { it.drop(5) }} ${x.leaves}>${x.arrives} +${x.plus}"
+    private fun say(x: Billed) = "${x.no} ${x.from}>${x.to} ${x.dates.joinToString(",") { it.drop(5) }} ${x.leaves}>${x.arrives} +${x.plus}"
     private fun post(s: String, seen: Seen?, src: Source = gm, id: String = "post") = p.read(NoticeParser.event(Kind.NOTICE, null, null, emptyList(), s, src, pub, pub.plusSeconds(60), parsed = false).copy(id = id, pics = listOf("HarAbcdefgh.jpg")), seen)
     private fun tell(l: List<RailEvent>, w: List<Watch> = listOf(any), had: List<Alert> = emptyList()): Pair<List<Alert>, List<Decision>> { val known = LinkedHashMap(had.associateBy { it.key }); val out = ArrayList<Decision>(); for (e in l.filter { it.parsed }) { val d = eng.decide(e, w, known.values, now, quiet) ?: continue; d.gone.forEach { known -= it }; known[d.alert.key] = d.alert; out += d }; return known.values.toList() to out }
 

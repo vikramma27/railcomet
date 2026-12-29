@@ -8,11 +8,11 @@ import kotlin.math.abs
 /** One word in a picture and the place where it stands. The longer side of the picture counts 2000. */
 data class Ink(val s: String, val x: Float, val y: Float, val w: Float, val h: Float)
 /** What a picture says about one special train. Whatever could not be read beyond doubt is missing. [leaves] and [arrives] are clock times, [plus] says how many days after its start it arrives. [stops] are stations on its way, in order, and need not be all. */
-@Serializable data class Poster(val no: String, val from: String? = null, val to: String? = null, val dates: List<String> = emptyList(), val leaves: String? = null, val arrives: String? = null, val plus: Int? = null, val stops: List<String> = emptyList()) {
+@Serializable data class Billed(val no: String, val from: String? = null, val to: String? = null, val dates: List<String> = emptyList(), val leaves: String? = null, val arrives: String? = null, val plus: Int? = null, val stops: List<String> = emptyList()) {
     val whole get() = from != null && to != null && dates.isNotEmpty() && leaves != null
 }
 /** Everything the pictures of one post say. [numbers] are the trains they name. [change] means that they speak of trains that already run: then nothing is claimed about any of them. */
-@Serializable data class Seen(val trains: List<Poster> = emptyList(), val numbers: List<String> = emptyList(), val change: Boolean = false, val opens: String? = null) {
+@Serializable data class Seen(val trains: List<Billed> = emptyList(), val numbers: List<String> = emptyList(), val change: Boolean = false, val opens: String? = null) {
     /** Another look would not tell more. */
     val enough get() = trains.isNotEmpty() && trains.all { it.whole }
 }
@@ -53,7 +53,7 @@ class PictureReader(private val stations: StationIndex) {
         val sure = votes.filterKeys { (named[it] ?: 0) > 1 }; val out = sure.map { (no, v) ->
             val way = v.best("way") as? Pair<*, *>; val n = v.best("services") as? Int; val w = v.best("days"); val days = v.all("dates").filterKeys { d -> val l = (d as List<*>).map { LocalDate.parse(it as String) }; (w == null || l.map { it.dayOfWeek.value }.toSortedSet().toList() == w) && (n == null || l.size == n) }.entries.sortedByDescending { it.value }
             val date = days.firstOrNull()?.takeIf { (it.value > 1 || w != null) && it.value > (days.getOrNull(1)?.value ?: 0) }?.key as? List<*>
-            Poster(no, way?.first as? String, way?.second as? String, date.orEmpty().map { it as String }, v.best("dep", 2) as? String, v.best("arr", 2) as? String, v.best("plus") as? Int)
+            Billed(no, way?.first as? String, way?.second as? String, date.orEmpty().map { it as String }, v.best("dep", 2) as? String, v.best("arr", 2) as? String, v.best("plus") as? Int)
         }.associateBy { it.no }.toMutableMap()
         // A train and its return: when only one of the two ways could be read, the other one is the same way back.
         for ((a, b) in both) { val x = out[a] ?: continue; val y = out[b] ?: continue; if (x.from != null && y.from == null) out[b] = y.copy(from = x.to, to = x.from) else if (y.from != null && x.from == null) out[a] = x.copy(from = y.to, to = y.from) }
@@ -62,7 +62,7 @@ class PictureReader(private val stations: StationIndex) {
     }
     private fun km(p: Station, q: Station) = Geo.km(p.lat, p.lon, q.lat, q.lon)
     /** Stations between the two ends, in the order in which the train comes by. */
-    private fun along(x: Poster, l: List<String>): List<String> {
+    private fun along(x: Billed, l: List<String>): List<String> {
         val a = stations[x.from] ?: return emptyList(); val z = stations[x.to] ?: return emptyList(); val far = km(a, z)
         val mid = l.filter { it != a.code && it != z.code }.mapNotNull { stations[it] }.filter { km(a, it) + km(it, z) < 1.8 * far + 60 }.sortedBy { km(a, it) - km(it, z) }.map { it.code }; return listOf(a.code) + mid + z.code
     }
