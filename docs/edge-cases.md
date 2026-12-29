@@ -172,6 +172,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | Only the PNR is known | The form can fill in the rest from the PNR, after a tap | `theRestFromThePnr`, `aPnrTheServiceDoesNotKnow` (phone) |
 | Several tickets in one message | All are added | `pastesWithSeveralTicketsAndTraps` (phone) |
 | Confirmed, RAC, waiting, child without a berth and cancelled on one ticket | Each passenger has a status, and the ticket says how many have which | `everyBerthIsShownInItsPlace` (phone), `BookingsTest`, `TicketsTest` (rules) |
+| A PNR check answers only "CNF", before or after the ticket itself was added | The berth from the ticket stays lit. Tickets that lost it in an older version get it back from their own saved PDF or picture | `thePaperLightsTheBerthUp` (phone), `thePaperNamesWhatTheCheckLeftOut`, `thePlaceComesBackFromTheOwnPaper` (rules) |
 | "RAC 5" or "WL 38" looks like a seat number | It is a place in a queue and is never drawn as a seat | `everyBerthIsShownInItsPlace` (phone), `BookingsTest` (rules) |
 | Two people with the same RAC berth | Shown as shared, which is right | `everyBerthIsShownInItsPlace` (phone) |
 | Cancelled, but the message does not say for whom | The ticket asks, and keeps the seats until it is answered | `everyBerthIsShownInItsPlace` (phone) |

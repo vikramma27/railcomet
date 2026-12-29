@@ -39,7 +39,8 @@ Checked against: the railway's own online chart of one train (all 104 berths of 
 | Written | Meaning in the app |
 |---|---|
 | `CNF/S5/42/MIDDLE`, `S5 42`, `S5,42`, `CNFB1/14UPPER` | Confirmed, with the seat |
-| `CNF`, `CNF/H1`, `CNF/B2/0` | Confirmed. The seat comes with the chart, which is normal in first class |
+| `CNF`, `CNF/H1`, `CNF/B2/0` | Confirmed, place not named. A place known from the ticket stays; otherwise the page offers to type it in |
+| `CNF S5 42 PT`, `CNF/S5/BERTH 42` | Confirmed, with the seat, also when other words stand beside it |
 | `RAC 5`, `RAC/12/GN` | May travel. Place in the queue, no berth number yet |
 | `RAC/S7/31`, `RC, S6.47` | May travel, on a side lower berth shared by two people. Two people then have the same number, and that is right |
 | `WL 38`, `GNWL`, `RLWL`, `PQWL`, `RSWL`, `RQWL`, `TQWL`, `RLGN` | Waiting. After the chart: no berth was given |
@@ -67,4 +68,4 @@ No published sample was found for a partly cancelled ticket, a cancelled, resche
 
 **Who may write.** Only messages from the railway's own sender names (`IRCTC…`, `IRSMS…` with the usual letters around them, and 139) can change a ticket. A message from anybody else can add a complete ticket, marked as passed on, and can never change or cancel one. A message about a refund or a claim with a link that is not the railway's is not read at all, and the app says why.
 
-**Which message wins.** What is later in the life of a booking: PNR check and chart, then the booking message. Sharing an old message again does not bring back an old seat.
+**Which message wins.** What is later in the life of a booking: PNR check and chart, then the booking message. Sharing an old message again does not bring back an old seat. An answer that says only "confirmed", without coach and berth, never takes away a place that is already known: the place from the ticket stays and the app says that it is from the booking. Another coach, another standing or another class does take it away.
