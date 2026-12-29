@@ -12,7 +12,7 @@ object Loko {
     val credit get() = t("Train data by Loko", "ரயில் தரவு வழங்குவது Loko")
     /** The same where nothing can be tapped, such as a notification. */
     val written get() = "$credit, loko.devh.in"
-    private val DAY = DateTimeFormatter.ofPattern("dd-MM-uuuu").withResolverStyle(ResolverStyle.STRICT); private val CODE = Regex("[A-Z]{1,6}"); private val COACH = Regex("[A-Z]{1,3}\\d{0,2}"); private val WORD = Regex("[A-Z][A-Z ]{1,20}")
+    private val DAY = DateTimeFormatter.ofPattern("dd-MM-uuuu").withResolverStyle(ResolverStyle.STRICT); private val CODE = Regex("[A-Z]{1,6}"); private val COACH = Regex("C\\d{1,2}[UL]|[A-Z]{1,3}\\d{0,2}"); private val WORD = Regex("[A-Z][A-Z ]{1,20}")
 
     /** The ticket in its answer, or null when anything about it is not as described. Half an answer could put a wrong seat on the screen, and another service can still be asked. */
     fun read(text: String, pnr: String): Pnr? = runCatching {

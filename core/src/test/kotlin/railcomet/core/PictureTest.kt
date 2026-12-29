@@ -6,7 +6,7 @@ import java.time.Instant
 
 /** Pictures in which Southern Railway announced special trains in December 2026: the words are what the app's own reader saw in them, with all its mistakes. */
 class PictureTest {
-    private val stn = Timetable.stations(java.io.File(System.getProperty("rail.assets"), "stations.json").readText())
+    /** The list the app carries: a file on the computer that builds it, a part of the app on a phone. */ private val stn: StationIndex = Timetable.stations(System.getProperty("rail.assets")?.let { java.io.File(it, "stations.json").readText() } ?: javaClass.classLoader!!.getResourceAsStream("assets/rail/stations.json")!!.reader().readText())
     private val pub = at("2026-12-28T18:06:08+05:30"); private val now = at("2026-12-28T21:30:00+05:30"); private val reader = PictureReader(stn); private val p = NoticeParser(stn); private val eng = AlertEngine(Matcher(Timetable(emptyList(), stn)), stn) { null }; private val quiet = Quiet(false)
     private val gm = Source("gmsr-x", "GM Southern Railway on X", Label.OFFICIAL); private val tpj = Source("drmtpj-x", "DRM Tiruchchirappalli on X", Label.OFFICIAL); private val any = Watch("w-special", WatchType.SPECIALS)
     private fun looks(n: String): List<List<Ink>> { val out = ArrayList<ArrayList<Ink>>(); javaClass.getResource("/pictures/$n.txt")!!.readText().lineSequence().filter { it.isNotBlank() }.forEach { l -> if (l == "#") out += ArrayList<Ink>() else l.split(' ', limit = 5).let { (x, y, w, h, s) -> out.last() += Ink(s, x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat()) } }; return out }

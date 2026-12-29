@@ -24,10 +24,11 @@ data class Booked(val stand: Stand, val raw: String, val list: String? = null, v
 
 /** Reads one status as IRCTC, the chart, the PNR page and the messages write it. Every form is listed in docs/coaches.md. What is not known stays as printed. */
 object Bookings {
-    const val COACH = "[A-Z]{1,3}\\d{1,2}"
+    /** "S5", "HA1", and in a double-decker "C11U" and "C11L" for its two floors. */
+    const val COACH = "(?:C\\d{1,2}[UL]|[A-Z]{1,3}\\d{1,2})"
     const val WORDS = "SIDE LOWER|SIDE MIDDLE|SIDE UPPER|LOWER|MIDDLE|UPPER|WINDOW SIDE|WINDOW|NO CHOICE|AISLE|SLB|SMB|SUB|LB|MB|UB|SL|SM|SU|WS|MS|AS|NC|CB|CP"
     private const val QUOTA = "(?:/[A-Z]{2,4})?"; private const val YES = "(?:CNF|CONFIRMED|CONFIRM|CONF)"
-    private val gone = Regex("(?:CAN|CANCELLED|CANCELED|CNCL|WEBCAN|WEBCANRF)(?:[ /].*)?"); private val free = Regex("NOSB\\b.*"); private val pair = Regex("[A-Z]*(?:WL|RAC) ?\\d+/([A-Z]*(?:WL|RAC) ?\\d+)")
+    private val gone = Regex("(?:CAN|CANCELLED|CANCELED|CNCL|WEBCAN|WEBCANRF)(?:[ /].*)?"); private val free = Regex("NOSB\\b.*"); private val pair = Regex("[A-Z]*(?:WL|RAC)[/ ]?\\d+[/ ]+([A-Z]*(?:WL|RAC)[/ ]?\\d+)")
     private val racSeat = Regex("(?:RAC|RC|R)[/ ,-]+($COACH)[/ ,.-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val rac = Regex("RAC[/ ,:#-]*(\\d{1,4})?$QUOTA"); private val wait = Regex("((?:[A-Z]{2})?W/?L|RLGN)[/ ,:#-]*(\\d{1,4})?$QUOTA")
     private val seat = Regex("$YES[/ ,-]*($COACH)[/ ,-]+(\\d{1,3})(?:[/ ,-]*($WORDS)(?: BERTH| SEAT)?)?$QUOTA"); private val coach = Regex("$YES[/ ,-]*($COACH)/?"); private val yes = Regex("$YES$QUOTA(?:[/ ]*0+/?)?(?: ?\\(.*\\))?")
     // "CNF 23": the number alone, with the coach in a field of its own or not at all. "CNF 23 S4" turns the two round.
@@ -36,7 +37,7 @@ object Bookings {
     private val near = Regex("\\b($COACH)\\W+(?:(?:BERTH|SEAT|NO)\\W+){0,2}(\\d{1,3})\\b(?:\\W*($WORDS)\\b)?")
     private fun real(c: String) = Coaches.classOf(c) != null || Coaches.letters(c) in setOf("HA", "HB", "AB", "EX", "ES")
     fun read(raw: String?): Booked? {
-        val s = raw.orEmpty().uppercase().replace(Regex("\\s+"), " ").replace(Regex(" ?/ ?"), "/").trim(' ', ',', '.', ';', '|'); if (s.isEmpty() || s == "-" || s == "--" || s == "NULL") return null
+        val s = raw.orEmpty().uppercase().replace(Regex("\\s+"), " ").replace(Regex(" ?/ ?"), "/").replace(Regex("^((?:RAC|[A-Z]{0,2}WL|$YES))/{2,}"), "$1/").replace(Regex("^(?!NOSB)(.*\\d)/+$"), "$1").trim(' ', ',', '.', ';', '|').replace(Regex("^($COACH[ ,/-]+\\d{1,3}.*?)[ ,/-]+$YES$"), "CNF/$1"); if (s.isEmpty() || s == "-" || s == "--" || s == "NULL") return null
         fun num(v: String) = v.toIntOrNull()?.takeIf { it > 0 }
         pair.matchEntire(s)?.let { return read(it.groupValues[1])?.copy(raw = s) }
         if (gone.matches(s)) return Booked(Stand.GONE, s); if (free.matches(s)) return Booked(Stand.FREE, s)

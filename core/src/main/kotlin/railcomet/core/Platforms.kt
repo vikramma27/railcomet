@@ -54,7 +54,9 @@ object Platforms {
 }
 
 /** Coach names as painted: "S5", never "S05" or "S-5". The engine and unreserved coaches get short plain labels. */
-fun plate(c: String): String { val s = c.trim().uppercase(); return when (s) { "ENG", "LOCO", "L" -> "ENG"; "GEN", "GS", "GN", "UR", "UN" -> "GEN"; else -> numbered.find(s)?.let { it.groupValues[1] + it.groupValues[2] } ?: s } }
+fun plate(c: String): String { val s = c.trim().uppercase(); return when (s) { "ENG", "LOCO", "L" -> "ENG"; "GEN", "GS", "GN", "UR", "UN" -> "GEN"; else -> numbered.find(s.replace(floor, "$1"))?.let { it.groupValues[1] + it.groupValues[2] } ?: s } }
+/** A double-decker coach is painted "C11"; its tickets add the floor. */
+private val floor = Regex("^(C\\d{1,2})[UL]$")
 private val numbered = Regex("^([A-Z]{1,3})[\\s-]*0*([1-9]\\d?)$")
 
 /** How the coaches stand at one station, engine first. */

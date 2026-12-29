@@ -52,6 +52,25 @@ Checked against: the railway's own online chart of one train (all 104 berths of 
 
 `0`, `-1` and `--` mean that nothing has been given yet. When waiting passengers have confirmed companions on the same ticket, the sources disagree on whether they may board, so the app says to ask the ticket examiner.
 
+## Layouts of tickets
+
+On 29 December 2026 the reader was run on every ticket layout that could be found on public pages: about seventy tickets from 2016 to 2026 and the forms of messages in public code. The tickets belong to other people, so none of them is kept here. Only the layouts are, with made-up people and numbers, in `FormsTest`.
+
+| Layout | What is special |
+| --- | --- |
+| IRCTC slip of today (ERS) | Three stations without labels: booked from, boarding, to. A long name pushes its cell up or its code to the next line. When the order can mean two things, the stations stay empty and the PNR check fills them |
+| The same slip in a narrow column | One status over up to five lines: `CNF`, `/S2`, `/34`, `/SIDE`, `LOWER` |
+| Cancellation slip (ECS) | Looks the same; the second status is `CAN` |
+| Ticket until about 2022 | Every station has a label. "Boarding At" and "Resv. Upto" count more than "From" and "To" |
+| Tickets of state offices | Both statuses before one place: `CNF/CNF/ A1/ 7/ LB` |
+| Travel sites and agents | Dates as `5 Jan 2027`, class without a code, "Boarding From" instead of "Booked From", coach missing: `CNF/24/NA` |
+| The booking mail, printed | The journey stands in the subject line; the time stands above its label |
+| Times not known yet | `Departure* N.A.`; the year of the day can fall onto another line |
+| Hidden letters | Some PDFs keep plain letters in a private part of the alphabet or write "fi" as one sign |
+| Double-decker | The coach has a floor: `C11U` and `C11L` are both coach C11 of the train |
+
+What stays empty: stations given by name only when this phone does not know the name, and parts that are cut off or blurred in the paper itself.
+
 ## Messages
 
 | Message | Read as |

@@ -91,8 +91,8 @@ object Coaches {
         if (train in setOf("27575", "27576", "27651", "27652") || (vande && c in setOf("1A", "2A", "3A", "3E", "SL"))) return emptyList()
         return when (l) { "HA" -> composite(cls, "1A" to HA1, "2A" to HA2); "HB" -> composite(cls, "1A" to HB1, "3A" to HB3); "AB" -> composite(cls, "2A" to AB2, "3A" to AB3); "G" -> GARIB; "J" -> GARIBCHAIR
             else -> when (c) { "SL" -> SLEEPER; "3A" -> if ("garib" in n) GARIB else THREE; "3E" -> ECONOMY; "2A" -> TWO; "1A" -> FIRST; "FC" -> OLDFIRST
-                "CC" -> if (vande) VANDE else if ("double decker" in n || train in setOf("22625", "22626")) DECKER else if ("garib" in n) GARIBCHAIR else CHAIR
-                "EC", "EA" -> EXEC; "2S" -> if ("jan shatabdi" in n) emptyList() else SECOND; else -> emptyList() } }
+                "CC" -> if (vande) VANDE else if (coach?.trim()?.uppercase()?.matches(Regex("C\\d{1,2}[UL]")) == true || Regex("double ?deck").containsMatchIn(n) || train in setOf("22625", "22626")) DECKER else if ("garib" in n) GARIBCHAIR else CHAIR
+                "EC", "EA" -> EXEC; "2S" -> if (Regex("jan ?shata").containsMatchIn(n)) emptyList() else SECOND; else -> emptyList() } }
     }
     /** Where number [no] is. [word] is the berth word printed on the ticket or chart; it wins over every plan. */
     fun seat(train: String?, name: String?, cls: String?, coach: String?, no: Int?, word: String? = null): Seat? {
