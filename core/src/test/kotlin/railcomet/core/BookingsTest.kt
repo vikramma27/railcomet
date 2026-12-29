@@ -16,7 +16,9 @@ class BookingsTest {
         for ((s, w) in listOf("CNF 79" to null, "CNF/79" to null, "CNF 079" to null, "CNF (79)" to null, "cnf - 79" to null, "CNF/79/GN" to null, "Confirmed 79 SL" to "SL", "CNF/79/SIDE LOWER" to "SIDE LOWER")) { val x = b(s)!!; assertEquals(s, Stand.SURE, x.stand); assertEquals(s, 79, x.no); assertNull(s, x.coach); assertEquals(s, w, x.word); assertFalse(s, x.seated); assertEquals("Confirmed, number 79", x.title); assertTrue("not your coach" in Bookings.means(x, null, listOf(x), null)!!) }
         seat("CNF 79 S4", "S4", 79); assertEquals(Stand.SURE, b("CNF PENDING")!!.stand); assertEquals(Stand.OTHER, b("CNF 7 8 9")!!.stand)
         val at = "2027-01-04T10:00:00Z"; val paper = Ticket("t", "4512345691", "12637", "Pandian Express", "2027-01-05", "MS", "MDU", "SL", riders = listOf(Rider("A KUMAR", "41", "CNF/S4/79/SIDE LOWER", "CNF/S4/79/SIDE LOWER", nth = 1)), importedAt = at)
-        fun answer(then: String?, now: String, coach: String? = null, berth: String? = null) = Pnr("12637", "Pandian Express", "2027-01-05", "MS", "MDU", "SL", false, listOf(PnrRider(then, now, coach, berth))); fun lit(k: Ticket) = Inside.of(k).let { it.no to it.gap }; fun place(k: Ticket) = k.seat?.let { it.coach to it.no }
+        fun answer(then: String?, now: String, coach: String? = null, berth: String? = null) = Pnr("12637", "Pandian Express", "2027-01-05", "MS", "MDU", "SL", false, listOf(PnrRider(then, now, coach, berth)))
+        fun lit(k: Ticket) = Inside.of(k).let { it.no to it.gap }
+        fun place(k: Ticket) = k.seat?.let { it.coach to it.no }
         val blank = Ticket("t", "4512345691", importedAt = at)
         for (then in listOf("CNF 79", "CNF/S4/79/SL", "WL 4", null)) { val own = blank.checked(answer(then, "CNF 79", "S4"), at, "Loko"); assertEquals("$then", "S4" to 79, place(own)); assertEquals(79 to Gap.NONE, lit(own))
             val kept = paper.checked(answer(then, "CNF 79"), at, "Loko"); assertEquals("$then", "S4" to 79, place(kept)); assertEquals(79 to Gap.NONE, lit(kept)) }
