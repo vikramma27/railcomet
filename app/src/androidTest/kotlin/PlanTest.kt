@@ -41,7 +41,7 @@ class PlanTest : Phone() {
         stand(guindy); ready(night.copy(date = "2027-01-06")); clock(17, 30); look(); val a = said("In 2 days: Pandian Express"); assertTrue(big(a), "Chennai Egmore, not MGR Chennai Central" in big(a)!! && "S5" in big(a)!!); assertFalse("a locked phone names no berth", "42" in big(a)!!); assertEquals(Notify.AHEAD, notes().single().notification.channelId)
         assertEquals("the next look is the evening before", Made.ist(19 * 60, "2027-01-05"), Planner.planned); look(); assertEquals("said once", 1, notes().size)
         clock(19, 1, "2027-01-05"); look(); val b = said("Tomorrow: Pandian Express, 21:40"); assertEquals("in place of the older one", 1, notes().size); assertEquals(a, b); assertTrue(big(b), "Leave by about" in big(b)!! && "ID card" in big(b)!!)
-        wait { Repo.set { it.copy(ahead = false) } }; look(); until("silence") { notes().isEmpty() }; assertNull(Planner.planned)
+        wait { Repo.set { it.copy(ahead = false) } }; look(); until("silence") { notes().isEmpty() }; assertEquals("no more reminders, but the platform is still looked for", Made.ist(1300 - 120, "2027-01-06"), Planner.planned)
     }
     @Test fun timeToLeave() {
         stand(guindy); ready(); clock(20, 12); look(); val n = said("Time to leave for Chennai Egmore"); assertTrue(big(n), "by road" in big(n)!! && "Not from MGR Chennai Central" in big(n)!! && "21:40" in big(n)!!); val k = notes().single().notification; assertEquals(Notify.GO, k.channelId); assertEquals(listOf("Directions", "I'm on my way"), k.actions.map { it.title.toString() })

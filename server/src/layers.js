@@ -15,7 +15,7 @@ const keyFor = (what, p) => `${what}|${Object.values(p).map((v) => v ?? '').join
 const SHARED = 30 * MINUTE; // for a phone's own look an answer another phone got half an hour ago is good enough
 /** A kept answer, still good. `source` says who gave it and when. */
 async function kept(ctx, key) {
-  const r = await ctx.db.prepare("SELECT source, body, fetched_at FROM cache WHERE key = ?1 AND (expires_at > ?2 OR (?3 = 1 AND source <> '' AND fetched_at > ?4))").bind(key, ctx.now(), ctx.auto ? 1 : 0, ctx.now() - SHARED).first();
+  const r = await ctx.db.prepare("SELECT source, body, fetched_at FROM cache WHERE key = ?1 AND (expires_at > ?2 OR (?3 = 1 AND source <> '' AND fetched_at > ?4))").bind(key, ctx.now(), ctx.auto && !ctx.fresh ? 1 : 0, ctx.now() - SHARED).first();
   return r && { from: r.source, data: JSON.parse(r.body), fetchedAt: r.fetched_at };
 }
 
@@ -70,7 +70,7 @@ export async function ask(ctx, what, params, only = ORDER[what]) {
   if (key) {
     const hit = await kept(ctx, key);
     if (hit?.from === '') throw verdict([new SourceError('not_found', '')]);
-    if (hit) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
+    if (hit && only.some((s) => s.id === hit.from)) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
   }
   let line = only.filter((s) => !s[what].can || s[what].can(params));
   if (ctx.auto) line = await sparing(ctx, line);

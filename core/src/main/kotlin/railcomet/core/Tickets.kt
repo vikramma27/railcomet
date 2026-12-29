@@ -219,6 +219,8 @@ class TicketReader(private val stations: StationIndex) {
     /** From and to on a ticket. The slip names three stations without labels: where it was booked from, where you board, and where to. Older tickets label each of them. The code is taken as printed, also when this phone has no name for it. */
     private fun ends(s: String, sure: Int): Pair<String, String>? { if (sure == 0) return null
         if (sure == 2) SLIPPED.find(s)?.let { m -> val at = STOP.findAll(m.groupValues[2]).toList(); val l = at.map { x -> x.groupValues.drop(1).first { it.isNotEmpty() } }; val kinds = l.distinct()
+            // A short slip names only two, side by side below "Booked From" and "To".
+            if (l.size == 2 && kinds.size == 2 && !Regex("(?i)Boarding").containsMatchIn(m.groupValues[2]) && '\n' !in m.groupValues[2].substring(at[0].range.last, at[1].range.first)) return l[0] to l[1]
             fun times(c: String) = l.count { it == c }
             // Booked from and boarding are mostly the same station and so stand there twice. A long name pushes its cell up, so the order of the lines alone proves nothing.
             if (kinds.size == 2) { val (a, b) = kinds; return if (times(a) != times(b)) (if (times(a) > times(b)) a to b else b to a) else if (m.groupValues[1].equals("Boarding", true)) a to b else null }

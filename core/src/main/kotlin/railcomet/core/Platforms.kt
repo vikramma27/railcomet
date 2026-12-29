@@ -15,7 +15,8 @@ data class Track(val no: String, val sure: Sure, val source: Source, val at: Ins
 }
 
 /** What has been known about the platform where the owner boards: every number that was shown, and the last one announced, by whom and when. */
-@Serializable data class Shown(val seen: List<String> = emptyList(), val said: String? = null, val source: Source? = null, val at: String? = null)
+@Serializable data class Shown(val seen: List<String> = emptyList(), val said: String? = null, val source: Source? = null, val at: String? = null,
+    /** How often the app has asked the station by itself for this journey, and when last. */ val tries: Int = 0, val tried: String? = null)
 
 object Platforms {
     /** An announcement counts as one for so long. After that it is only what was last known. */
@@ -42,15 +43,26 @@ object Platforms {
     fun moved(had: Shown?, now: Track): Pair<Shown, String?> {
         val was = had ?: Shown(); val seen = (was.seen - now.no + now.no).takeLast(4)
         if (now.sure != Sure.ANNOUNCED) return was.copy(seen = seen) to null
-        return Shown(seen, now.no, now.source, now.at.toString()) to if (was.said == now.no) null else was.said ?: was.seen.lastOrNull { it != now.no }
+        return was.copy(seen = seen, said = now.no, source = now.source, at = now.at.toString()) to if (was.said == now.no) null else was.said ?: was.seen.lastOrNull { it != now.no }
+    }
+    /** Minutes before boarding at which the station is asked while nothing is announced, and those for a late change once it is. */
+    private val ASK = listOf(120, 95, 75, 60, 45, 30, 20, 10); private val AGAIN = listOf(60, 30, 12); const val MOST = 10
+    /**
+     * When the app asks the station by itself for a platform: now or earlier means that it is due, null that it is over. Every question comes out of a free
+     * allowance of a few hundred a month, so there are few of them, at the times when a platform is really announced, and what the owner has just looked up counts too.
+     */
+    fun next(due: Instant, now: Instant, had: Shown?, last: Instant?): Instant? {
+        if ((had?.tries ?: 0) >= MOST || now.isAfter(due.plusSeconds(300))) return null
+        val open = (if (had?.said != null) AGAIN else ASK).map { due.minusSeconds(it * 60L) }.filter { last == null || last.plusSeconds(240).isBefore(it) }; return open.lastOrNull { !it.isAfter(now) } ?: open.firstOrNull()
     }
     /** An announcement stays while it holds, even when the same service only guesses again a minute later. The guess is shown beside it. */
     fun held(had: Shown?, now: Track?, time: Instant): Track? {
         val at = instant(had?.at); if (now?.sure == Sure.ANNOUNCED || had?.said == null || had.source == null || at == null || time.epochSecond - at.epochSecond > HOLDS) return now
         return Track(had.said, Sure.ANNOUNCED, had.source, at, now?.takeIf { it.sure == Sure.EXPECTED && it.no != had.said }?.no)
     }
-    fun event(x: Train, start: LocalDate, code: String, was: String, now: Track, place: String, got: Instant): RailEvent =
-        NoticeParser.event(Kind.PLATFORM, x.no, x.name, listOf(start.toString()), "${now.source.name}: platform ${now.no} at $code, before $was", now.source, now.at, got, from = code, time = now.no, text = t("At $place, not on platform ${was.replace("/", " or ")} as before.", "$place: முன்பு நடைமேடை ${was.replace("/", " அல்லது ")}."))
+    fun event(x: Train, start: LocalDate, code: String, was: String?, now: Track, place: String, got: Instant): RailEvent =
+        NoticeParser.event(Kind.PLATFORM, x.no, x.name, listOf(start.toString()), "${now.source.name}: platform ${now.no} at $code" + (was?.let { "$BEFORE$it" } ?: ""), now.source, now.at, got, from = code, time = now.no, text = if (was == null) t("The station has announced it for $place.", "$place நிலையம் அறிவித்துள்ளது.") else t("At $place, not on platform ${was.replace("/", " or ")} as before.", "$place: முன்பு நடைமேடை ${was.replace("/", " அல்லது ")}."))
+    internal const val BEFORE = ", before "
 }
 
 /** Coach names as painted: "S5", never "S05" or "S-5". The engine and unreserved coaches get short plain labels. */

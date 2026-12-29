@@ -97,7 +97,18 @@ class UseTest : Phone() {
         board("6"); assertEquals("the page keeps the announcement", "4", Repo.track(Repo.tt.train("12637")!!, LocalDate.parse(Made.DAY), "MS")?.no); board("4", said = true); Thread.sleep(800); assertTrue("a guess takes nothing back: ${word()}", "now platform 4" in word()); board("7/8", said = true); until("the second change") { "now platform 7 or 8" in word() }; assertEquals(1, notes().size)
         open(); go(P.PLATFORM, "MS", "12637", Made.DAY); see("Platform 7 or 8 announced"); shot("use-platform-changed"); go(P.ALERTS); see("now platform 7 or 8"); shot("use-platform-alert")
     }
-    /** In the last hour before boarding the app asks the station by itself, and not more often than every quarter of an hour. */
+    /** An answer that names only the number leaves the coach open. The coach in the middle of the train once looked like the owner's own. */
+    @Test fun aCoachNobodyNamedIsNotMarked() {
+        keep(); wait { Repo.saveTicket(night.copy(riders = listOf(Rider("A KUMAR", "41", "CNF", "CNF 42")))) }; until("the ticket") { Repo.tickets.value.size == 1 }; open(); rakes("12637", Rake("12637", rake)); board("5"); go(P.PLATFORM, "MS", "12637", Made.DAY); find("Your coach is not known here"); shot("use-coach-unknown"); not("Your coach S"); not("Inside S"); not("Stand under"); assertNull(coachAt(rake, "12637", Made.DAY)); find("Add your coach"); tap("Add your coach"); opened(P.TICKET, "n1")
+    }
+    /** The app is closed and nobody looks. The phone wakes up by itself, asks once, and says it. */
+    @Test fun theAnnouncedPlatformComesByItself() {
+        val m = Repo.now().ist().let { it.hour * 60 + it.minute } + 50; keep(Train("16101", "Evening Test Express", "EXP", "1111111", listOf("SL"), stops = listOf(Stop("MS", null, m, 0.0), Stop("VM", m + 150, m + 155, 159.0), Stop("MDU", m + 470, null, 493.0)))); fun names(p: String, said: Boolean) { Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("16101", schDep = Made.ist(m).toString(), platform = p, platformConfirmed = said)))) }
+        fun asked() = Fake.asked.count { it == "/v1/board/MS?track=1" }; fun word() = notes().firstOrNull { "platform" in title(it.id).orEmpty() }?.let { title(it.id).orEmpty() + ". " + big(it.id).orEmpty() }.orEmpty()
+        names("4", false); wait { Repo.set { it.copy(ahead = false) }; Repo.saveTicket(night.copy(train = "16101", trainName = "Evening Test Express")) }; until("the ticket") { Repo.tickets.value.size == 1 }; wait { io.github.vikramma27.railcomet.trip.Planner.look(ctx) }; until("the first question") { asked() == 1 }; assertEquals("only expected, so nothing is said", "", word()); assertEquals("the next question", Made.ist(m - 45), io.github.vikramma27.railcomet.trip.Planner.planned)
+        names("6", true); Fake.skew += 330; wait { Repo.checkHealth(); Repo.forget(); io.github.vikramma27.railcomet.trip.Planner.look(ctx) }; until("the announcement") { "now platform 6" in word() }; assertEquals(2, asked()); wait { Repo.forget(); io.github.vikramma27.railcomet.trip.Planner.look(ctx) }; assertEquals("nothing is wasted", 2, asked()); assertEquals("once more for a late change", Made.ist(m - 30), io.github.vikramma27.railcomet.trip.Planner.planned)
+    }
+    /** In the last hour before boarding the app asks the station by itself, a few times only. */
     @Test fun beforeBoardingTheStationIsAskedByItself() {
         val m = Repo.now().ist().let { it.hour * 60 + it.minute } + 30; keep(Train("16101", "Evening Test Express", "EXP", "1111111", listOf("SL"), stops = listOf(Stop("MS", null, m, 0.0), Stop("VM", m + 150, m + 155, 159.0), Stop("MDU", m + 470, null, 493.0)))); wait { Repo.saveTicket(night.copy(train = "16101", trainName = "Evening Test Express")) }; until("the ticket") { Repo.tickets.value.size == 1 }
         Fake.boards = mapOf("MS" to Board("MS", listOf(BoardRow("16101", schDep = Made.ist(m).toString(), platform = "3", platformConfirmed = true))))

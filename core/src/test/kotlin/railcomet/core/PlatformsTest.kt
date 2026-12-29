@@ -42,6 +42,18 @@ class PlatformsTest {
         assertEquals("there and back is two changes", listOf("2" to "3", "3" to "2"), told(tr("2"), tr("3"), tr("2"))); assertEquals("expected 3, announced 1", listOf("3" to "1"), told(tr("3", Sure.EXPECTED), tr("1"))); assertEquals("mostly 2, today 1", listOf("2" to "1"), told(tr("2", Sure.USUAL), tr("1")))
         assertEquals("what was expected is announced", emptyList<Any>(), told(tr("3", Sure.EXPECTED), tr("3")))
     }
+    /** One journey from three hours before to its departure, looked at every minute. [said] is when the station announces it. */
+    private fun asks(said: Int?, change: Int? = null): List<Int> { val due = now.plusSeconds(180 * 60); var had: Shown? = null; var last: Instant? = null; val out = ArrayList<Int>()
+        for (m in 180 downTo -10) { val t = due.minusSeconds(m * 60L); val at = Platforms.next(due, t, had, last) ?: continue; if (at.isAfter(t)) continue; out += m; last = t; had = (had ?: Shown()).let { it.copy(tries = it.tries + 1) }; if (said != null && m <= said) had = Platforms.moved(had, tr(if (change != null && m <= change) "4" else "6").copy(at = t)).first }; return out }
+    @Test fun theStationIsAskedSeldomAndInTime() {
+        assertEquals("nobody ever names it", listOf(120, 95, 75, 60, 45, 30, 20, 10), asks(null)); assertEquals("announced early: only a late change is looked for", listOf(120, 95, 60, 30, 12), asks(100)); assertEquals(listOf(120, 95, 75, 60, 45, 30, 12), asks(50)); assertTrue((0..130).all { asks(it).size <= Platforms.MOST })
+        val due = now.plusSeconds(7200 + 600); assertEquals("not yet", due.minusSeconds(7200), Platforms.next(due, now, null, null)); assertEquals("the owner has just looked", due.minusSeconds(95 * 60), Platforms.next(due, due.minusSeconds(7200), null, due.minusSeconds(7300)))
+        assertEquals("a phone that was off asks once, not once for each time it missed", listOf(due.minusSeconds(1800), due.minusSeconds(1200)), due.minusSeconds(1500).let { t -> listOf(Platforms.next(due, t, null, null), Platforms.next(due, t, null, t)) }); assertNull("it has left", Platforms.next(due, due.plusSeconds(400), null, null)); assertNull("never more than this", Platforms.next(due, due.minusSeconds(60), Shown(tries = Platforms.MOST), null))
+    }
+    @Test fun theFirstAnnouncementHasItsOwnWords() {
+        val a = AlertEngine(Matcher(TT), STN) { TT.train(it)?.name }.decide(Platforms.event(DAYTRAIN, mon, "MS", null, tr("6"), "Chennai Egmore", now), listOf(Watch("own", WatchType.TRAIN, "12635")), emptyList(), now, Quiet())!!; assertTrue(a.notify); assertEquals("Vaigai Express: platform 6", a.alert.title); assertTrue(a.alert.body, a.alert.body.endsWith("The station has announced it for Chennai Egmore."))
+        assertEquals("the count of questions is not lost", 3, Platforms.moved(Shown(tries = 3), tr("6")).first.tries)
+    }
     @Test fun aGuessNeverTakesAnAnnouncementBack() { assertEquals(emptyList<Any>(), told(tr("2"), tr("5", Sure.EXPECTED), tr("4", Sure.USUAL), tr("2"))); assertEquals("guesses that change are not news", emptyList<Any>(), told(tr("5", Sure.EXPECTED), tr("4", Sure.EXPECTED), tr("3", Sure.USUAL))); assertEquals("whoever saw the first guess must hear it", listOf("5" to "4"), told(tr("5", Sure.EXPECTED), tr("4", Sure.EXPECTED), tr("4"))); assertEquals(listOf("2" to "5"), told(tr("2"), tr("5", Sure.EXPECTED), tr("5"))) }
     @Test fun anAnnouncementStaysOnTheScreen() {
         val (had, _) = Platforms.moved(null, tr("4")); val soon = now.plusSeconds(600); Platforms.held(had, tr("6", Sure.EXPECTED).copy(at = soon), soon)!!.let { assertEquals("4", it.no); assertEquals(Sure.ANNOUNCED, it.sure); assertEquals("6", it.other); assertEquals("its own age, not the guess's", now, it.at) }

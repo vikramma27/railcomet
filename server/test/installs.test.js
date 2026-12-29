@@ -254,3 +254,14 @@ test('at the end of a month what is left is given out, because it would be lost'
   const first = paced(allowance({}, s, {}, at('01')), at('01')), end = paced(allowance({}, s, { month_key: '2026-12-01', month_used: 245, day_key: '2026-12-30', day_used: 0, day_user: 0 }, at('30')), at('30'));
   assert.ok(first >= 10 && first <= 30, String(first)); assert.ok(end >= 100, String(end));
 });
+
+test('the platform of a journey is asked only from services that say "announced"', async () => {
+  const board = (c) => json(fixture('railcore-board'))(c);
+  const w = world({ env: { RAILCORE_KEY: 'k', RAILRADAR_KEY: 'k', IRCTCDEV_KEY: 'k' }, replies: [['railcore', board]] }), a = inside(w, 'guest', 1), b = inside(w, 'guest', 2), look = (token) => w.ask('/v1/board/NDLS?track=1', { token });
+  const r = await look(a); assert.equal(r.status, 200); assert.equal(r.json.source.id, 'railcore'); assert.ok(r.json.data.rows.some((x) => x.platformConfirmed));
+  w.time += MINUTE; await look(b); assert.equal(w.to('railcore').length, 1, 'two phones at one station share an answer');
+  w.time += 5 * MINUTE; await look(b); assert.equal(w.to('railcore').length, 2, 'but never an old one');
+  w.db.all("UPDATE sources SET month_used = 500 WHERE id = 'railcore'"); w.time += 5 * MINUTE; assert.notEqual((await look(a)).status, 200);
+  assert.equal(w.to('railradar').length, 0, 'RailRadar knows only the usual platform'); assert.equal(w.to('irctc').length, 0, 'credits that never come back are not for everybody');
+  await look(TOKEN); assert.ok(w.to('irctc').length > 0, 'the owner may use them');
+});

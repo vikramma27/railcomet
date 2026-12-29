@@ -125,12 +125,12 @@ object Planner {
     /** Looks at every journey, says what is due, and sets the next look. Safe to call at any time and from anywhere. */
     // The tickets are read from the storage itself. The list on the screen follows a moment later, and a ticket just deleted would get one more reminder.
     suspend fun look(c: Context, sec: Int = 8): Unit = turn.withLock {
-        Repo.ready.await(); val set = Repo.settings.value; val told = Repo.memory.value.told.keys.map { it.substringBeforeLast('|') }.toSet(); if (!set.ahead) { told.forEach { quiet(c, it) }; return arm(c, null) }
+        Repo.ready.await(); val set = Repo.settings.value; val told = Repo.memory.value.told.keys.map { it.substringBeforeLast('|') }.toSet(); if (!set.ahead) { told.forEach { quiet(c, it) }; /* Without reminders the platform is still looked for. */ return arm(c, journeys(Repo.now(), Repo.withTickets { it }).filter { !it.off && !it.hush }.mapNotNull { stand(it) }.minOrNull()) }
         var now = Repo.now(); var all = journeys(now, Repo.withTickets { it }); for (gone in told - all.filter { !it.off && !it.hush }.map { it.id }.toSet()) quiet(c, gone); var next: Instant? = null; fun at(i: Instant?) { if (i != null && (next == null || i.isBefore(next))) next = i }
         // Android can stop this look half way. Then the next one comes soon, and not only with the next message.
         if (all.any { !it.off && !it.hush }) arm(c, now.plusSeconds(900)); unsaid = false
         for (id in all.filter { !it.off && !it.hush }.map { it.id }) {
-            at(chart(c, id, all)); all = journeys(now, Repo.withTickets { it }); val o = all.firstOrNull { it.id == id && !it.off } ?: continue; var v = outlook(o, all, now, false)
+            at(chart(c, id, all)); all = journeys(now, Repo.withTickets { it }); val o = all.firstOrNull { it.id == id && !it.off } ?: continue; at(stand(o)); var v = outlook(o, all, now, false)
             // Where the phone is, how the road runs and whether it rains matter only when something is about to be said.
             if (Ahead.hot(o, v.f) || Ahead.say(o, v.f, Repo.stations).isNotEmpty()) { if (Ahead.hot(o, v.f) || o.leaves.epochSecond - now.epochSecond < 30 * 3600) locate(c, sec); now = Repo.now(); v = outlook(o, all, now) }
             val auto = set.chart == true && tries(o) < 3 && o.open; val l = Ahead.say(o, v.f, Repo.stations).filter { !(auto && it.what == Tell.CHART) }; val out = tell(c, o, l, now); if (out.isNotEmpty()) Repo.remember { it.copy(told = Ahead.note(it.told, out, now)) }
@@ -138,6 +138,7 @@ object Planner {
         }
         arm(c, next)
     }
+    private suspend fun stand(o: Outing): Instant? = if (o.timed) Repo.standAt(o.train.no, o.start, o.from.code, o.leaves) else null
     /** The reminders of one journey. Those about leaving, and those about the day, take each other's place; everything else stands by itself. Gives back what counts as said: while notifications are switched off that is nothing, so it is still heard when they are switched on in time. */
     private fun tell(c: Context, o: Outing, l: List<Word>, now: Instant): List<Word> = l.groupBy { door(it.what) }.flatMap { (door, all) -> if (post(c, o, all.first(), door, now)) { if (door == "go") quiet(c, o.id, listOf("day")); all } else { unsaid = true; emptyList() } }
     /** Something could not be shown. The next time the app is opened it is tried again. */

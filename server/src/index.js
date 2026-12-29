@@ -11,7 +11,7 @@ import { book, collect } from './local.js';
 import { client, EVERYONE, pushProblem, sendTest, TOPIC } from './push.js';
 import { addDays, isDate, ist, istDate, MINUTE } from './time.js';
 import { PICTURE } from './sources/xposts.js';
-import { tomtom } from './sources/index.js';
+import { irctcdev, railcore, tomtom } from './sources/index.js';
 import { condition, watched } from './up.js';
 
 const PHONES = 5, PER_MINUTE = 120, WRONG_PER_MINUTE = 20;
@@ -82,9 +82,19 @@ const deviceId = (v) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.
 
 /** Marks a look that the app takes by itself. Such looks are paced and share each other's answers. */
 const own = (ctx, q) => (q.get('auto') === '1' ? { ...ctx, auto: true } : ctx);
-const answer = async (ctx, what, params) => {
-  const r = await ask(ctx, what, params);
+const answer = async (ctx, what, params, only) => {
+  const r = await ask(ctx, what, params, only);
   return success(ctx.now(), r.data, r.source, r.fetchedAt);
+};
+
+/**
+ * A phone looks for the platform of its owner's journey, ten times at most for each. Only services that say "announced" are
+ * asked. RailRadar names nothing but the usual platform, so a question to it would be wasted. For everybody but the owner
+ * the credits that never come back stay untouched.
+ */
+const named = (ctx, code) => {
+  const owner = ['owner', 'admin'].includes(ctx.who?.kind ?? 'admin');
+  return answer(owner ? ctx : { ...ctx, auto: true, fresh: true }, 'board', { station: code }, owner ? [railcore, irctcdev] : [railcore]);
 };
 
 /** A point in India as [latitude, longitude]. What is wrong with it is never repeated: it may be somebody's home. */
@@ -211,7 +221,7 @@ const ROUTES = [
   }],
   ['GET', /^\/v1\/pic\/([0-9a-f]{16,64})\/([0-3])$/, (ctx, m) => picture(ctx, m[1], Number(m[2]))],
   ['GET', /^\/v1\/live\/([^/]+)$/, (ctx, m, q) => answer(own(ctx, q), 'live', { train: trainNo(m[1]), date: day(q.get('date'), ctx.now(), { optional: true }) })],
-  ['GET', /^\/v1\/board\/([^/]+)$/, (ctx, m, q) => answer(own(ctx, q), 'board', { station: station(m[1], 'board') })],
+  ['GET', /^\/v1\/board\/([^/]+)$/, (ctx, m, q) => (q.get('track') === '1' ? named(ctx, station(m[1], 'board')) : answer(own(ctx, q), 'board', { station: station(m[1], 'board') }))],
   ['GET', /^\/v1\/coach\/([^/]+)$/, (ctx, m) => answer(ctx, 'coach', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/schedule\/([^/]+)$/, (ctx, m) => answer(ctx, 'schedule', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/timetable$/, readTimetable],
