@@ -69,6 +69,8 @@ On 29 December 2026 the reader was run on every ticket layout that could be foun
 | Hidden letters | Some PDFs keep plain letters in a private part of the alphabet or write "fi" as one sign |
 | Double-decker | The coach has a floor: `C11U` and `C11L` are both coach C11 of the train |
 
+The same tickets were also turned into pictures and read with the letter recognition of the app. Strokes of the table, words that ran together and letters where only a number can stand (`CNF/BS/7`, `WL/SS`) are put right inside a passenger's line and nowhere else. A line that is half lost still counts as somebody on the ticket. No picture gave a wrong seat.
+
 What stays empty: stations given by name only when this phone does not know the name, and parts that are cut off or blurred in the paper itself.
 
 ## Messages
