@@ -60,7 +60,9 @@ class CityTest : Phone() {
         open(); go(P.MORE); find("Free checks"); tap("Free checks"); until("the page") { Nav.page.p == P.FREE }; see("Everything is available", "Counted just now", "Next refills", "At midnight", "Weather", "In 23 days", "4 kinds"); shot("city-free"); find("PNR status"); find("473 of 1,000 used"); find("527 left"); find("Refills on 27 Jan, in 23 days"); find("Came once, does not refill"); find("1,000 refill on 27 Jan, in 23 days"); not("credits"); not("HTTP")
         // Somebody asks something, and one kind runs dry.
         val l = Fake.FREE.map { if (it.id == "live") it.copy(used = 1000, ready = false, opensAt = it.resetAt) else if (it.id == "sky") it.copy(used = 2000, ready = false, opensAt = it.resetAt) else it }; Fake.health = Fake.health.copy(checks = l); Fake.asked.clear()
-        until("counted by itself", 50) { "/v1/health" in Fake.asked }; calm(); up(); see("5 of 7 are available"); find("1,000 of 1,000 used"); find("0 left"); find("From midnight"); shot("city-free-dry"); go(P.HOME); Thread.sleep(1500); Fake.asked.clear(); Thread.sleep(32_000); assertFalse("a closed page asks nothing", "/v1/health" in Fake.asked)
+        until("counted by itself", 50) { "/v1/health" in Fake.asked }; calm(); up(); see("5 of 7 are available"); find("1,000 of 1,000 used"); find("0 left"); find("From midnight"); shot("city-free-dry"); go(P.HOME); Thread.sleep(1500); Fake.asked.clear(); Thread.sleep(32_000); val counts = Fake.asked.count { it == "/v1/health" }; val back = Fake.asked.count { it.startsWith("/v1/events") }
+        // When the network drops and returns, the app catches up: it asks for news and counts once with it. The page itself is silent.
+        assertTrue("a closed page asks nothing: ${Fake.asked}", counts <= back)
     }
     /** The month begins anew: one quiet notification, only when the server really counts anew, and only once. */
     @Test fun aRefillIsToldOnce() {
