@@ -30,11 +30,27 @@ import java.time.LocalDate
     val left get() = (limit - used).coerceAtLeast(0)
     /** The part that is left, from 0 to 1. */
     val share get() = if (limit <= 0) 0f else left.toFloat() / limit
-    fun renews(): String? { val on = instant(resetAt)?.let { day(it.ist().toLocalDate()) }; val n = java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(limit - once)
-        return if (daily) t("Starts anew every midnight", "ஒவ்வொரு நள்ளிரவும் புதிதாகத் தொடங்கும்") else if (once >= limit) t("These came once and are not refilled", "இவை ஒருமுறை மட்டும் கிடைத்தவை; மீண்டும் நிரம்பாது") else if (on == null) null
-        else if (once == 0) t("Starts anew on $on", "$on அன்று புதிதாகத் தொடங்கும்") else t("$n of the total start anew on $on, the rest came once", "மொத்தத்தில் $n, $on அன்று புதிதாகத் தொடங்கும்; மற்றவை ஒருமுறை மட்டும்") }
+    /** How many come back when the next refill is due. */
+    val again get() = (limit - once).coerceAtLeast(0)
+    /** What the refill brings, and when. Null when the server does not say. */
+    fun refills(now: Instant): String? { val at = instant(resetAt); val n = java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(again)
+        if (once >= limit) return t("Came once, does not refill", "ஒருமுறை மட்டும் கிடைத்தது; மீண்டும் நிரம்பாது"); if (at == null) return null; val wait = Refill.until(at, now); val on = day(at.ist().toLocalDate())
+        return if (daily) t("Refills at midnight, $wait", "நள்ளிரவில் நிரம்பும், $wait") else if (once == 0) t("Refills on $on, $wait", "$on அன்று நிரம்பும், $wait") else t("$n refill on $on, $wait. The rest came once", "$n, $on அன்று நிரம்பும், $wait. மற்றவை ஒருமுறை மட்டும்") }
     fun opens(now: Instant): String { val at = instant(opensAt) ?: return t("Not now", "இப்போது இல்லை"); val d = at.ist().toLocalDate(); val today = now.ist().toLocalDate()
         return if (d == today) t("From ${hm(at)}", "${hm(at)} முதல்") else if (d == today.plusDays(1) && hm(at) == "00:00") t("From midnight", "நள்ளிரவு முதல்") else t("From ${day(d)}", "${day(d)} முதல்") }
+}
+/** When the free checks come back, and whether they just did. */
+object Refill {
+    fun until(at: Instant, now: Instant): String { val m = ((at.epochSecond - now.epochSecond + 59) / 60).coerceAtLeast(0); val d = java.time.temporal.ChronoUnit.DAYS.between(now.ist().toLocalDate(), at.ist().toLocalDate())
+        return if (m <= 1) t("any moment now", "எந்த நேரமும்") else if (m < 60) t("in $m min", "$m நிமிடத்தில்") else if (m < 24 * 60) t("in ${m / 60} h ${m % 60} min", "${m / 60} மணி ${m % 60} நிமிடத்தில்") else if (d <= 1) t("tomorrow", "நாளை") else t("in $d days", "$d நாளில்") }
+    /** The next refills, soonest first: the moment, and the kinds that come back then. */
+    fun next(l: List<Free>, now: Instant): List<Pair<Instant, List<Free>>> = l.filter { it.again > 0 }.mapNotNull { f -> instant(f.resetAt)?.takeIf { it > now }?.let { it to f } }.groupBy({ it.first }, { it.second }).toList().sortedBy { it.first }
+    /**
+     * The kinds that are full again since the last look. [was] is the refill each one was waiting for. Its moment must have passed, and the server must
+     * already count towards a later one: a refill is never announced because a date has come. Those of every midnight are not worth a word.
+     */
+    fun came(was: Map<String, String>, l: List<Free>, now: Instant): List<Free> = l.filter { f -> val old = instant(was[f.id]) ?: return@filter false; val new = instant(f.resetAt) ?: return@filter false; !f.daily && f.again > 0 && old <= now && new > old && f.ready }
+    fun waiting(l: List<Free>): Map<String, String> = l.filter { !it.daily && it.again > 0 && it.resetAt != null }.associate { it.id to it.resetAt!! }
 }
 @Serializable data class Healths(val sources: List<Health> = emptyList(), val checks: List<Free> = emptyList())
 @Serializable data class FirebaseConfig(val projectId: String, val senderId: String, val appId: String, val apiKey: String)

@@ -40,6 +40,7 @@ import java.time.LocalDate
 import java.util.UUID
 
 @Serializable data class Settings(
+    /** Say so when the free checks of the month are full again. */ val refill: Boolean = true,
     val tamil: Boolean = false, val theme: String = "auto", val calm: Boolean = false, val quiet: Quiet = Quiet(), val delayMin: Int = 10, val news: Boolean = true, val welcomed: Boolean = false, /** The page where some phones let an app start by itself was opened. Android cannot say whether it was switched on. */ val autostart: Boolean = false,
     val alarmKm: Double = 30.0, val alarmMin: Int = 25, val towers: Boolean = true, val server: String? = null, val token: String? = null, val phone: String = UUID.randomUUID().toString(),
     /** Reminders before a journey, and how many minutes before the train its owner wants to be at the station. */ val ahead: Boolean = true, val early: Int = 30, /** The way they like to go there. */ val by: By? = null, /** Where they usually set off. */ val home: Spotted? = null,
@@ -49,6 +50,7 @@ import java.util.UUID
 )
 /** What the app remembers about its own work. */
 @Serializable data class Memory(
+    /** The refill each kind of free check waits for. */ val refills: Map<String, String> = emptyMap(),
     val cursor: String? = null, /** The day the owner was last told that a source needs them. */ val care: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
     val autoDay: String? = null, val autoUsed: Int = 0, /** The free services really had nothing left for looks that the app takes by itself. */ val dry: Boolean = false, /** The posts that were here already were looked through for pictures. */ val pictured: Boolean = false, /** What this phone listens to for news, when it is not sent messages of its own. */ val topic: String? = null, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
     /** The edition of the private timetable on this phone, and when the server was last asked about it. */ val table: String? = null, val tableAt: String? = null, /** The same for the local trains. */ val local: String? = null, val localAt: String? = null,

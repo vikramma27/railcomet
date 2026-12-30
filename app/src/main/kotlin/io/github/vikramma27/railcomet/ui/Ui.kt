@@ -143,7 +143,7 @@ class Ui(val act: MainActivity) {
     /** Opens what a notification or a widget pointed at. */
     suspend fun follow(where: String) {
         Repo.ready.await(); val k = where.substringBefore(':'); val v = where.substringAfter(':', "")
-        when (k) { "alert" -> { val a = Repo.alerts.value.firstOrNull { it.key == v } ?: kotlinx.coroutines.withTimeoutOrNull(3000) { Repo.alerts.first { l -> l.any { it.key == v } }.first { it.key == v } }; if (a != null) show(a) else go(P.ALERT, v) }; "alerts" -> go(P.ALERTS); "checks" -> go(P.CHECKS); "auto" -> go(P.AUTO); "train" -> go(P.TRAIN, v); "alarm" -> go(P.ALARM, v.substringBefore('|'), v.substringAfter('|', "").ifEmpty { null }); "track" -> { val t = Repo.trips.value.firstOrNull { it.id == v } ?: return; go(P.ALARM, t.train, t.start); act.track(t) }; "ticket" -> go(P.TICKET, v); "plan" -> go(P.PLAN, v); "tickets" -> go(P.TICKETS) }
+        when (k) { "alert" -> { val a = Repo.alerts.value.firstOrNull { it.key == v } ?: kotlinx.coroutines.withTimeoutOrNull(3000) { Repo.alerts.first { l -> l.any { it.key == v } }.first { it.key == v } }; if (a != null) show(a) else go(P.ALERT, v) }; "alerts" -> go(P.ALERTS); "checks" -> go(P.CHECKS); "free" -> go(P.FREE); "auto" -> go(P.AUTO); "train" -> go(P.TRAIN, v); "alarm" -> go(P.ALARM, v.substringBefore('|'), v.substringAfter('|', "").ifEmpty { null }); "track" -> { val t = Repo.trips.value.firstOrNull { it.id == v } ?: return; go(P.ALARM, t.train, t.start); act.track(t) }; "ticket" -> go(P.TICKET, v); "plan" -> go(P.PLAN, v); "tickets" -> go(P.TICKETS) }
     }
     /** An unread alert gets its full-screen moment once. After that it opens as a plain page. */
     fun show(a: Alert) {

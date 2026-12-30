@@ -90,10 +90,14 @@ class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
         /** Tells the owner once a day at most when a source needs their help. */
         suspend fun health(c: Context) {
-            val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (Repo.memory.value.care == today || !Repo.reachable) return
-            val bad = (Repo.checkHealth() as? Ok)?.kept?.data?.sources?.filter { it.state == "needs_attention" } ?: return; if (bad.isEmpty()) return
+            val h = Instant.now().ist().hour; if (h !in 8..20) return; val today = Instant.now().ist().toLocalDate().toString(); if (!Repo.reachable) return
+            val all = (Repo.checkHealth() as? Ok)?.kept?.data ?: return; refills(c, all.checks); if (Repo.memory.value.care == today) return
+            val bad = all.sources.filter { it.state == "needs_attention" }; if (bad.isEmpty()) return
             Repo.remember { it.copy(care = today) }; Notify.care(c, bad.joinToString(". ") { "${it.name}: ${io.github.vikramma27.railcomet.ui.remark(it) ?: ""}" })
         }
+        /** The free checks of the month are full again: said once, and only when the server counts anew. */
+        private suspend fun refills(c: Context, l: List<Free>) { val was = Repo.memory.value.refills; val now = Repo.now(); val came = Refill.came(was, l, now); val next = was + Refill.waiting(l); if (next != was) Repo.remember { it.copy(refills = next) }
+            if (came.isNotEmpty() && Repo.settings.value.refill) Notify.refilled(c, came, Refill.next(came, now).firstOrNull()?.first) }
         /** Looks once more as soon as there is a connection, even if Android has closed the app by then. */
         fun whenBack(c: Context, min: Long) { WorkManager.getInstance(c).enqueueUniqueWork("back", ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<Work>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInitialDelay(min, TimeUnit.MINUTES).build()) }
     }

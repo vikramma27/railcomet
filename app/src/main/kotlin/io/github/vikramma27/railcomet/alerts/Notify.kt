@@ -27,8 +27,8 @@ import java.time.Instant
 
 /** Every notification the app shows, and every reason one might not get through. */
 object Notify {
-    const val URGENT = "urgent"; const val LATE = "late"; /** Special trains have a sound and a look of their own. */ const val NEWS = "special"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"; const val AHEAD = "ahead"; const val GO = "go"
-    private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13; const val STILL = 15; private const val NOTED = 18
+    const val URGENT = "urgent"; const val LATE = "late"; /** Special trains have a sound and a look of their own. */ const val NEWS = "special"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"; const val AHEAD = "ahead"; const val GO = "go"; const val FULL = "full"
+    private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13; const val STILL = 15; const val REFILL = 16; private const val NOTED = 18
     /** The same rhythm as wheels over the joints of a track. */
     private val WHEELS = longArrayOf(0, 70, 60, 70, 260, 70, 60, 70, 260, 70, 60, 240)
 
@@ -43,6 +43,7 @@ object Notify {
             NotificationChannel(GO, t("Time to leave, wrong station", "புறப்படும் நேரம், தவறான நிலையம்"), NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(true) },
             NotificationChannel(AHEAD, t("Reminders before a journey", "பயணத்துக்கு முன் நினைவூட்டல்கள்"), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(HUSH, t("Quiet hours", "அமைதி நேரம்"), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(FULL, t("Free checks are full again", "இலவசச் சோதனைகள் மீண்டும் நிரம்பின"), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(TRIP, t("Journey in progress", "நடப்புப் பயணம்"), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(ALARM, t("Wake-up alarm", "எழுப்பும் அலாரம்"), NotificationManager.IMPORTANCE_HIGH).apply { setBypassDnd(true); setSound(null, none); lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
             NotificationChannel(CARE, t("App needs attention", "கவனம் தேவை"), NotificationManager.IMPORTANCE_DEFAULT)))
@@ -97,6 +98,9 @@ object Notify {
     /** The server has been silent for long, or is back. Whoever relies on alerts must know that none can come; nobody has to be woken for it. */
     fun pulse(c: Context, say: Watchman.Say, p: Pulse) { if (say == Watchman.Say.NOTHING) return; val down = say == Watchman.Say.DOWN; val (title, text) = if (down) Watchman.title() to Watchman.words(p) else Watchman.back()
         post(c, STILL, base(c, if (down && !Ahead.asleep(Repo.now(), Repo.settings.value.quiet)) CARE else HUSH).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(!down).setTimeoutAfter(if (down) 0 else 6 * 3_600_000L).build()) }
+    /** Once a month, without a sound: what can be used freely again. */
+    fun refilled(c: Context, l: List<Free>, next: Instant?): Boolean { val text = l.mapNotNull { f -> io.github.vikramma27.railcomet.ui.freeName(f.id)?.let { t("$it: ${io.github.vikramma27.railcomet.ui.count(f.left)} left", "$it: ${io.github.vikramma27.railcomet.ui.count(f.left)} மீதம்") } }.joinToString("\n") + (next?.let { "\n" + t("Next refill on ${day(it.ist().toLocalDate())}", "அடுத்து நிரம்புவது ${day(it.ist().toLocalDate())}") } ?: "")
+        return post(c, REFILL, base(c, FULL).setContentTitle(t("Free checks are full again", "இலவசச் சோதனைகள் மீண்டும் நிரம்பின")).setContentText(text.substringBefore("\n")).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "free")).setAutoCancel(true).build()) }
     fun care(c: Context, text: String, title: String = t("Railcomet needs a look", "Railcomet கவனம் தேவை")) = post(c, HEALTH, base(c, CARE).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(true).build())
 
     /** Do Not Disturb can silence alarms too: always in total silence, and otherwise when alarms are not among its exceptions. */

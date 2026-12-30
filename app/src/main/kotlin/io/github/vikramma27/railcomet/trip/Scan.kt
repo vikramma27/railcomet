@@ -76,7 +76,7 @@ object Scan {
         return if (out.any(ticket)) out.toList() else (out + old(b)).toList()
     }
     /** ZXing-C++ also finds codes that are turned, tilted, bent, or white on black. */
-    internal fun quick(b: Bitmap): List<String> = try { BarcodeReader(BarcodeReader.Options(formats = setOf(BarcodeReader.Format.QR_CODE))).read(b).mapNotNull { it.text } } catch (e: Exception) { emptyList() } catch (e: LinkageError) { emptyList() }
+    internal fun quick(b: Bitmap): List<String> = try { BarcodeReader(BarcodeReader.Options(formats = setOf(BarcodeReader.Format.QR_CODE), tryHarder = true, tryRotate = true, tryInvert = true, tryDownscale = true)).read(b).mapNotNull { it.text } } catch (e: Exception) { emptyList() } catch (e: LinkageError) { emptyList() }
     private fun grey(p: ByteArray, w: Int, h: Int): List<String> { val b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8); try { if (b.rowBytes == w) b.copyPixelsFromBuffer(ByteBuffer.wrap(p)) else { val all = ByteBuffer.allocate(b.rowBytes * h); for (y in 0 until h) { all.position(y * b.rowBytes); all.put(p, y * w, w) }; all.rewind(); b.copyPixelsFromBuffer(all) }; return quick(b) } finally { b.recycle() } }
     /** The reader without native code, for a phone on which the other one does not start. */
     private fun old(b: Bitmap): List<String> = try { val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); val s = RGBLuminanceSource(b.width, b.height, p); val how = mapOf(DecodeHintType.TRY_HARDER to true)

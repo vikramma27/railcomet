@@ -1,6 +1,8 @@
 package io.github.vikramma27.railcomet
 
 import android.view.WindowManager
+import io.github.vikramma27.railcomet.alerts.Notify
+import io.github.vikramma27.railcomet.alerts.Work
 import io.github.vikramma27.railcomet.data.*
 import io.github.vikramma27.railcomet.ui.*
 import org.junit.After
@@ -8,6 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import railcomet.core.*
 import java.io.IOException
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 
 /** Local trains that nobody runs, for the tests. */
@@ -54,11 +57,19 @@ class CityTest : Phone() {
 
     /** All free checks in a few kinds, with the numbers of the server and nothing technical. They are counted anew while the page is open. */
     @Test fun freeChecksAreCountedAnew() {
-        open(); go(P.MORE); find("Free checks"); tap("Free checks"); until("the page") { Nav.page.p == P.FREE }; see("Everything can be asked", "Counted just now"); shot("city-free"); find("PNR status"); find("473 of 1,000 used"); find("527 left. Starts anew on 27 Jan"); not("credits"); not("HTTP")
+        open(); go(P.MORE); find("Free checks"); tap("Free checks"); until("the page") { Nav.page.p == P.FREE }; see("Everything can be asked", "Counted just now", "Next refills", "At midnight", "Weather", "In 23 days", "4 kinds"); shot("city-free"); find("PNR status"); find("473 of 1,000 used"); find("527 left"); find("Refills on 27 Jan, in 23 days"); find("Came once, does not refill"); find("1,000 refill on 27 Jan, in 23 days"); not("credits"); not("HTTP")
         // Somebody asks something, and one kind runs dry.
         val l = Fake.FREE.map { if (it.id == "live") it.copy(used = 1000, ready = false, opensAt = it.resetAt) else if (it.id == "sky") it.copy(used = 2000, ready = false, opensAt = it.resetAt) else it }; Fake.health = Fake.health.copy(checks = l); Fake.asked.clear()
-        until("counted by itself", 50) { "/v1/health" in Fake.asked }; calm(); find("1,000 of 1,000 used"); find("0 left"); find("From midnight"); shot("city-free-dry"); go(P.HOME); Thread.sleep(1500); Fake.asked.clear(); Thread.sleep(32_000); assertFalse("a closed page asks nothing", "/v1/health" in Fake.asked)
-        go(P.FREE); see("5 of 7 can be asked")
+        until("counted by itself", 50) { "/v1/health" in Fake.asked }; calm(); up(); see("5 of 7 can be asked"); find("1,000 of 1,000 used"); find("0 left"); find("From midnight"); shot("city-free-dry"); go(P.HOME); Thread.sleep(1500); Fake.asked.clear(); Thread.sleep(32_000); assertFalse("a closed page asks nothing", "/v1/health" in Fake.asked)
+    }
+    /** The month begins anew: one quiet notification, only when the server really counts anew, and only once. */
+    @Test fun aRefillIsToldOnce() {
+        fun told() = nm.activeNotifications.firstOrNull { it.id == Notify.REFILL }; nm.cancel(Notify.REFILL); Fake.health = Healths(emptyList(), Fake.FREE); wait { Work.health(ctx) }; Thread.sleep(800); assertNull("nothing came back yet", told()); val due = Made.ist(1440 * 23)
+        // The day has come, but the server still counts the old month.
+        Fake.skew = due.epochSecond + 3600 * 9 - Instant.now().epochSecond; wait { Repo.checkHealth(); Work.health(ctx) }; Thread.sleep(800); assertNull("a date alone is no refill", told())
+        val anew = Fake.FREE.map { if (it.resetAt == due.toString()) it.copy(used = it.used - minOf(it.used, 473), resetAt = Made.ist(1440 * 54).toString()) else it }; Fake.health = Healths(emptyList(), anew); wait { Work.health(ctx) }; until("the notification") { told() != null }
+        val n = told()!!.notification; assertEquals(Notify.FULL, n.channelId); val text = n.extras.getCharSequence("android.bigText").toString(); assertTrue(text, "Live running and coach order: 1,000 left" in text && "Next refill on 27 Feb" in text && "PNR" !in text && "Weather" !in text)
+        open(); main { ui.run { ui.follow("free") } }; until("the page") { Nav.page.p == P.FREE }; nm.cancel(Notify.REFILL); wait { Work.health(ctx) }; Thread.sleep(800); assertNull("only once", told())
     }
     @Test fun driveBringsEverythingBack() { google(); wait { Repo.saveTicket(Made.TICKET.copy(pdf = "pdf-abc")); Vault.save(ctx, "pdf-abc", "%PDF hello".toByteArray()) }; open(); main { ui.open = true }; go(P.BACKUP); see("Sign in with Google"); shot("city-drive-out"); tap("Sign in with Google"); until("signed in") { Cloud.state.value.email == "owner@example.com" }; assertFalse(Cloud.state.value.found)
         wait { Cloud.daily() }; assertEquals(setOf("railcomet-backup-one", "railcomet-key-one"), files.keys.toSet()); assertFalse("encrypted", files["railcomet-backup-one"]!!.toString(Charsets.ISO_8859_1).contains("4512345678")); calm(); see("Saved"); shot("city-drive-in"); assertTrue("the key goes first", calls.filter { "upload" in it }.size == 2)
