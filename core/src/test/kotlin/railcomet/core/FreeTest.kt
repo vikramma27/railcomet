@@ -13,6 +13,7 @@ class FreeTest {
         assertEquals("These came once and are not refilled", Free("pnr", 1, 10_000, 10_000).renews()); assertEquals("Starts anew every midnight", Free("sky", 1, 2000, 0, at, true).renews()); assertNull(Free("live", 1, 1000).renews())
     }
     @Test fun whenItOpens() {
-        fun of(s: String?) = Free("live", opensAt = s).opens(now); assertEquals("From 18:05", of("2027-01-04T18:05:00+05:30")); assertEquals("From midnight", of("2027-01-05T00:00:00+05:30")); assertEquals("From ${day(java.time.LocalDate.parse("2027-01-27"))}", of("2027-01-27T00:00:00+05:30")); assertEquals("Not now", of(null))
+        fun of(s: String?) = Free("live", opensAt = s).opens(now)
+        assertEquals("From 18:05", of("2027-01-04T18:05:00+05:30")); assertEquals("From midnight", of("2027-01-05T00:00:00+05:30")); assertEquals("From ${day(java.time.LocalDate.parse("2027-01-27"))}", of("2027-01-27T00:00:00+05:30")); assertEquals("Not now", of(null))
     }
 }
