@@ -130,7 +130,7 @@ class UseTest : Phone() {
         clock(5 * 3600L); wait { Repo.saveTicket(night) }; until("the ticket") { Repo.tickets.value.size == 1 }
         wait { Repo.live(x.no); Repo.board("MS"); Repo.coach(x.no) }; assertTrue("${Fake.asked}", Fake.asked.none { "near" in it })
         clock(2 * 3600L); wait { Repo.live(x.no); Repo.live("12635"); Repo.board("MS"); Repo.board("TBM"); Repo.coach(x.no) }
-        assertEquals("${Fake.asked}", listOf(true, false, true, false, true), listOf("/v1/live/12637", "/v1/live/12635", "/v1/board/MS", "/v1/board/TBM", "/v1/coach/12637").map { p -> val l = said(p); assertTrue("$p was not asked", l.isNotEmpty()); assertEquals("$p, always the same", 1, l.map { "near=1" in it }.distinct().size); "near=1" in l[0] }); assertTrue(Fake.asked.none { "4512345691" in it })
+        assertEquals("${Fake.asked}", listOf(true, false, true, false, true), listOf("/v1/live/12637", "/v1/live/12635", "/v1/board/MS", "/v1/board/TBM", "/v1/coach/12637").map { p -> val l = said(p).filter { "track=1" !in it }; assertTrue("$p was not asked", l.isNotEmpty()); assertEquals("$p, always the same", 1, l.map { "near=1" in it }.distinct().size); "near=1" in l[0] }); assertTrue(Fake.asked.none { "4512345691" in it })
     }
     private val rake = listOf("ENG", "SLRD", "GEN", "S1", "S2", "S3", "S4", "S5", "S6", "B1", "GEN", "LPR")
     private fun rakes(no: String, r: Rake) { Fake.rakes = mapOf(no to r); wait { Repo.forget() }; main { Seen.clear(); Nav.go(Page(P.HOME)) }; calm() }

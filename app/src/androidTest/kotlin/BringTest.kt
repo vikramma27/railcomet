@@ -147,7 +147,8 @@ class BringTest : Phone() {
         val pale = draw(p.width, p.height, -1) { c -> c.drawBitmap(p, 0f, 0f, Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(.2f, 0f, 0f, 0f, 140f, 0f, .2f, 0f, 0f, 140f, 0f, 0f, .2f, 0f, 140f, 0f, 0f, 0f, 1f, 0f)) }) }
         val bad = listOf("dark" to dark, "tilted" to tilted, "turned" to turned, "small" to small, "forwarded twice" to twice, "pale" to pale).mapNotNull { (n, b) -> val t0 = System.currentTimeMillis(); val l = Scan.codes(b).filter { "PNR" in it }; android.util.Log.i("RailcometTime", "code, $n: ${System.currentTimeMillis() - t0} ms"); if (l == listOf(whole)) null else "$n: $l" }; assertEquals(emptyList<String>(), bad)
         // Nothing but an advertisement: every look is taken, and nothing is made up.
-        assertEquals(listOf("https://example.org/an-advertisement"), Scan.codes(printed(false)))
+        val t1 = System.currentTimeMillis(); assertEquals(listOf("https://example.org/an-advertisement"), Scan.codes(printed(false))); val took = System.currentTimeMillis() - t1
+        android.util.Log.i("RailcometTime", "code, none of a ticket: $took ms"); assertTrue("a page without a ticket's code took $took ms", took < 6000); assertEquals("the reader without native code", whole, Scan.old(printed(true)).single { "PNR" in it })
         open(); val f = shared("dark.png") { dark.compress(Bitmap.CompressFormat.PNG, 100, it) }; val x = wait { Importer.file(ctx, Uri.fromFile(f)) }; assertTrue("$x", x is Importer.Result.Added); until("the ticket") { "4512345691" in pnrs() }; assertEquals(listOf("S1 40"), Repo.tickets.value.single { it.pnr == "4512345691" }.seats())
     }
     /** The ticket was here before, checked by its PNR, and the answer said only "CNF": a sleeper coach without a light. The paper added afterwards lights the berth up, and another bare answer does not put it out. */

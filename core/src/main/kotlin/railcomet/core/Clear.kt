@@ -22,15 +22,20 @@ object Clear {
 
     /** Each dot is moved away from the mean of its surroundings. */
     fun sharper(p: ByteArray, w: Int, h: Int): ByteArray {
-        val soft = p.copyOf(); val line = ByteArray(maxOf(w, h))
-        repeat(2) { for (y in 0 until h) mean(soft, y * w, 1, w, line); for (x in 0 until w) mean(soft, x, w, h, line) }
+        val soft = p.copyOf(); val other = ByteArray(p.size); val line = ByteArray(w)
+        for (y in 0 until h) across(soft, y * w, w, line); down(soft, other, w, h); for (y in 0 until h) across(other, y * w, w, line); down(other, soft, w, h)
         for (i in p.indices) soft[i] = ((5 * (p[i].toInt() and 255) - 3 * (soft[i].toInt() and 255)) / 2).coerceIn(0, 255).toByte()
         return soft
     }
-    /** The mean of seven neighbours along one line of the picture, in place. */
-    private fun mean(p: ByteArray, from: Int, step: Int, n: Int, line: ByteArray) {
-        for (i in 0 until n) line[i] = p[from + i * step]
+    /** The mean of seven neighbours in a row, in place. */
+    private fun across(p: ByteArray, from: Int, n: Int, line: ByteArray) {
+        System.arraycopy(p, from, line, 0, n)
         var sum = 0; for (i in -3..3) sum += line[i.coerceIn(0, n - 1)].toInt() and 255
-        for (i in 0 until n) { p[from + i * step] = (sum / 7).toByte(); sum += (line[minOf(i + 4, n - 1)].toInt() and 255) - (line[maxOf(i - 3, 0)].toInt() and 255) }
+        for (i in 0 until n) { p[from + i] = (sum / 7).toByte(); sum += (line[minOf(i + 4, n - 1)].toInt() and 255) - (line[maxOf(i - 3, 0)].toInt() and 255) }
+    }
+    /** The mean of seven neighbours one above the other. It goes row by row: down each column a phone would wait for its memory at every dot. */
+    private fun down(p: ByteArray, out: ByteArray, w: Int, h: Int) {
+        val sum = IntArray(w); for (i in -3..3) { val r = i.coerceIn(0, h - 1) * w; for (x in 0 until w) sum[x] += p[r + x].toInt() and 255 }
+        for (y in 0 until h) { val r = y * w; val new = minOf(y + 4, h - 1) * w; val old = maxOf(y - 3, 0) * w; for (x in 0 until w) { out[r + x] = (sum[x] / 7).toByte(); sum[x] += (p[new + x].toInt() and 255) - (p[old + x].toInt() and 255) } }
     }
 }

@@ -41,7 +41,7 @@ fun freeName(id: String) = kindOf(id)?.second
     LaunchedEffect(on) { while (true) { if (ui.act.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) Repo.checkHealth(); delay(30_000) } }
     Pull { Repo.checkHealth() }
     Sheet { when (val r = h) { null -> Wait(); is No -> Why(r); is Ok -> { val l = r.kept.data.checks.mapNotNull { c -> kindOf(c.id)?.let { c to it } }; val shut = l.count { !it.first.ready }
-        Txt(if (l.isEmpty()) t("Nothing is counted yet", "இன்னும் எதுவும் எண்ணப்படவில்லை") else if (shut == 0) t("Everything can be asked", "எல்லாவற்றையும் கேட்கலாம்") else if (shut == l.size) t("Everything rests for now", "இப்போது எல்லாம் ஓய்வில்") else t("${l.size - shut} of ${l.size} can be asked", "${l.size}-இல் ${l.size - shut} கேட்கலாம்"), size = 24f, w = 700)
+        Txt(if (l.isEmpty()) t("Nothing is counted yet", "இன்னும் எதுவும் எண்ணப்படவில்லை") else if (shut == 0) t("Everything is available", "எல்லாவற்றையும் கேட்கலாம்") else if (shut == l.size) t("Everything rests for now", "இப்போது எல்லாம் ஓய்வில்") else t("${l.size - shut} of ${l.size} are available", "${l.size}-இல் ${l.size - shut} கேட்கலாம்"), size = 24f, w = 700)
         Dim((if (on) "" else t("Offline. ", "இணைப்பில்லை. ")) + t("Counted ${Age.text(r.kept.time, ui.now)}.", "எண்ணியது: ${Age.text(r.kept.time, ui.now)}."), Modifier.padding(bottom = 10.dp))
         val next = Refill.next(l.map { it.first }, ui.now); if (next.isNotEmpty()) NextRefills(ui, next)
         l.forEachIndexed { i, (c, k) -> FreeCard(ui, c, k, i, on) }
