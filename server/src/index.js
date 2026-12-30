@@ -80,8 +80,11 @@ const pick = (v, set, usual, say) => {
 };
 const deviceId = (v) => { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(v)) throw wrong('The phone id is not right.'); return v; };
 
-/** Marks a look that the app takes by itself. Such looks are paced and share each other's answers. */
-const own = (ctx, q) => (q.get('auto') === '1' ? { ...ctx, auto: true } : ctx);
+/**
+ * `auto` marks a look that the app takes by itself. Such looks are paced and share each other's answers. `near` says that the
+ * asker's own journey starts within hours or is on: that is what the free requests are saved for. Nothing else is said about it.
+ */
+const own = (ctx, q) => ({ ...ctx, ...(q.get('auto') === '1' ? { auto: true } : {}), ...(q.get('near') === '1' ? { near: true, fresh: true } : {}) });
 const answer = async (ctx, what, params, only) => {
   const r = await ask(ctx, what, params, only);
   return success(ctx.now(), r.data, r.source, r.fetchedAt);
@@ -94,7 +97,7 @@ const answer = async (ctx, what, params, only) => {
  */
 const named = (ctx, code) => {
   const owner = ['owner', 'admin'].includes(ctx.who?.kind ?? 'admin');
-  return answer(owner ? ctx : { ...ctx, auto: true, fresh: true }, 'board', { station: code }, owner ? [railcore, irctcdev] : [railcore]);
+  return answer(owner ? { ...ctx, near: true } : { ...ctx, auto: true, fresh: true, near: true }, 'board', { station: code }, owner ? [railcore, irctcdev] : [railcore]);
 };
 
 /** A point in India as [latitude, longitude]. What is wrong with it is never repeated: it may be somebody's home. */
@@ -222,7 +225,7 @@ const ROUTES = [
   ['GET', /^\/v1\/pic\/([0-9a-f]{16,64})\/([0-3])$/, (ctx, m) => picture(ctx, m[1], Number(m[2]))],
   ['GET', /^\/v1\/live\/([^/]+)$/, (ctx, m, q) => answer(own(ctx, q), 'live', { train: trainNo(m[1]), date: day(q.get('date'), ctx.now(), { optional: true }) })],
   ['GET', /^\/v1\/board\/([^/]+)$/, (ctx, m, q) => (q.get('track') === '1' ? named(ctx, station(m[1], 'board')) : answer(own(ctx, q), 'board', { station: station(m[1], 'board') }))],
-  ['GET', /^\/v1\/coach\/([^/]+)$/, (ctx, m) => answer(ctx, 'coach', { train: trainNo(m[1]) })],
+  ['GET', /^\/v1\/coach\/([^/]+)$/, (ctx, m, q) => answer(own(ctx, q), 'coach', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/schedule\/([^/]+)$/, (ctx, m) => answer(ctx, 'schedule', { train: trainNo(m[1]) })],
   ['GET', /^\/v1\/timetable$/, readTimetable],
   ['PUT', /^\/v1\/timetable$/, (ctx, _, __, request) => { onlyPc(ctx); return saveTimetable(ctx, request); }],

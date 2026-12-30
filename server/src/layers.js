@@ -73,7 +73,8 @@ export async function ask(ctx, what, params, only = ORDER[what]) {
     if (hit && only.some((s) => s.id === hit.from)) return { ...hit, source: ORDER[what].find((s) => s.id === hit.from) };
   }
   let line = only.filter((s) => !s[what].can || s[what].can(params));
-  if (ctx.auto) line = await sparing(ctx, line);
+  // Shortly before a journey and on the way, the app's own look counts as much as its owner's.
+  if (ctx.auto && !ctx.near) line = await sparing(ctx, line);
   await spend(ctx);
   if (what === 'schedule' || what === 'between') {
     const all = await rows(ctx.db), now = ctx.now();
@@ -106,7 +107,7 @@ export async function ask(ctx, what, params, only = ORDER[what]) {
     }
   }
   const said = verdict(errors);
-  if (ctx.auto && said.error === 'quota') throw later();
+  if (ctx.auto && !ctx.near && said.error === 'quota') throw later();
   if (what === 'schedule' && said.sure) {
     await ctx.db.prepare("INSERT OR REPLACE INTO cache(key, source, body, fetched_at, expires_at) VALUES (?1, '', 'null', ?2, ?3)").bind(key, ctx.now(), ctx.now() + NOBODY * 1000).run();
   }

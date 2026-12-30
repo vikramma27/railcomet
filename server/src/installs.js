@@ -101,9 +101,9 @@ export async function count(ctx, id) {
 export async function spend(ctx) {
   const all = LIMITS[ctx.who?.kind]?.asks;
   if (!all) return; // the owner's PC
-  const most = ctx.auto ? Math.floor(all / 2) : all;
+  const most = ctx.auto && !ctx.near ? Math.floor(all / 2) : all;
   const r = await ctx.db.prepare('UPDATE installs SET day_asks = day_asks + 1 WHERE id = ?1 AND day_asks < ?2 RETURNING id').bind(ctx.who.id, most).first();
-  if (!r && ctx.auto) throw later();
+  if (!r && ctx.auto && !ctx.near) throw later();
   if (!r) throw new Fail('quota', "This phone's share of the free live requests is used up for today. It opens again at midnight; alerts still arrive.");
 }
 

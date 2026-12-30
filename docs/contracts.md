@@ -103,6 +103,7 @@ The app finds the server's address in the app itself and, should it ever move, i
 | `GET /v1/pic/:event/:n` | One picture of a post, by the event it belongs to. An event with pictures carries their names in `pics`, at most four. The server fetches it from X's picture host and passes it on; it keeps nothing. The phone reads the words in it by itself |
 | `GET /v1/live/:train?date=&auto=1` | Live status. `auto=1` marks a look that the app makes on its own. Such looks are spread over the day, never use credits that do not come back, and may get an answer up to 30 minutes old. When the share for this hour is used, the answer is `paced`: nothing is wrong, the next look comes later |
 | `GET /v1/board/:station?auto=1` | Live arrivals and departures |
+| `near=1` with `live`, `board` and `coach` | The asker's own journey starts within hours or is on. Such a question is not paced and may borrow from the free requests of later days, down to one for each. It says nothing about who travels or where to |
 | `GET /v1/coach/:train` | Coach order |
 | `POST /v1/pnr` `{"pnr"}` | PNR status. Never logged or stored |
 | `GET /v1/schedule/:train` | One train's timetable, in the `trains.json` shape. Cached 7 days |

@@ -1,10 +1,11 @@
 // The clock. Three triggers, each doing one small job, so no run comes near 10 ms of CPU.
-import { callSource, SourceError, unusable } from './call.js';
+import { callSource, rowOf, SourceError, unusable } from './call.js';
 import { BadData } from './check.js';
 import { cursorNow, essence, remembered, takeIn, takeNotices, takePosts, tidy } from './events.js';
 import { forget } from './installs.js';
 import { collect } from './local.js';
 import { owe, pay } from './push.js';
+import { allowance } from './quota.js';
 import { indianrailapi, irctcdev, railradar, srpress, xembed, xposts } from './sources/index.js';
 import { granted } from './sources/srpress.js';
 import { due } from './sources/xposts.js';
@@ -18,6 +19,11 @@ export const CRONS = {
 };
 /** IST hours, at 7 past, for RailRadar's eight looks a day. */
 export const SWEEPS = [4, 6, 8, 10, 13, 16, 19, 21];
+/** While RailRadar has little left this month, only every second look is taken, or two a day. irctc.dev's list still comes every quarter of an hour. */
+const turn = async (ctx, hour) => {
+  const n = allowance(ctx.env, railradar, await rowOf(ctx.db, railradar.id), ctx.now()).auto;
+  return n >= SWEEPS.length || (n > 2 ? [6, 10, 16, 21] : [6, 16]).includes(hour);
+};
 const BIG = 400_000; // characters; after a list this long the pushes wait for the next tick
 
 /** Reads one country-wide list. Unchanged since last time: no parsing, no writing, no pushes. */
@@ -167,7 +173,7 @@ export async function onClock(ctx, cron) {
     if (listDue(ctx)) await calmly(sweep(ctx, irctcdev));
   } else if (cron === CRONS.hour) {
     const hour = Math.floor(istMinute(ctx.now()) / 60);
-    if (SWEEPS.includes(hour)) await calmly(sweep(ctx, railradar));
+    if (SWEEPS.includes(hour) && await turn(ctx, hour)) await calmly(sweep(ctx, railradar));
     else if (hour === 2) { await tidy(ctx.db, ctx.now()); await forget(ctx.db, ctx.now()); }
     else if (hour === 3) await calmly(keyCheck(ctx));
     else await collect(ctx);

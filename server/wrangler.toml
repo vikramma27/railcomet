@@ -50,10 +50,10 @@ SOURCE_XEMBED = "on"
 SOURCE_TOMTOM = "on"
 SOURCE_OPENMETEO = "on"
 
-# The day of the month each monthly allowance starts again (1 to 31): the sign-up day,
-# if the service counts from there.
-RAILRADAR_MONTH_START = "1"
-RAILCORE_MONTH_START = "1"
+# The day of the month each monthly allowance starts again (1 to 31). RailRadar counts from the day of signing up, and RailCore
+# "until the plan renews". When a service counts otherwise, the server learns it from its answers.
+RAILRADAR_MONTH_START = "27"
+RAILCORE_MONTH_START = "27"
 
 # irctc.dev gives a fixed number of credits once, not every month.
 IRCTCDEV_CREDITS = "10000"

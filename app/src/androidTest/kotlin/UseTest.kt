@@ -19,6 +19,7 @@ import org.junit.Before
 import org.junit.Test
 import railcomet.core.*
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 import java.util.concurrent.CopyOnWriteArrayList
@@ -120,6 +121,16 @@ class UseTest : Phone() {
         fun asked() = Fake.asked.count { it.startsWith("/v1/board/MS") }
         wait { Repo.checkWatched() }; assertEquals(1, asked()); assertEquals("3", Repo.track(Repo.tt.train("16101")!!, LocalDate.parse(Made.DAY), "MS")?.no)
         wait { Repo.forget(); Repo.checkWatched() }; assertEquals("asked a moment ago", 1, asked()); wait { Repo.forget(); Repo.remember { it.copy(tracks = emptyMap()) }; Repo.boards.value = emptyMap(); val l = List(3) { Repo.scope.launch { Repo.checkWatched() } }; l.forEach { it.join() } }; assertEquals("three looks at the same moment are one question", 2, asked()); wait { Repo.saveTicket(night) }; until("the later train") { Repo.tickets.value.single().train == "12637" }; Repo.boards.value = emptyMap(); wait { Repo.checkWatched() }; assertEquals("it is hours until boarding", 2, asked())
+    }
+    /** Within three hours of the owner's own train, and on the way, a question says so. Any other question does not. */
+    @Test fun aJourneyAboutToStartIsNotPaced() {
+        keep(); Fake.lives = mapOf("12637" to Made.live(no = "12637"), "12635" to Made.live()); val x = Repo.tt.train("12637")!!; val leaves = LocalDate.parse(Made.DAY).atTime(21, 40).atZone(IST).toEpochSecond()
+        fun clock(before: Long) { Fake.skew = leaves - before - Instant.now().epochSecond; wait { Repo.checkHealth(); Repo.forget() }; Fake.asked.clear() }
+        fun said(p: String) = Fake.asked.filter { it.startsWith(p) }
+        clock(5 * 3600L); wait { Repo.saveTicket(night) }; until("the ticket") { Repo.tickets.value.size == 1 }
+        wait { Repo.live(x.no); Repo.board("MS"); Repo.coach(x.no) }; assertTrue("${Fake.asked}", Fake.asked.none { "near" in it })
+        clock(2 * 3600L); wait { Repo.live(x.no); Repo.live("12635"); Repo.board("MS"); Repo.board("TBM"); Repo.coach(x.no) }
+        assertEquals("${Fake.asked}", listOf(true, false, true, false, true), listOf("/v1/live/12637", "/v1/live/12635", "/v1/board/MS", "/v1/board/TBM", "/v1/coach/12637").map { p -> said(p).single().contains("near=1") }); assertTrue(Fake.asked.none { "4512345691" in it })
     }
     private val rake = listOf("ENG", "SLRD", "GEN", "S1", "S2", "S3", "S4", "S5", "S6", "B1", "GEN", "LPR")
     private fun rakes(no: String, r: Rake) { Fake.rakes = mapOf(no to r); wait { Repo.forget() }; main { Seen.clear(); Nav.go(Page(P.HOME)) }; calm() }

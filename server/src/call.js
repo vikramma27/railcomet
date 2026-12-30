@@ -4,7 +4,7 @@
 // because a PNR or a key can be inside them.
 import { BadData } from './check.js';
 import { fingerprint } from './hash.js';
-import { allowance, refund, reserve } from './quota.js';
+import { allowance, refund, reserve, TRY_AGAIN } from './quota.js';
 import { DAY, HOUR, MINUTE } from './time.js';
 
 const TOO_BIG = 6_000_000;
@@ -44,11 +44,15 @@ const WAIT = {
   down: (fails, random) => (fails < 3 ? 0 : Math.min(60, 2 ** (fails - 3)) * MINUTE * (0.75 + random() / 2)),
 };
 
+/** When a service counts so many fewer than we do, its month has started again. A few fewer are only answers that crossed. */
+const ANEW = 20;
+
 export async function noteSuccess(ctx, source, seen = {}) {
   await ctx.db.prepare(`
     UPDATE sources SET last_ok = ?2, err_kind = NULL, fails = 0, open_until = 0,
-      day_used = MAX(day_used, ?3), month_used = MAX(month_used, ?4) WHERE id = ?1`)
-    .bind(source.id, ctx.now(), seen.dayUsed ?? 0, seen.monthUsed ?? 0).run();
+      day_used = MAX(day_used, ?3),
+      month_used = CASE WHEN ?4 IS NULL THEN month_used WHEN ?4 < month_used - ${ANEW} THEN ?4 ELSE MAX(month_used, ?4) END WHERE id = ?1`)
+    .bind(source.id, ctx.now(), seen.dayUsed ?? 0, seen.monthUsed ?? null).run();
 }
 
 export async function noteFailure(ctx, source, row, err, user = false) {
@@ -56,6 +60,8 @@ export async function noteFailure(ctx, source, row, err, user = false) {
   let wait = err.until ? err.until - now : (WAIT[err.wait ?? err.kind] ?? WAIT.down)(fails, ctx.random);
   // Where only the minute counts, and others share this server's address, the next run may ask again.
   if (err.again && !source.byTheMinute) wait = Math.max(wait, Math.min(60, 2 ** (fails - 1)) * MINUTE); // still too often: wait twice as long each time
+  // Its month may start again on another day than we think.
+  if (err.empty && source.quota.month) wait = Math.min(wait, TRY_AGAIN);
   if (source.longestRest) wait = Math.min(wait, source.longestRest * MINUTE);
   // A service that fails at random is asked a few times in a row before it rests. The first rests end with the next run, later ones grow.
   if (source.burst && err.kind === 'down' && !err.wait && !err.again) wait = fails % source.burst ? 0 : Math.min(12, 3 * 2 ** Math.max(0, fails / source.burst - 4)) * MINUTE;
@@ -63,7 +69,8 @@ export async function noteFailure(ctx, source, row, err, user = false) {
   await ctx.db.batch([
     ctx.db.prepare(`UPDATE sources SET last_err_at = ?2, err_kind = ?3, err_text = ?4, fails = ?5, open_until = ?6 WHERE id = ?1`)
       .bind(source.id, now, err.kind, err.say, fails, until),
-    ...(source.freeFailures && err.counted !== true ? [refund(ctx.db, source, now, user)] : []),
+    ...(err.empty && source.quota.month ? [ctx.db.prepare('UPDATE sources SET month_used = MAX(month_used, ?2) WHERE id = ?1').bind(source.id, source.quota.month)] : []),
+    ...(source.freeFailures && err.counted !== true && !err.empty ? [refund(ctx.db, source, now, user)] : []),
   ]);
 }
 
@@ -91,10 +98,10 @@ function refusal(source, status, headers, text, json, a, worked = false, now = 0
   // One kind of question is refused while the same key was good for others today. That must not switch the whole service off.
   if (status === 403 && worked && !source.keyDead?.includes(code)) return new SourceError('plan', `${name} refuses this kind of question`, { odd: true });
   if (status === 401 || status === 403) return new SourceError('key', `${name}: your key needs attention`);
-  if (status === 402) return new SourceError('quota', `${name}'s free requests are used up`, { until: a.resetAt ?? a.minKey * MINUTE + DAY });
+  if (status === 402) return new SourceError('quota', `${name}'s free requests are used up`, { until: a.resetAt ?? a.minKey * MINUTE + DAY, empty: true });
   if (status === 429) {
     const spent = source.spent?.(headers) ?? null;
-    if (spent === 'month' && a.resetAt) return new SourceError('quota', `${name}'s free requests for this month are used up`, { until: a.resetAt });
+    if (spent === 'month' && a.resetAt) return new SourceError('quota', `${name}'s free requests for this month are used up`, { until: a.resetAt, empty: true });
     if (spent === 'day') return new SourceError('quota', `${name}'s free requests for today are used up`, { until: allowanceDayEnd(a) });
     return new SourceError('quota', `${name} has been asked too often; it will be asked again shortly`, { until: a.minKey * MINUTE + 2 * MINUTE + retryAfter(headers), again: true });
   }
@@ -137,8 +144,11 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     throw new SourceError(kind, row.err_text ?? `${source.name} is resting after errors`, { resting: true });
   }
   const a = allowance(ctx.env, source, row, now);
-  const full = await reserve(ctx.db, ctx.env, source, row, now, user, user && !['owner', 'admin'].includes(ctx.who?.kind ?? 'admin'));
-  if (full) throw new SourceError('quota', full.say, { until: full.until, resting: true });
+  const full = await reserve(ctx.db, ctx.env, source, row, now, user, user && !['owner', 'admin'].includes(ctx.who?.kind ?? 'admin'), ctx.near);
+  // The month is used up as far as we know. One question every few hours finds out whether it has started again; two at once cannot both be it.
+  const anew = full?.scope === 'month' && row.last_try && now - row.last_try >= TRY_AGAIN
+    && Boolean(await ctx.db.prepare('UPDATE sources SET last_try = ?2 WHERE id = ?1 AND last_try = ?3 RETURNING id').bind(source.id, now, row.last_try).first());
+  if (full && !anew) throw new SourceError('quota', full.say, { until: full.until, resting: true });
 
   let res;
   try {
@@ -163,7 +173,7 @@ export async function callSource(ctx, source, req, read, { user = true, raw = fa
     const left = source.left?.(res.headers) ?? {};
     await noteSuccess(ctx, source, {
       dayUsed: left.day !== undefined && a.dayLimit < 1e9 ? a.dayLimit - left.day : 0,
-      monthUsed: left.month !== undefined && a.monthLimit < 1e9 ? a.monthLimit - left.month : 0,
+      monthUsed: left.month !== undefined && a.monthLimit < 1e9 ? a.monthLimit - left.month : anew ? 1 : null,
     });
     return out;
   } catch (e) {

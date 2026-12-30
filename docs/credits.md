@@ -11,7 +11,7 @@
 - Live traffic, if switched on: © TomTom, asked for each time and never stored.
 - Weather: Open-Meteo.com, CC BY 4.0.
 - Phone mast positions: the last export of the Mozilla Location Service (March 2024, public domain), kept by the Internet Archive. `data/build_masts.py` keeps the masts near the railway lines. The phone adds what it learns itself with GPS.
-- Reading pictures of tickets on the phone: [Tesseract](https://github.com/tesseract-ocr/tesseract) with its fast English model, through [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android), and [ZXing](https://github.com/zxing/zxing) for the square code. All Apache Licence 2.0.
+- Reading pictures of tickets on the phone: [Tesseract](https://github.com/tesseract-ocr/tesseract) with its fast English model, through [Tesseract4Android](https://github.com/adaptech-cz/Tesseract4Android), and [ZXing-C++](https://github.com/zxing-cpp/zxing-cpp) for the square code, with [ZXing](https://github.com/zxing/zxing) behind it. All Apache Licence 2.0.
 - Typeface: Anek Latin and Anek Tamil, SIL Open Font Licence. The licence is in `docs/OFL-Anek.txt`.
 - Landing page: three.js, MIT Licence.
 

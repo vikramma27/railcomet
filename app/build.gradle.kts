@@ -74,6 +74,9 @@ dependencies {
     implementation(libs.pdfbox)
     implementation(libs.tesseract)
     implementation(libs.zxing)
+    // Only pictures are read, so its camera part stays out of the app. The compiler still wants to see the names it uses.
+    implementation(libs.zxingcpp) { exclude(group = "androidx.camera") }
+    compileOnly(libs.camera.core)
     implementation(libs.play.auth)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))

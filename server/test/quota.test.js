@@ -123,15 +123,60 @@ test('irctc.dev credits: the list stops early enough to leave some for people', 
   assert.equal((await w.ask('/v1/fare?train=12558&from=ANVT&to=NKE&class=SL')).status, 200);
 });
 
-test('a service that says its month is spent is left alone until the month ends', async () => {
+test('a service whose month is spent is asked only every six hours whether it has begun again', async () => {
   const w = world({ env: rr, replies: [['railradar', json({ success: false, error: { code: 'TOO_MANY_REQUESTS' } }, 429, { 'x-ratelimit-remaining-month': '0' })]] });
   await w.ask('/v1/coach/12952');
-  w.time += 3 * DAY;
+  assert.equal(w.source('railradar').month_used, 500);
+  w.time += 5 * HOUR;
   assert.match((await w.ask('/v1/coach/12952')).json.message, /this month are used up/);
-  assert.equal(w.calls.length, 1);
-  w.time = Date.parse('2027-01-01T00:01:00+05:30');
-  w.replies = [['railradar', json(fixture('railradar-coach'))]];
+  assert.equal((await w.health('railradar')).state, 'quota');
+  assert.equal(w.calls.length, 1, 'left alone');
+  w.time += 2 * HOUR;
+  await Promise.all([w.ask('/v1/coach/12952'), w.ask('/v1/coach/12953')]);
+  assert.equal(w.calls.length, 2, 'one question finds out, not two');
+  // Its month begins on another day than ours. The next look finds it open, long before the first of January.
+  w.time += 7 * HOUR;
+  w.replies = [['railradar', json(fixture('railradar-coach'), 200, { 'x-ratelimit-remaining-month': '499' })]];
   assert.equal((await w.ask('/v1/coach/12952')).status, 200);
+  assert.equal(w.source('railradar').month_used, 1);
+  assert.equal((await w.health('railradar')).state, 'ok');
+});
+
+test('a month that began again without a word is noticed from the count in the answer, and from a success alone', async () => {
+  const w = world({ env: rr, replies: [['railradar', json(fixture('railradar-coach'), 200, { 'x-ratelimit-remaining-month': '490' })]] });
+  set(w, 'railradar', { month_key: '2026-12-01', month_used: 300 });
+  await w.ask('/v1/coach/12952');
+  assert.equal(w.source('railradar').month_used, 10);
+  set(w, 'railradar', { month_used: 22 }); fresh(w);
+  await w.ask('/v1/coach/12952');
+  assert.equal(w.source('railradar').month_used, 23, 'a few fewer are only answers that crossed');
+  const v = world({ env: rr, replies: [['railradar', json(fixture('railradar-coach'))]] });
+  set(v, 'railradar', { month_key: '2026-12-01', month_used: 500, last_try: T0 - 7 * HOUR });
+  assert.equal((await v.ask('/v1/coach/12952')).status, 200);
+  assert.equal(v.source('railradar').month_used, 1);
+});
+
+test('a journey about to start is still answered when the share of the day is gone, and borrows only so much', async () => {
+  const w = world({ env: rr, at: FIRST, replies: [['railradar', json(fixture('railradar-coach'))]] });
+  set(w, 'railradar', { month_key: '2027-01-01', month_used: 20, day_key: '2027-01-01', day_used: 20, day_user: 20 });
+  assert.equal((await w.ask('/v1/coach/12952')).status, 429);
+  assert.equal((await w.ask('/v1/coach/12952?near=1')).status, 200);
+  fresh(w);
+  assert.equal((await w.ask('/v1/coach/12952?auto=1&near=1')).status, 200, "the app's own look counts as much then");
+  // 500 less eight looks of the server and one question for each of the other thirty days.
+  set(w, 'railradar', { month_used: 222, day_used: 222, day_user: 222, min_used: 0 }); fresh(w);
+  assert.equal((await w.ask('/v1/coach/12952?near=1')).status, 429, 'the rest of the month keeps its part');
+});
+
+test("little left for many days: the server's own looks step back before people go without", async () => {
+  const { allowance } = await import('../src/quota.js'), { railradar } = await import('../src/sources/index.js');
+  const at = Date.parse('2026-12-31T06:00:00+05:30'), of = (used) => allowance({ RAILRADAR_MONTH_START: '27' }, railradar, { month_key: '2026-12-27', month_used: used }, at);
+  assert.deepEqual([0, 200, 264, 400, 480].map((n) => of(n).auto), [8, 8, 4, 2, 2]);
+  assert.ok(of(264).userDayLimit >= 8, `${of(264).userDayLimit} for people`);
+  assert.equal(of(264).resetAt, Date.parse('2027-01-27T00:00:00+05:30'));
+  const w = world({ env: { ...rr, RAILRADAR_MONTH_START: '27' }, replies: [['railradar', json({}, 503)]] }); let n = 0;
+  for (let h = 0; h < 24; h++) { w.time = Date.parse('2026-12-31T00:07:00+05:30') + h * HOUR; set(w, 'railradar', { month_key: '2026-12-27', month_used: 264, open_until: 0, fails: 0 }); const was = w.to('railradar').length; await w.cron('37 * * * *'); n += w.to('railradar').length - was; }
+  assert.equal(n, 4);
 });
 
 test('Retry-After is obeyed', async () => {

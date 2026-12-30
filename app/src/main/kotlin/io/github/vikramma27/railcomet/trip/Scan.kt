@@ -25,6 +25,7 @@ import railcomet.core.*
 import java.io.File
 import java.nio.ByteBuffer
 import java.time.Instant
+import zxingcpp.BarcodeReader
 
 /**
  * Reads a ticket that is only a picture: a scan, a flattened PDF, a photo or a screenshot. The square code on a ticket holds the whole booking, so it is read
@@ -40,7 +41,7 @@ object Scan {
         try {
             val n = if (Importer.pdf(data)) pages(c, data) else 1; if (n == 0) return@withLock emptyList()
             // Page by page, because several large pictures at once can be too much for a phone.
-            val code = (0 until n).map { i -> page(c, data, i)?.let { b -> codes(b).mapNotNull { r.read(it, "pdf", now) }.also { b.recycle() } }.orEmpty() }; val from = code.flatten()
+            val code = (0 until n).map { i -> page(c, data, i)?.let { b -> codes(b) { r.read(it, "pdf", now) != null }.mapNotNull { r.read(it, "pdf", now) }.also { b.recycle() } }.orEmpty() }; val from = code.flatten()
             if (from.isNotEmpty() && from.all(::whole)) return@withLock from.groupBy { it.pnr }.map { (_, l) -> l.reduce { a, b -> TicketReader.merge(a, b) } }
             val look = (0 until n).filter { from.isEmpty() || code[it].any { k -> !whole(k) } }; val said = words(c, data, look, r, now).map { it.copy(from_ = "scan") }
             from.map { k -> said.firstOrNull { it.pnr == k.pnr }?.let { join(k, it) } ?: k } + said.filter { s -> from.none { it.pnr == s.pnr } }.takeIf { from.isEmpty() }.orEmpty()
@@ -63,9 +64,23 @@ object Scan {
     }
     private fun Bitmap.plain() = if (config == Bitmap.Config.ARGB_8888) this else copy(Bitmap.Config.ARGB_8888, false)
 
-    /** Every square code on a page. Advertisements on a ticket have codes too; the reader of tickets leaves those out by itself. */
-    internal fun codes(b: Bitmap): List<String> { val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); val s = RGBLuminanceSource(b.width, b.height, p); val how = mapOf(DecodeHintType.TRY_HARDER to true)
-        return listOf(HybridBinarizer(s), GlobalHistogramBinarizer(s)).flatMap { z -> runCatching { QRCodeMultiReader().decodeMultiple(BinaryBitmap(z), how).mapNotNull { it.text } }.getOrDefault(emptyList()) }.distinct() }
+    /**
+     * Every square code on a page, until one is a ticket: an advertisement on it has a code too. Each look costs more than the one before, so a clear picture
+     * is done after the first. A code carries its own check, so what is read is what was printed, or nothing is read at all.
+     */
+    internal fun codes(b: Bitmap, ticket: (String) -> Boolean = { "PNR" in it }): List<String> {
+        val out = LinkedHashSet<String>(); out += quick(b); if (out.any(ticket)) return out.toList()
+        // A small, blurred or far away code: larger, first with sharper edges. A phone without room for that goes on without it.
+        try { val w = b.width; val h = b.height; val p = ByteArray(w * h); val row = IntArray(w); for (y in 0 until h) { b.getPixels(row, 0, w, 0, y, w, 1); for (x in 0 until w) { val c = row[x]; p[y * w + x] = (((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29) shr 8).toByte() } }
+            val (q, nw, nh) = Clear.larger(p, w, h, Clear.times(w, h)); out += grey(Clear.sharper(q, nw, nh), nw, nh); if (out.any(ticket)) return out.toList(); if (nw != w) out += grey(q, nw, nh) } catch (e: OutOfMemoryError) { }
+        return if (out.any(ticket)) out.toList() else (out + old(b)).toList()
+    }
+    /** ZXing-C++ also finds codes that are turned, tilted, bent, or white on black. */
+    internal fun quick(b: Bitmap): List<String> = try { BarcodeReader(BarcodeReader.Options(formats = setOf(BarcodeReader.Format.QR_CODE))).read(b).mapNotNull { it.text } } catch (e: Exception) { emptyList() } catch (e: LinkageError) { emptyList() }
+    private fun grey(p: ByteArray, w: Int, h: Int): List<String> { val b = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8); try { if (b.rowBytes == w) b.copyPixelsFromBuffer(ByteBuffer.wrap(p)) else { val all = ByteBuffer.allocate(b.rowBytes * h); for (y in 0 until h) { all.position(y * b.rowBytes); all.put(p, y * w, w) }; all.rewind(); b.copyPixelsFromBuffer(all) }; return quick(b) } finally { b.recycle() } }
+    /** The reader without native code, for a phone on which the other one does not start. */
+    private fun old(b: Bitmap): List<String> = try { val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); val s = RGBLuminanceSource(b.width, b.height, p); val how = mapOf(DecodeHintType.TRY_HARDER to true)
+        listOf(HybridBinarizer(s), GlobalHistogramBinarizer(s)).flatMap { z -> runCatching { QRCodeMultiReader().decodeMultiple(BinaryBitmap(z), how).mapNotNull { it.text } }.getOrDefault(emptyList()) }.distinct() } catch (e: OutOfMemoryError) { emptyList() }
 
     /** Where the shapes of the letters lie. The reader wants them as a file. */
     private fun letters(c: Context): File {

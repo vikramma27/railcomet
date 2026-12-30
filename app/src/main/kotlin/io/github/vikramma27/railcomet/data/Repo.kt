@@ -287,7 +287,7 @@ object Repo {
 
     /** [auto]: a look the app takes by itself. The server spreads those over the day and answers "paced" when it is too early for another one. */
     suspend fun live(no: String, start: LocalDate? = null, auto: Boolean = false): Got<Live> {
-        val r = soon("/v1/live/$no" + listOfNotNull(start?.let { "date=$it" }, if (auto) "auto=1" else null).joinToString("&").let { if (it.isEmpty()) it else "?$it" }, Live.serializer(), 60)
+        val r = soon("/v1/live/$no" + listOfNotNull(start?.let { "date=$it" }, if (auto) "auto=1" else null, if (near(no, null)) "near=1" else null).joinToString("&").let { if (it.isEmpty()) it else "?$it" }, Live.serializer(), 60)
         if (r is Ok) { lives.value = lives.value + (no to r.kept); put("live", no, Kept.serializer(Live.serializer()), r.kept); heard(no, r.kept); take(listOfNotNull(LiveEvents.of(r.kept))); tracks(no, null) }; return r
     }
     /** From the phone first, then the server. A fetched timetable is kept so it works offline. */
@@ -343,7 +343,7 @@ object Repo {
     fun source(x: Train) = when (x.src?.substringBefore(':')) { "railradar" -> Source("railradar", "RailRadar", Label.THIRD_PARTY); "railcore" -> Source("railcore", "RailCore", Label.THIRD_PARTY); "irctcdev" -> Source("irctcdev", "irctc.dev", Label.THIRD_PARTY); else -> Timetable.edition(x)?.let { Source("tag$it", "Trains at a Glance $it", Label.OFFICIAL) } ?: Source("import", t("Your own file", "உங்கள் கோப்பு"), Label.UNCONFIRMED) }
     suspend fun between(a: String, b: String, d: LocalDate): Got<Legs> { val key = "$a|$b|$d"; val r = soon("/v1/between?from=$a&to=$b&date=$d", Legs.serializer(), 3600); if (r is Ok) put("legs", key, Kept.serializer(Legs.serializer()), r.kept) else read("legs", key, Kept.serializer(Legs.serializer()))?.let { return Ok(it) }
         if (r !is Ok) { val own = tt.between(a, b, d); if (own.isNotEmpty()) return Ok(Kept(Legs(own.map { h -> Leg(h.train.no, h.train.name, h.train.type, a, b, h.depToday, h.depToday + h.minutes, h.train.days, h.train.classes) }), source(own[0].train), Instant.EPOCH.toString())) }; return r }
-    suspend fun board(c: String, auto: Boolean = false, track: Boolean = false): Got<Board> { val r = soon("/v1/board/$c" + if (track) "?track=1" else if (auto) "?auto=1" else "", Board.serializer(), 90); if (r is Ok) { put("board", c, Kept.serializer(Board.serializer()), r.kept); seenAt(c, r.kept.data); boards.value = boards.value + (c to r.kept); take(LiveEvents.of(r.kept, tt)); tracks(null, c) } else read("board", c, Kept.serializer(Board.serializer()))?.let { boards.value = boards.value + (c to it); if (!auto) return Ok(it) }; return r }
+    suspend fun board(c: String, auto: Boolean = false, track: Boolean = false): Got<Board> { val r = soon("/v1/board/$c" + if (track) "?track=1" else listOfNotNull(if (auto) "auto=1" else null, if (near(null, c)) "near=1" else null).joinToString("&").let { if (it.isEmpty()) it else "?$it" }, Board.serializer(), 90); if (r is Ok) { put("board", c, Kept.serializer(Board.serializer()), r.kept); seenAt(c, r.kept.data); boards.value = boards.value + (c to r.kept); take(LiveEvents.of(r.kept, tt)); tracks(null, c) } else read("board", c, Kept.serializer(Board.serializer()))?.let { boards.value = boards.value + (c to it); if (!auto) return Ok(it) }; return r }
     /** The last board of each station that was looked at. */
     val boards = MutableStateFlow<Map<String, Kept<Board>>>(emptyMap())
     /** The platform of a train at one of its stops, from everything that is known. */
@@ -369,8 +369,15 @@ object Repo {
     }
     /** Every journey of the owner in these days: the train, the day it leaves its first station, and where they board. */
     private fun runs(): List<Triple<String, LocalDate, String?>> { val day = now().ist().toLocalDate(); return trips.value.filter { it.on && !it.rang && !it.tracking }.map { Triple(it.train, LocalDate.parse(it.start), it.from) } + tickets.value.filter { !it.cancelled && it.complete && it.day != null }.map { Triple(it.train!!, startOf(it.train!!, it.from, it.day!!, it.dep), it.from) }.filter { it.second in day.minusDays(4)..day.plusDays(1) }.sortedBy { it.second } }
+    /**
+     * Whether a journey of the owner's own with this train, or from this station, starts within three hours or is on. For those hours the free requests are
+     * saved: such a question is answered even when the share of the day is used up. Only "near" is said to the server, nothing about the journey.
+     */
+    internal fun near(no: String?, code: String?): Boolean { val now = now(); return runs().any { (t, start, c) -> if ((no != null && t != no) || (code != null && c != code)) return@any false; val x = tt.train(t) ?: return@any false; val s = statusOf(x, start, now)
+        val left = ((c?.let { s.expected(it) ?: x.stop(it)?.let { q -> s.time(q) } } ?: s.time(x.stops.first()))?.epochSecond ?: return@any false) - now.epochSecond; s.phase != Phase.OFF && s.phase != Phase.DONE && left <= NEAR && (code == null || left > -900) } }
+    private const val NEAR = 3 * 3600L
     fun standing(r: Rake, x: Train?, code: String?, mine: String?): Standing { val w = x?.let { route(it) }; return Rakes.at(r, x, code, mine) { c -> w?.bend(c) } }
-    suspend fun coach(no: String): Got<Rake> { val r = soon("/v1/coach/$no", Rake.serializer(), 1800); if (r is Ok) put("coach", no, Kept.serializer(Rake.serializer()), r.kept) else read("coach", no, Kept.serializer(Rake.serializer()))?.let { return Ok(it.copy(data = it.data.copy(confirmed = false))) }; return r }
+    suspend fun coach(no: String): Got<Rake> { val r = soon("/v1/coach/$no" + if (near(no, null)) "?near=1" else "", Rake.serializer(), 1800); if (r is Ok) put("coach", no, Kept.serializer(Rake.serializer()), r.kept) else read("coach", no, Kept.serializer(Rake.serializer()))?.let { return Ok(it.copy(data = it.data.copy(confirmed = false))) }; return r }
     suspend fun seats(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/seats?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Seats.serializer(), 600)
     suspend fun fare(no: String, a: String, b: String, d: LocalDate, c: String, q: String) = soon("/v1/fare?train=$no&from=$a&to=$b&date=$d&class=$c&quota=$q", Fare.serializer(), 86_400)
     /** The road from here to a station, measured now, or as it usually is for being there at [till]. The place goes out rounded to about a hundred metres, and only after its owner has allowed it. Nobody keeps the answer: that is a rule of the service. */

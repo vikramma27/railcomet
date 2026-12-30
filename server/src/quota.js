@@ -52,11 +52,17 @@ export function allowance(env, source, row, now) {
     out.resetAt = midnight(w.until);
     const days = daysBetween(today, w.until);           // today counts
     const before = Math.max(0, out.monthUsed - dayUsed); // used before today
-    const free = q.month - before - (q.auto ?? 0) * days;
+    // The server's own looks step back while little is left, so that people do not go without.
+    const each = (q.month - before) / days, all = q.auto ?? 0;
+    out.auto = each >= all + 1 ? all : each >= all / 2 + 1 ? all / 2 : Math.min(all, 2);
+    out.autoDayLimit = all ? out.auto + 2 : 0;
+    const free = q.month - before - out.auto * days;
     const share = Math.floor(free / days);
     // Always leave at least one for each day still to come.
     const spare = Math.max(Math.min(free, 1), free - (days - 1), 0);
     out.userDayLimit = Math.min(out.dayLimit, spare, Math.max(4, share * 2));
+    // Somebody's train is about to leave: that may borrow from the days still to come, down to one request for each.
+    out.nearDayLimit = Math.min(out.dayLimit, spare);
   } else if (q.total) {
     out.period = 'total';
     out.monthKey = 'total';
@@ -67,13 +73,14 @@ export function allowance(env, source, row, now) {
     out.resetAt = null;
   }
   out.autoMonthLimit ??= out.monthLimit;
+  out.nearDayLimit ??= out.userDayLimit;
   return out;
 }
 
 /** How many of a person's own requests this source could still take today. */
-export function leftForUser(env, source, row, now) {
+export function leftForUser(env, source, row, now, near = false) {
   const a = allowance(env, source, row, now);
-  return Math.max(0, Math.min(a.userDayLimit - a.dayUser, a.dayLimit - a.dayUsed, a.monthLimit - a.monthUsed));
+  return Math.max(0, Math.min((near ? a.nearDayLimit : a.userDayLimit) - a.dayUser, a.dayLimit - a.dayUsed, a.monthLimit - a.monthUsed));
 }
 
 /**
@@ -110,9 +117,16 @@ export function spareFor(env, source, row, now, shared) {
 /** Half of what people may ask in a day is for everybody's phones. The rest is kept for the owner's, whose keys these are. */
 const forAll = (a) => ({ ...a, userDayLimit: Math.max(1, Math.floor(a.userDayLimit / 2)) });
 
+/**
+ * How long a service whose month is used up is left alone before one question tries it again. Its month may start on another
+ * day than we think, and a refused question costs nothing.
+ */
+export const TRY_AGAIN = 6 * 60 * MINUTE;
+
 /** Takes one request out of the allowance. Returns null when it was taken, else the limit reached. */
-export async function reserve(db, env, source, row, now, user, shared = false) {
-  const limits = (r) => (shared ? forAll(allowance(env, source, r, now)) : allowance(env, source, r, now));
+export async function reserve(db, env, source, row, now, user, shared = false, near = false) {
+  // Near a journey the owner's phones may borrow. Everybody else's then get the whole of the day's share instead of half.
+  const limits = (r) => { const own = allowance(env, source, r, now); return near ? (shared ? own : { ...own, userDayLimit: own.nearDayLimit }) : shared ? forAll(own) : own; };
   const a = limits(row);
   const full = reached(source, a, user);
   if (full) return full;

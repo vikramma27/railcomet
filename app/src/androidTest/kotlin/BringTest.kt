@@ -22,6 +22,7 @@ import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import io.github.vikramma27.railcomet.data.*
 import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Importer
+import io.github.vikramma27.railcomet.trip.Scan
 import androidx.test.uiautomator.By
 import io.github.vikramma27.railcomet.ui.*
 import org.junit.After
@@ -132,6 +133,23 @@ class BringTest : Phone() {
             main { act.imported(x) }; until("$n: its page") { Nav.page.p == P.TICKET && Nav.page.a == k.id }; see("Coach S1, berth 40"); if (k.from_ == "scan") see("compare the PNR"); if (n == "print.pdf" || n == "photo.jpg") { calm(); shot("bring-picture-${n.substringBefore('.')}"); fine(n) }
             if (n == "photo.jpg") { find("Show the original ticket"); tap("Show the original ticket"); see("Two fingers make it larger"); Thread.sleep(800); shot("bring-picture-original"); tap("Close"); go(P.TICKETS); calm(); shot("bring-picture-list") }
             wait { k.pdf?.let { Vault.drop(ctx, it) }; Repo.drop("ticket", k.id) }; until("$n is gone") { "4512345691" !in pnrs() }; f.delete() } }
+    /** Forwarded, photographed or shown in dark mode: the code is read all the same, and exactly. */
+    @Test fun codesInBadPictures() {
+        val whole = Scan.quick(printed(true)).single { "PNR" in it }; assertTrue(whole, "4512345691" in whole && "S1/40" in whole)
+        fun draw(w: Int, h: Int, back: Int, f: (Canvas) -> Unit) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(back); f(Canvas(it)) }
+        val soft = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        fun jpeg(b: Bitmap, q: Int): Bitmap { val o = java.io.ByteArrayOutputStream(); b.compress(Bitmap.CompressFormat.JPEG, q, o); return android.graphics.BitmapFactory.decodeByteArray(o.toByteArray(), 0, o.size()) }
+        fun sized(b: Bitmap, w: Int) = Bitmap.createScaledBitmap(b, w, b.height * w / b.width, true)
+        val p = printed(true)
+        val dark = draw(p.width, p.height, -1) { c -> c.drawBitmap(p, 0f, 0f, Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(-1f, 0f, 0f, 0f, 255f, 0f, -1f, 0f, 0f, 255f, 0f, 0f, -1f, 0f, 255f, 0f, 0f, 0f, 1f, 0f)) }) }
+        val tilted = draw(p.width, p.height, 0xff667080.toInt()) { c -> val w = p.width.toFloat(); val h = p.height.toFloat(); c.drawBitmap(p, Matrix().apply { setPolyToPoly(floatArrayOf(0f, 0f, w, 0f, w, h, 0f, h), 0, floatArrayOf(w * .1f, h * .03f, w * .97f, h * .12f, w * .9f, h * .95f, w * .02f, h * .88f), 0, 4) }, soft) }
+        val turned = Bitmap.createBitmap(p, 0, 0, p.width, p.height, Matrix().apply { postRotate(143f) }, true); val small = sized(p, 720); val twice = sized(jpeg(sized(jpeg(sized(p, 1000), 40), 860), 40), 1400)
+        val pale = draw(p.width, p.height, -1) { c -> c.drawBitmap(p, 0f, 0f, Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(.2f, 0f, 0f, 0f, 140f, 0f, .2f, 0f, 0f, 140f, 0f, 0f, .2f, 0f, 140f, 0f, 0f, 0f, 1f, 0f)) }) }
+        val bad = listOf("dark" to dark, "tilted" to tilted, "turned" to turned, "small" to small, "forwarded twice" to twice, "pale" to pale).mapNotNull { (n, b) -> val t0 = System.currentTimeMillis(); val l = Scan.codes(b).filter { "PNR" in it }; android.util.Log.i("RailcometTime", "code, $n: ${System.currentTimeMillis() - t0} ms"); if (l == listOf(whole)) null else "$n: $l" }; assertEquals(emptyList<String>(), bad)
+        // Nothing but an advertisement: every look is taken, and nothing is made up.
+        assertEquals(listOf("https://example.org/an-advertisement"), Scan.codes(printed(false)))
+        open(); val f = shared("dark.png") { dark.compress(Bitmap.CompressFormat.PNG, 100, it) }; val x = wait { Importer.file(ctx, Uri.fromFile(f)) }; assertTrue("$x", x is Importer.Result.Added); until("the ticket") { "4512345691" in pnrs() }; assertEquals(listOf("S1 40"), Repo.tickets.value.single { it.pnr == "4512345691" }.seats())
+    }
     /** The ticket was here before, checked by its PNR, and the answer said only "CNF": a sleeper coach without a light. The paper added afterwards lights the berth up, and another bare answer does not put it out. */
     @Test fun thePaperLightsTheBerthUp() { open(); main { ui.open = true }; val none = Pnr("12637", "PANDIAN SF EXP", "2027-01-05", "MS", "MDU", "SL", false, listOf(PnrRider("CNF", "CNF")));
         fun mine() = Repo.tickets.value.single { it.pnr == "4512345691" }

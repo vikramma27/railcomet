@@ -18,6 +18,8 @@ coroutines = "1.11.0"
 pdfbox = "2.0.27.0"
 tesseract = "4.9.0"
 zxing = "3.6.0"
+zxingcpp = "3.2.3"
+camera = "1.6.2"
 playAuth = "22.0.0"
 junit = "4.13.2"
 testRunner = "1.7.0"
@@ -51,6 +53,8 @@ pdfbox = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
 tesseract = { module = "cz.adaptech.tesseract4android:tesseract4android", version.ref = "tesseract" }
 play-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playAuth" }
 zxing = { module = "com.google.zxing:core", version.ref = "zxing" }
+zxingcpp = { module = "io.github.zxing-cpp:android", version.ref = "zxingcpp" }
+camera-core = { module = "androidx.camera:camera-core", version.ref = "camera" }
 junit = { module = "junit:junit", version.ref = "junit" }
 test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
 test-ext = { module = "androidx.test.ext:junit", version.ref = "testExt" }
