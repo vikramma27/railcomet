@@ -169,6 +169,88 @@
     "quota": null
    }
   ],
+  "checks": [
+   {
+    "id": "pnr",
+    "used": 1,
+    "limit": 10000,
+    "once": 10000,
+    "resetAt": null,
+    "daily": false,
+    "ready": true,
+    "opensAt": null
+   },
+   {
+    "id": "live",
+    "used": 0,
+    "limit": 1000,
+    "once": 0,
+    "resetAt": "2027-01-01T00:00:00+05:30",
+    "daily": false,
+    "ready": true,
+    "opensAt": null
+   },
+   {
+    "id": "board",
+    "used": 1,
+    "limit": 11000,
+    "once": 10000,
+    "resetAt": "2027-01-01T00:00:00+05:30",
+    "daily": false,
+    "ready": true,
+    "opensAt": null
+   },
+   {
+    "id": "seats",
+    "used": 1,
+    "limit": 10000,
+    "once": 10000,
+    "resetAt": null,
+    "daily": false,
+    "ready": true,
+    "opensAt": null
+   },
+   {
+    "id": "times",
+    "used": 1,
+    "limit": 11000,
+    "once": 10000,
+    "resetAt": "2027-01-01T00:00:00+05:30",
+    "daily": false,
+    "ready": true,
+    "opensAt": null
+   },
+   {
+    "id": "way",
+    "used": 0,
+    "limit": 10000,
+    "once": 0,
+    "resetAt": "2027-01-01T00:00:00+05:30",
+    "daily": false,
+    "ready": true,
+    "opensAt": null
+   },
+   {
+    "id": "alerts",
+    "used": 1,
+    "limit": 9000,
+    "once": 8500,
+    "resetAt": "2027-01-01T00:00:00+05:30",
+    "daily": false,
+    "ready": true,
+    "opensAt": null
+   },
+   {
+    "id": "sky",
+    "used": 0,
+    "limit": 2000,
+    "once": 0,
+    "resetAt": "2026-12-28T00:00:00+05:30",
+    "daily": true,
+    "ready": true,
+    "opensAt": null
+   }
+  ],
   "push": {
    "state": "ok",
    "message": "Working",

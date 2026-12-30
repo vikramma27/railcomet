@@ -145,6 +145,8 @@ The part that reads their page was written without seeing it, so look at the sou
 | Fare | irctc.dev, RailCore |
 | Timetable, trains between stations | whichever has most requests left today; irctc.dev last |
 
+For live, station board and coach order the second goes first while it has more than twice as much left today as the first.
+
 A train is called "restored" only when it is missing from two complete lists, one after the other, and no other source
 still lists it. An empty, partial, old or failed list proves nothing. Old lists count as "unconfirmed" only.
 

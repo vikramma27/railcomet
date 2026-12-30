@@ -94,7 +94,7 @@ The app finds the server's address in the app itself and, should it ever move, i
 
 | Route | Purpose |
 |---|---|
-| `GET /v1/health` | State, last success, last error and remaining quota of every source |
+| `GET /v1/health` | State, last success, last error and remaining quota of every source. `checks` adds the free questions up by kind: `used`, `limit`, how many of them came only `once`, `resetAt`, `daily`, whether one can be asked now (`ready`), else `opensAt`. A service can count in several kinds |
 | `GET /v1/config` | Firebase client settings, so none are stored in the app |
 | `POST /v1/devices` `{"id","token"}` | Register or refresh a push token. The owner's phones (at most 5) are written to one by one. All others get `{"topic"}` and are woken together |
 | `DELETE /v1/devices/:id` | Forget a phone |

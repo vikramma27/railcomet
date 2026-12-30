@@ -1,10 +1,10 @@
 // How every source is doing, in words the owner can act on.
 import { rows, unusable } from './call.js';
-import { allowance } from './quota.js';
+import { allowance, leftForUser, reached } from './quota.js';
 import { client, FCM, pushProblem } from './push.js';
-import { SOURCES } from './sources/index.js';
+import { irctcdev, ORDER, railradar, SOURCES } from './sources/index.js';
 import { granted } from './sources/srpress.js';
-import { HOUR, ist, istMinute } from './time.js';
+import { addDays, HOUR, ist, istDate, istMinute, midnight } from './time.js';
 import { WATCH_LATE } from './up.js';
 
 const orNull = (ms) => (ms ? ist(ms) : null);
@@ -50,6 +50,40 @@ function usage(env, source, row, now) {
   };
 }
 
+/**
+ * What people can ask for, in the few kinds they know, and who can answer all of it. Kinds that the same services answer are
+ * one kind here. The last one is looked up by the server itself.
+ */
+const KINDS = [
+  ['pnr', ORDER.pnr], ['live', ORDER.live], ['board', ORDER.board], ['seats', ORDER.seats],
+  ['times', ORDER.schedule], ['way', SOURCES.filter((s) => s.id === 'tomtom')], ['alerts', [irctcdev, railradar], true], ['sky', ORDER.sky],
+];
+
+/** The free checks of every kind, all its services added up. One that cannot be used at all does not count. */
+function checks(env, all, now) {
+  return KINDS.flatMap(([id, line, own]) => {
+    const use = line.filter((s) => !unusable(env, s));
+    if (!use.length) return [];
+    const out = { id, used: 0, limit: 0, once: 0, resetAt: null, daily: true, ready: false, opensAt: null };
+    const soonest = (a, b) => (a === null ? b : b === null ? a : Math.min(a, b));
+    for (const s of use) {
+      const row = all.get(s.id) ?? { fails: 0, open_until: 0 }, a = allowance(env, s, row, now), day = a.period === 'day';
+      const limit = day ? a.dayLimit : own ? a.autoMonthLimit : a.monthLimit;
+      out.limit += limit;
+      out.used += Math.min(limit, day ? a.dayUsed : a.monthUsed);
+      if (a.period === 'total') out.once += limit;
+      else out.resetAt = soonest(out.resetAt, a.resetAt);
+      if (!day) out.daily = false;
+      const stop = own ? reached(s, a, false) : null, spent = own ? stop && stop.scope !== 'minute' : leftForUser(env, s, row, now, true) === 0;
+      const gone = (day ? a.dayUsed : a.monthUsed) >= limit, rests = row.open_until > now;
+      if (!spent && !rests && row.err_kind !== 'key') out.ready = true;
+      // A wrong key does not get right by waiting.
+      else if (row.err_kind !== 'key') out.opensAt = soonest(out.opensAt, spent ? (gone ? a.resetAt : midnight(addDays(istDate(now), 1))) : row.open_until);
+    }
+    return [{ ...out, resetAt: orNull(out.resetAt), opensAt: out.ready ? null : orNull(out.opensAt) }];
+  });
+}
+
 export async function health(ctx) {
   const all = await rows(ctx.db), now = ctx.now(), { env, db } = ctx;
   const sources = SOURCES.map((s) => {
@@ -74,5 +108,5 @@ export async function health(ctx) {
     message: !watch ? 'Has not looked at this server yet' : silent ? `Has not looked at this server since ${ist(watch).slice(11, 16)} on ${ist(watch).slice(0, 10)}` : 'Looks at this server every ten minutes or so',
     lastSuccess: orNull(watch), lastError: null, lastErrorAt: null, quota: null,
   });
-  return { sources, push };
+  return { sources, checks: checks(env, all, now), push };
 }

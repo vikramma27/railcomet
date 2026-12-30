@@ -22,7 +22,21 @@ import java.time.LocalDate
 @Serializable data class Fare(val total: Double, val parts: List<FarePart> = emptyList())
 @Serializable data class Quota(val period: String? = null, val used: Int? = null, val limit: Int? = null, val resetAt: String? = null, val today: Int? = null, val todayLimit: Int? = null)
 @Serializable data class Health(val id: String, val name: String, val label: Label = Label.THIRD_PARTY, val state: String = "unknown", val message: String? = null, val lastSuccess: String? = null, val lastErrorAt: String? = null, val quota: Quota? = null)
-@Serializable data class Healths(val sources: List<Health> = emptyList())
+/**
+ * The free questions of one kind, all services that answer it added up. [once] of them came a single time and never come back; the others start anew
+ * at [resetAt], or every midnight if [daily]. While none can be asked, [opensAt] says when that changes, if it is known.
+ */
+@Serializable data class Free(val id: String, val used: Int = 0, val limit: Int = 0, val once: Int = 0, val resetAt: String? = null, val daily: Boolean = false, val ready: Boolean = false, val opensAt: String? = null) {
+    val left get() = (limit - used).coerceAtLeast(0)
+    /** The part that is left, from 0 to 1. */
+    val share get() = if (limit <= 0) 0f else left.toFloat() / limit
+    fun renews(): String? { val on = instant(resetAt)?.let { day(it.ist().toLocalDate()) }; val n = java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(limit - once)
+        return if (daily) t("Starts anew every midnight", "ஒவ்வொரு நள்ளிரவும் புதிதாகத் தொடங்கும்") else if (once >= limit) t("These came once and are not refilled", "இவை ஒருமுறை மட்டும் கிடைத்தவை; மீண்டும் நிரம்பாது") else if (on == null) null
+        else if (once == 0) t("Starts anew on $on", "$on அன்று புதிதாகத் தொடங்கும்") else t("$n of the total start anew on $on, the rest came once", "மொத்தத்தில் $n, $on அன்று புதிதாகத் தொடங்கும்; மற்றவை ஒருமுறை மட்டும்") }
+    fun opens(now: Instant): String { val at = instant(opensAt) ?: return t("Not now", "இப்போது இல்லை"); val d = at.ist().toLocalDate(); val today = now.ist().toLocalDate()
+        return if (d == today) t("From ${hm(at)}", "${hm(at)} முதல்") else if (d == today.plusDays(1) && hm(at) == "00:00") t("From midnight", "நள்ளிரவு முதல்") else t("From ${day(d)}", "${day(d)} முதல்") }
+}
+@Serializable data class Healths(val sources: List<Health> = emptyList(), val checks: List<Free> = emptyList())
 @Serializable data class FirebaseConfig(val projectId: String, val senderId: String, val appId: String, val apiKey: String)
 @Serializable data class EventPage(val events: List<RailEvent> = emptyList(), val cursor: String = "0", /** When the server last looked for news, and last read Southern Railway's posts. */ val looked: String? = null, val posts: String? = null)
 

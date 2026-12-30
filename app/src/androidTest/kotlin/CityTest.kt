@@ -52,6 +52,14 @@ class CityTest : Phone() {
     @Test fun nothingLooksBrokenThatIsNot() { Fake.health = Healths(listOf(Health("railradar", "RailRadar", state = "ok"), Health("sr-press", "Southern Railway", Label.OFFICIAL, "not_configured"), Health("x-embed", "X's own page", state = "stale"), Health("railkit", "RailKit", state = "not_configured"), Health("tomtom", "TomTom", state = "not_configured"), Health("indianrailapi", "IndianRailAPI", state = "ok"), Health("railcore", "RailCore", state = "down")))
         times(); open(); go(P.SOURCES); see("At work", "Loko"); find("Not answering"); find("Resting, and why"); find("Asked for"); find("Optional"); shot("city-sources"); not("Not set up"); not("Not used yet"); find("They come from the server by themselves"); go(P.SETTINGS); find("There is nothing to set up"); not("Add a timetable file") }
 
+    /** All free checks in a few kinds, with the numbers of the server and nothing technical. They are counted anew while the page is open. */
+    @Test fun freeChecksAreCountedAnew() {
+        open(); go(P.MORE); find("Free checks"); tap("Free checks"); until("the page") { Nav.page.p == P.FREE }; see("Everything can be asked", "Counted just now"); shot("city-free"); find("PNR status"); find("473 of 1,000 used"); find("527 left. Starts anew on 27 Jan"); not("credits"); not("HTTP")
+        // Somebody asks something, and one kind runs dry.
+        val l = Fake.FREE.map { if (it.id == "live") it.copy(used = 1000, ready = false, opensAt = it.resetAt) else if (it.id == "sky") it.copy(used = 2000, ready = false, opensAt = it.resetAt) else it }; Fake.health = Fake.health.copy(checks = l); Fake.asked.clear()
+        until("counted by itself", 50) { "/v1/health" in Fake.asked }; calm(); find("1,000 of 1,000 used"); find("0 left"); find("From midnight"); shot("city-free-dry"); go(P.HOME); Thread.sleep(1500); Fake.asked.clear(); Thread.sleep(32_000); assertFalse("a closed page asks nothing", "/v1/health" in Fake.asked)
+        go(P.FREE); see("5 of 7 can be asked")
+    }
     @Test fun driveBringsEverythingBack() { google(); wait { Repo.saveTicket(Made.TICKET.copy(pdf = "pdf-abc")); Vault.save(ctx, "pdf-abc", "%PDF hello".toByteArray()) }; open(); main { ui.open = true }; go(P.BACKUP); see("Sign in with Google"); shot("city-drive-out"); tap("Sign in with Google"); until("signed in") { Cloud.state.value.email == "owner@example.com" }; assertFalse(Cloud.state.value.found)
         wait { Cloud.daily() }; assertEquals(setOf("railcomet-backup-one", "railcomet-key-one"), files.keys.toSet()); assertFalse("encrypted", files["railcomet-backup-one"]!!.toString(Charsets.ISO_8859_1).contains("4512345678")); calm(); see("Saved"); shot("city-drive-in"); assertTrue("the key goes first", calls.filter { "upload" in it }.size == 2)
         // A new phone: nothing is there but the Google account.

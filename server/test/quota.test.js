@@ -228,3 +228,32 @@ test('a refused key is not tried again for six hours, but a new key is tried at 
   assert.ok(KEYS);
   fresh(w);
 });
+
+test('the free checks are added up by kind', async () => {
+  const w = world({ env: { ...rc, ...rr, ...ir } }), day = '2026-12-27';
+  set(w, 'railcore', { month_key: day, month_used: 40 }); set(w, 'railradar', { month_key: day, month_used: 33 }); set(w, 'irctcdev', { month_key: 'total', month_used: 300 });
+  w.env.RAILCORE_MONTH_START = w.env.RAILRADAR_MONTH_START = '27';
+  const all = (await w.ask('/v1/health')).json.data.checks, by = Object.fromEntries(all.map((c) => [c.id, c]));
+  assert.deepEqual(all.map((c) => c.id), ['pnr', 'live', 'board', 'seats', 'times', 'alerts', 'sky'], 'no key for live traffic, so it is not promised');
+  assert.deepEqual([by.live.used, by.live.limit, by.live.once, by.live.ready], [73, 1000, 0, true]);
+  assert.match(by.live.resetAt, /^2027-01-27T00:00/);
+  assert.deepEqual([by.board.used, by.board.limit, by.board.once], [373, 11000, 10000]);
+  assert.deepEqual([by.pnr.used, by.pnr.limit, by.pnr.once, by.pnr.resetAt], [300, 10000, 10000, null]);
+  assert.deepEqual([by.alerts.used, by.alerts.limit], [333, 9000], 'the last credits are kept for people');
+  assert.equal(by.sky.daily, true);
+});
+
+test('a kind says when it opens again', async () => {
+  const w = world({ env: { ...rc, ...rr, RAILCORE_MONTH_START: '27', RAILRADAR_MONTH_START: '27' } });
+  for (const id of ['railcore', 'railradar']) set(w, id, { month_key: '2026-12-27', month_used: 500 });
+  const live = (await w.ask('/v1/health')).json.data.checks.find((c) => c.id === 'live');
+  assert.deepEqual([live.used, live.limit, live.ready], [1000, 1000, false]);
+  assert.match(live.opensAt, /^2027-01-27T00:00/);
+});
+
+test('the service with far more left is asked first', async () => {
+  const w = world({ env: { ...rc, ...rr }, replies: [['railradar', json(fixture('railradar-coach'))], railcore()] });
+  set(w, 'railcore', { month_key: '2026-12-01', month_used: 485 });
+  const r = (await w.ask('/v1/coach/12952')).json;
+  assert.match(r.source.id, /railradar/);
+});

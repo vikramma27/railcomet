@@ -32,6 +32,17 @@ function verdict(errors) {
   return Object.assign(new Fail(error, none ? 'No source has anything for this. Check the number, the station or the date.' : say + '.'), { sure: none });
 }
 
+const EVEN = new Set(['live', 'board', 'coach']);
+/**
+ * The first in line stays first, so that the word on a train does not jump between two services. Only when another one has more
+ * than twice as much left today does that one go first, so neither runs dry while the other is hardly used. Credits come last.
+ */
+function evenly(ctx, line, all) {
+  const left = (s) => (s.quota.total || unusable(ctx.env, s) ? -1 : leftForUser(ctx.env, s, all.get(s.id) ?? {}, ctx.now(), ctx.near));
+  const best = line.reduce((a, b) => (left(b) > left(a) ? b : a), line[0]);
+  return line.length < 2 || left(best) <= 2 * Math.max(0, left(line[0])) ? line : [best, ...line.filter((s) => s !== best)];
+}
+
 const SPARE = 8; // a second opinion is only asked for while this many of the day's questions are left
 
 /** Asks the next service too, where a second opinion is worth a question. Its silence changes nothing. */
@@ -84,7 +95,7 @@ export async function ask(ctx, what, params, only = ORDER[what]) {
       return [s, s.quota.total ? Math.min(n, 0.5) : n];
     }));
     line = [...line].sort((a, b) => left.get(b) - left.get(a));
-  }
+  } else if (EVEN.has(what)) line = evenly(ctx, line, await rows(ctx.db));
   const errors = [];
   for (const [i, source] of line.entries()) {
     const call = source[what];
