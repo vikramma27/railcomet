@@ -64,7 +64,8 @@ class CityTest : Phone() {
     }
     /** The month begins anew: one quiet notification, only when the server really counts anew, and only once. */
     @Test fun aRefillIsToldOnce() {
-        fun told() = nm.activeNotifications.firstOrNull { it.id == Notify.REFILL }; nm.cancel(Notify.REFILL); Fake.health = Healths(emptyList(), Fake.FREE); wait { Work.health(ctx) }; Thread.sleep(800); assertNull("nothing came back yet", told()); val due = Made.ist(1440 * 23)
+        fun told() = nm.activeNotifications.firstOrNull { it.id == Notify.REFILL }
+        nm.cancel(Notify.REFILL); Fake.health = Healths(emptyList(), Fake.FREE); wait { Work.health(ctx) }; Thread.sleep(800); assertNull("nothing came back yet", told()); val due = Made.ist(1440 * 23)
         // The day has come, but the server still counts the old month.
         Fake.skew = due.epochSecond + 3600 * 9 - Instant.now().epochSecond; wait { Repo.checkHealth(); Work.health(ctx) }; Thread.sleep(800); assertNull("a date alone is no refill", told())
         val anew = Fake.FREE.map { if (it.resetAt == due.toString()) it.copy(used = it.used - minOf(it.used, 473), resetAt = Made.ist(1440 * 54).toString()) else it }; Fake.health = Healths(emptyList(), anew); wait { Work.health(ctx) }; until("the notification") { told() != null }
