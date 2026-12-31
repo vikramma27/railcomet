@@ -230,6 +230,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The file is damaged, signed by a stranger, or another version than it says | Thrown away. Yours stays | `aChangedFileIsRefused`, `aBrokenDownloadGoesOnAndAFalseOneIsRefused` (phone), `updating` |
 | The description points somewhere else | Refused | `anythingElseIsRefused` (rules) |
 | The new version finds the saved data damaged | The encrypted copy from just before the update takes its place, and the owner is told. It is deleted after three days | `aDamagedStoreComesBackFromTheCopy` (phone) |
+| A long swipe over the page begins on a switch | It scrolls. No switch is turned | `swipingTurnsNothing` (phone) |
 | Something in the app is broken | "Install this version again" puts it in place once more; the data stays | `updating` |
 | Uninstalled, and installed again | With "Keep app data" everything is back | `updating` |
 | No internet, or GitHub is down | Said in words, tried again later | `withoutInternet` (phone) |

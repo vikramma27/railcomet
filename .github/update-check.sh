@@ -4,6 +4,8 @@ set -u
 P=io.github.vikramma27.railcomet; O=update-out; W=web/releases; mkdir -p $O "$W/latest/download"; BAD=0; API=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); OLD=$W/download/v1.0.90000/railcomet-1.0.90000.apk; NEW=$W/download/v1.0.90001
 mv $NEW real; mkdir $NEW; (cd web && exec python3 -m http.server 8099 --bind 127.0.0.1) > $O/asked.txt 2>&1 & WEB=$!
 adb reverse tcp:8099 tcp:8099; adb shell settings put global hide_error_dialogs 1
+# Three-dimensional pictures that move bring this phone down to one picture a second. How they look is tested elsewhere.
+for k in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global $k 0; done; adb shell svc power stayon true
 words() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml; }
 pic() { adb exec-out screencap -p > "$O/$1.png"; }
 bad() { echo "PROBLEM: $1"; pic "problem-$RANDOM"; BAD=1; }
@@ -30,7 +32,7 @@ if [ "$API" -lt 31 ]; then for i in $(seq 1 20); do pic 5-question; tap "(INSTAL
 becomes 90001 40; sleep 12; say | tee $O/told.txt; grep -q "updated to 1.0.90001" $O/told.txt || bad "nobody was told that it was updated"
 [ "$born" = "$(adb shell dumpsys package $P | grep -m1 firstInstallTime | tr -d '\r')" ] || bad "it was not updated but installed anew"
 kept by-hand; page update; seen "Railcomet is up to date"; seen "New in 1.0.90001"; pic 6-after; adb shell dumpsys jobscheduler | grep -q "$P" || bad "nothing is planned any more after the update"
-echo "--- the same version again"; for i in 1 2 3 4 5 6 7 8; do words | grep -q "Install this version again" && break; adb shell input swipe 500 1700 500 900 300; sleep 1; done; was=$(adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r'); tap "Install this version again"
+echo "--- the same version again"; for i in $(seq 1 12); do words | tr ">" "\n" | grep "Install this version again" | grep -qE "bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,(1[0-9]{3}|[0-9]{3})\]" && break; adb shell input swipe 500 1600 500 1000 700; sleep 2; done; was=$(adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r'); tap "Install this version again"
 [ "$API" -lt 31 ] && for i in $(seq 1 30); do tap "(INSTALL|Install|UPDATE|Update)" && break; sleep 2; done
 for i in $(seq 1 40); do [ "$was" != "$(adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r')" ] && break; sleep 3; done; [ "$was" != "$(adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r')" ] || bad "it was not put in place again"; sleep 8; kept again
 

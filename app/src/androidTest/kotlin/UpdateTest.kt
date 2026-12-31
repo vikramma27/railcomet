@@ -24,9 +24,9 @@ class UpdateTest : Phone() {
         Fake.release = release(); open(); go(P.MORE); find("1.0.99 is here"); find("About Railcomet"); tap("Updates"); until("the page") { Nav.page.p == P.UPDATE }; see("Railcomet 1.0.99 is here", "Update now, ${release().mb} MB", "Android wants to know once"); shot("update-new"); find("A made-up novelty. It does nothing."); find("Install them"); find("Install this version again"); shot("update-new-end")
     }
     @Test fun eachVersionIsAnnouncedOnce() {
-        Fake.release = release(); wait { Updater.look(ctx) }; assertEquals("Railcomet 1.0.99 is here", title(Notify.UPDATE)); nm.cancel(Notify.UPDATE); val n = Fake.asked.count { it.endsWith("update.json") }
+        Fake.release = release(); wait { Updater.look(ctx) }; until("the notification", 20) { title(Notify.UPDATE) == "Railcomet 1.0.99 is here" }; nm.cancel(Notify.UPDATE); val n = Fake.asked.count { it.endsWith("update.json") }
         wait { Updater.look(ctx) }; Thread.sleep(800); assertNull("only once", title(Notify.UPDATE)); assertEquals("GitHub is not asked at every look", n, Fake.asked.count { it.endsWith("update.json") }); assertTrue("nothing is fetched without a tap", Fake.ranges.isEmpty())
-        wait { Repo.remember { it.copy(lookedAt = Instant.now().minusSeconds(7 * 3600).toString()) } }; Fake.release = release(mine + 2, "1.0.100"); wait { Updater.look(ctx) }; assertEquals("Railcomet 1.0.100 is here", title(Notify.UPDATE))
+        wait { Repo.remember { it.copy(lookedAt = Instant.now().minusSeconds(7 * 3600).toString()) } }; Fake.release = release(mine + 2, "1.0.100"); wait { Updater.look(ctx) }; until("the notification", 20) { title(Notify.UPDATE) == "Railcomet 1.0.100 is here" }
     }
     @Test fun switchedOffItAsksNobody() { Fake.release = release(); wait { Repo.set { it.copy(updates = false) } }; wait { Updater.look(ctx) }; assertTrue(Fake.asked.none { "/releases/" in it }); assertNull(title(Notify.UPDATE)) }
     /** The line breaks in the middle. The rest is fetched, not all of it again. This installer is whole, but it is not the version it is said to be. */
@@ -34,6 +34,8 @@ class UpdateTest : Phone() {
         Fake.release = release(); Fake.snap = own.length() / 2; open(); go(P.UPDATE); see("Railcomet 1.0.99 is here"); tap("Update now, ${release().mb} MB"); until("the end of it", 120) { Updater.state.value.step == Step.FAILED }; see("This file is not a genuine Railcomet"); shot("update-false")
         assertEquals("${Fake.ranges}", 2, Fake.ranges.size); assertEquals(0L, Fake.ranges[0]); assertTrue("it starts again from ${Fake.ranges[1]}", Fake.ranges[1] in 1..own.length() / 2 + 65_536); assertTrue("thrown away: ${dir.list()?.toList()}", dir.listFiles().orEmpty().isEmpty())
     }
+    /** A long, quick swipe that begins on a switch scrolls. It must never turn the switch: "Only on Wi-Fi" guards somebody's mobile data. */
+    @Test fun swipingTurnsNothing() { open(); go(P.UPDATE); see("Railcomet is up to date"); val was = Repo.settings.value; repeat(6) { sh("input swipe 500 1700 500 900 300"); Thread.sleep(400); sh("input swipe 500 900 500 1700 300"); Thread.sleep(400) }; assertEquals(was, Repo.settings.value); repeat(4) { sh("input swipe 500 1700 500 900 300"); Thread.sleep(600) }; see("Install this version again"); assertEquals(was, Repo.settings.value) }
     /** A file that ends too early must not be fetched for ever: that would eat up somebody's mobile data. */
     @Test fun aShortFileIsGivenUp() { val f = File(ctx.cacheDir, "short.apk").apply { writeBytes(ByteArray(300_000)) }; Fake.installer = f; Fake.release = release(); try { open(); go(P.UPDATE); see("Railcomet 1.0.99 is here"); tap("Update now, ${release().mb} MB"); until("it gives up", 60) { Updater.state.value.step == Step.FAILED }; see("The download stopped"); val n = Fake.ranges.size; assertTrue("$n times", n in 2..12); Thread.sleep(3000); assertEquals("and it stays so", n, Fake.ranges.size) } finally { f.delete() } }
     @Test fun aChangedFileIsRefused() { val r = release(sum = "ab".repeat(32)); assertEquals("The file did not arrive whole, so it was thrown away. Try again.", Updater.examine(ctx, own, r)); assertNull("this very version is genuine", Updater.examine(ctx, own, release(mine, BuildConfig.VERSION_NAME))) }
@@ -41,7 +43,7 @@ class UpdateTest : Phone() {
     /** Fetched in the background. This phone has not allowed the installation, so one tap is asked for, once. */
     @Test fun fetchedByItselfAndWaiting() {
         sh("appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES deny"); val r = release(mine + 1); Fake.release = r; wait { Repo.remember { it.copy(found = r, lookedAt = Instant.now().toString()) } }; dir.mkdirs(); own.copyTo(File(dir, r.apk), true)
-        wait { Repo.set { it.copy(updateAuto = true) } }; wait { Updater.look(ctx) }; assertEquals("Railcomet 1.0.99 is here", title(Notify.UPDATE)); assertTrue(big(Notify.UPDATE)!!.startsWith("Tap to install it")); assertTrue("it is here already", Fake.ranges.isEmpty())
+        wait { Repo.set { it.copy(updateAuto = true) } }; wait { Updater.look(ctx) }; until("the notification", 20) { title(Notify.UPDATE) == "Railcomet 1.0.99 is here" }; assertTrue(big(Notify.UPDATE)!!.startsWith("Tap to install it")); assertTrue("it is here already", Fake.ranges.isEmpty())
         Updater.state.value = Updater.State(Step.IDLE); open(); main { ui.run { ui.follow("update") } }; see("1.0.99 is ready to install", "Allow and install"); shot("update-ready")
     }
     @Test fun neverWhileTheAppIsNeeded() {
@@ -51,7 +53,7 @@ class UpdateTest : Phone() {
         open(); until("somebody looks at it") { Updater.busy() }; assertFalse(Updater.needed())
     }
     @Test fun afterwardsItSaysSo() {
-        val r = release(mine, BuildConfig.VERSION_NAME); wait { Repo.remember { it.copy(ran = mine - 1, found = r) } }; dir.mkdirs(); File(dir, "old.apk").writeText("x"); wait { Updater.landed(ctx, true) }; assertEquals("Railcomet was updated to ${BuildConfig.VERSION_NAME}", title(Notify.UPDATE)); assertTrue(dir.listFiles().orEmpty().isEmpty()); assertNull(Repo.memory.value.found)
+        val r = release(mine, BuildConfig.VERSION_NAME); wait { Repo.remember { it.copy(ran = mine - 1, found = r) } }; dir.mkdirs(); File(dir, "old.apk").writeText("x"); wait { Updater.landed(ctx, true) }; until("the notification", 20) { title(Notify.UPDATE) == "Railcomet was updated to ${BuildConfig.VERSION_NAME}" }; assertTrue(dir.listFiles().orEmpty().isEmpty()); assertNull(Repo.memory.value.found)
         nm.cancel(Notify.UPDATE); wait { Updater.landed(ctx, true) }; Thread.sleep(600); assertNull("only once", title(Notify.UPDATE)); Fake.release = r; open(); go(P.UPDATE); see("Railcomet is up to date"); find("New in ${BuildConfig.VERSION_NAME}"); shot("update-done")
     }
     /** The new version finds the saved data damaged. The copy from just before the update takes its place, and goes after three days. */
