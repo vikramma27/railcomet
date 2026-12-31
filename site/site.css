@@ -14,6 +14,7 @@ header{position:fixed;z-index:5;inset:0 0 auto;display:flex;justify-content:spac
 header nav{display:flex;align-items:center;gap:clamp(14px,2vw,30px);font-size:17px;font-weight:600}header nav a{text-decoration:none;padding:10px 0;text-shadow:0 1px 6px #04101f}header nav a:hover{color:var(--gold)}
 header .pill{padding:9px 20px;border-radius:24px;background:#fff;color:#0b1422;text-shadow:none}header .pill:hover{background:var(--gold);color:#1c1202}
 #depth{position:fixed;z-index:4;right:clamp(14px,2.4vw,40px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:26px;font-size:16px;font-weight:600;text-align:right;transition:opacity .5s}
+.day #depth{opacity:0;visibility:hidden}
 #depth a{position:relative;display:block;padding:4px 26px 4px 0;text-decoration:none;color:#d6e1f1;text-shadow:0 1px 6px #04101f}#depth a::after{content:"";position:absolute;right:0;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:9px;border:2px solid #d6e1f1;background:#0a1322;transition:.35s}
 #depth a+a::before{content:"";position:absolute;right:7px;bottom:calc(50% + 10px);width:2px;height:40px;background:#ffffff45}
 #depth [aria-current]{color:var(--gold)}#depth [aria-current]::after{background:#fff;border-color:#ffbe3d;box-shadow:0 0 18px 5px #ffbe3da6}

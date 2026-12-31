@@ -231,6 +231,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The description points somewhere else | Refused | `anythingElseIsRefused` (rules) |
 | The new version finds the saved data damaged | The encrypted copy from just before the update takes its place, and the owner is told. It is deleted after three days | `aDamagedStoreComesBackFromTheCopy` (phone) |
 | A long swipe over the page begins on a switch | It scrolls. No switch is turned | `swipingTurnsNothing` (phone) |
+| The first start after an update takes long, because the map is made ready anew | The app opens at once, and the map follows behind it | `updating` fails if the app ever stands still |
 | Something in the app is broken | "Install this version again" puts it in place once more; the data stays | `updating` |
 | Uninstalled, and installed again | With "Keep app data" everything is back | `updating` |
 | No internet, or GitHub is down | Said in words, tried again later | `withoutInternet` (phone) |

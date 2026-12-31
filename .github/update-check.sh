@@ -12,7 +12,11 @@ for k in animator_duration_scale transition_animation_scale window_animation_sca
 words() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb exec-out cat /sdcard/w.xml; }
 pic() { adb exec-out screencap -p > "$O/$1.png"; }
 bad() { echo "PROBLEM: $1"; pic "problem-$RANDOM"; BAD=1; }
-seen() { for i in $(seq 1 ${2:-25}); do words | grep -qE "$1" && return 0; sleep 2; done; bad "\"$1\" did not appear"; words | grep -oE '(text|content-desc)="[^"]+"' | head -40; return 1; }
+# GitHub's phone itself now and then stops drawing. Then even Android's own clock at the top stands still, nothing here can be judged, and everything starts anew on a restarted phone, once.
+top() { adb exec-out screencap | head -c 500000 | md5sum; }
+frozen() { local a i; a=$(top); for i in $(seq 1 13); do sleep 10; [ "$a" = "$(top)" ] || return 1; done; }
+again() { [ -n "${AGAIN:-}" ] && return; frozen || return; echo "the phone itself stands still: once more from the start"; kill $WEB; rm -rf "$NEW"; cp -r real "$NEW"; rm -rf real; adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done; sleep 15; AGAIN=1 exec bash "$0"; }
+seen() { for i in $(seq 1 ${2:-25}); do words | grep -qE "$1" && return 0; sleep 2; done; again; bad "\"$1\" did not appear"; words | grep -oE '(text|content-desc)="[^"]+"' | head -40; return 1; }
 tap() { local b; b=$(words | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | head -1 | grep -oE "[0-9]+" | tr '\n' ' '); set -- $b; [ $# = 4 ] || { echo "nothing to tap"; return 1; }; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); }
 version() { adb shell dumpsys package $P | grep -oE "versionCode=[0-9]+" | head -1 | cut -d= -f2; }
 becomes() { for i in $(seq 1 $2); do [ "$(version)" = "$1" ] && { echo "it is $1 after about $((i*3)) s"; return 0; }; sleep 3; done; bad "the version is still $(version), not $1"; return 1; }
