@@ -62,7 +62,7 @@ jobs:
     name: updating (Android ${{ matrix.api }})
     needs: two-versions
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     # Android 10 asks before every installation. Android 14 lets an app replace itself.
     strategy: { fail-fast: false, matrix: { api: [29, 34] } }
     steps:

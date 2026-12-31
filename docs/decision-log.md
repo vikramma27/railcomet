@@ -98,5 +98,6 @@ The owner asked on 27 December 2026 that the app think ahead: remind, name the r
 ## Building
 
 - **Everything is built and tested on GitHub.** The owner's PC never runs an Android emulator.
+- **The app updates itself from its releases on GitHub.** (Owner, 31 Dec 2026.) It reads `update.json` beside the newest installer, not GitHub's programming interface, which allows only 60 questions an hour for everybody behind the same address. Checksum, name, version and signature must fit before Android is asked. Only published releases count, never a push to `main` alone.
 - **Android 8 to 16.** The interface is drawn with Compose; the scenes with OpenGL ES 3. A phone that cannot draw them gets a plain background and every feature.
 - **The repository is public** so the web page and the installers can be opened by anyone with the link. (Owner, 27 Dec 2026.) The PRD wants it private once the app is complete. That needs a small public repository for the page and the installers, because GitHub Free takes both offline when a repository turns private. The owner decides when.

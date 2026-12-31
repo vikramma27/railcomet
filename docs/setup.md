@@ -8,7 +8,9 @@ Install it, open it, tap **Allow all and start**. There is nothing else to set u
 2. When the phone asks, allow your browser to install apps, go back, and tap **Install**.
 3. If Play Protect says it does not know the app, choose **More details**, then **Install anyway**. It says this for every app that is not from the Play Store.
 
-Newer versions install over the old one the same way. Your tickets and settings stay. If you had installed the separate add-on of an early version, uninstall it.
+From version 1.0.10 on, the app updates itself: **More**, **Updates**. It looks on GitHub a few times a day, fetches a new version on Wi-Fi and installs it while you are not using the app. Each part can be switched off. Android asks once whether Railcomet may install apps; it installs only itself. Up to Android 11 the phone asks for one tap each time. Versions up to 1.0.9 cannot do this, so install 1.0.10 by hand once, over the old one. Your tickets and settings stay.
+
+If you ever uninstall it, tick **Keep app data** when Android asks (Android 10 or newer), or save a backup first: **More**, **Backup**. If you had installed the separate add-on of an early version, uninstall it.
 
 ## 2. Open
 

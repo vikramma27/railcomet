@@ -74,7 +74,7 @@ object Updater {
     // ---- Looking
     private fun open(url: String, from: Long = 0): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 30_000; useCaches = false; instanceFollowRedirects = true; setRequestProperty("Accept-Encoding", "identity"); if (from > 0) setRequestProperty("Range", "bytes=$from-") }
     /** Null when there is no such file: that release is from before the app could do this. */
-    private suspend fun describe(url: String): Release? = withContext(Dispatchers.IO) { val c = open(url); try { when (val k = c.responseCode) { 200 -> Releases.read(c.inputStream.use { i -> val b = ByteArray(100_000); var n = 0; while (n < b.size) { val x = i.read(b, n, b.size - n); if (x < 0) break; n += x }; String(b, 0, n, Charsets.UTF_8) }) ?: throw IOException("not a description"); 404 -> null; else -> throw IOException("answer $k") } } finally { c.disconnect() } }
+    private suspend fun describe(url: String): Release? = withContext(Dispatchers.IO) { val c = open(url); try { when (val k = c.responseCode) { 200 -> Releases.read(c.inputStream.use { i -> val b = ByteArray(100_000); var n = 0; while (n < b.size) { val x = i.read(b, n, b.size - n); if (x < 0) break; n += x }; String(b, 0, n, Charsets.UTF_8) }) ?: throw Odd("not a description"); 404 -> null; else -> throw Odd("answer $k") } } finally { c.disconnect() } }
     suspend fun check(c: Context): State = lock.withLock { find(c) }
     private suspend fun find(c: Context): State {
         state.value = State(Step.LOOKING)
@@ -86,7 +86,8 @@ object Updater {
         } catch (e: IOException) { Log.i("Railcomet", "no word about new versions: ${e.javaClass.simpleName}"); State(Step.FAILED, say = offline(e)) }
         state.value = s; return s
     }
-    private fun offline(e: IOException) = Server.lost(e).takeIf { it.kind == "clock" }?.say ?: t("GitHub could not be reached. Check the internet connection and try again.", "GitHub-ஐ அடைய முடியவில்லை. இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்.")
+    private class Odd(s: String) : IOException(s)
+    private fun offline(e: IOException) = if (e is Odd) t("GitHub answered, but not with a version of Railcomet. Try again later.", "GitHub பதிலளித்தது; ஆனால் அதில் Railcomet பதிப்பு இல்லை. பிறகு மீண்டும் முயலவும்.") else Server.lost(e).takeIf { it.kind == "clock" }?.say ?: t("GitHub could not be reached. Check the internet connection and try again.", "GitHub-ஐ அடைய முடியவில்லை. இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயலவும்.")
 
     // ---- Fetching
     /** Goes on where it stopped, also after the app was closed in between. Null means the installer is here and has been examined. */

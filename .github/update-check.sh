@@ -12,7 +12,9 @@ tap() { local b; b=$(words | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" 
 version() { adb shell dumpsys package $P | grep -oE "versionCode=[0-9]+" | head -1 | cut -d= -f2; }
 becomes() { for i in $(seq 1 $2); do [ "$(version)" = "$1" ] && { echo "it is $1 after about $((i*3)) s"; return 0; }; sleep 3; done; bad "the version is still $(version), not $1"; return 1; }
 page() { adb shell am start -W -n $P/.MainActivity --es go "$1" >/dev/null; }
-fresh() { adb uninstall $P >/dev/null 2>&1; adb install -g $OLD || exit 1; adb shell am start -W -n $P/.MainActivity >/dev/null; seen "Not now" 40; for i in 1 2 3 4 5; do tap "Not now"; sleep 3; words | grep -q "Not now" || break; done
+# Right after it has started, a phone may not take anything yet.
+put() { for i in $(seq 1 10); do adb install -g "$1" && return 0; sleep 6; done; echo "PROBLEM: the phone takes no app"; exit 1; }
+fresh() { adb uninstall $P >/dev/null 2>&1; put $OLD; adb shell am start -W -n $P/.MainActivity >/dev/null; seen "Not now" 40; for i in 1 2 3 4 5; do tap "Not now"; sleep 3; words | grep -q "Not now" || break; done
   adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'PNR:4512345678,TRN:12635,DOJ:05-01-27,2S,MS-MDU,DP:13:20,A KUMAR+0,D4 42,Fare:220'" -n $P/.MainActivity >/dev/null; seen "This ticket is locked"; }
 kept() { page tickets; seen "Your tickets are locked" 40 && echo "the ticket is still there ($1)"; words | grep -q "Not now" && bad "it greets its owner like a new app ($1)"; pic "kept-$1"; }
 say() { adb shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=" | sort -u; }
@@ -39,5 +41,5 @@ if [ "$API" -ge 31 ]; then becomes 90001 80; date; sleep 12; say | tee $O/told-b
 else for i in $(seq 1 10); do J=$(adb shell dumpsys jobscheduler | grep -oE "JOB #u0a[0-9]+/[0-9]+: [0-9a-f]+ $P" | grep -oE "/[0-9]+" | tr -d / | sort -u); for j in $J; do adb shell cmd jobscheduler run -f $P $j >/dev/null 2>&1; done; sleep 3; done; [ "$(version)" = 90000 ] || bad "Android $API should have asked first"; fi
 kept by-itself
 
-echo "--- uninstalled with the data kept, and installed again"; adb shell cmd package uninstall -k $P || adb shell pm uninstall -k $P; adb install -g "$NEW/railcomet-1.0.90001.apk"; sleep 3; kept reinstalled
+echo "--- uninstalled with the data kept, and installed again"; adb shell cmd package uninstall -k $P || adb shell pm uninstall -k $P; put "$NEW/railcomet-1.0.90001.apk"; sleep 3; kept reinstalled
 adb logcat -d > $O/logcat.txt; grep -E "FATAL EXCEPTION" -A 12 $O/logcat.txt | grep -B2 -A12 "$P" && BAD=1; grep -E " Railcomet" $O/logcat.txt | cut -c1-220 | sort -u -k6 | head -40; grep -oE '"GET [^"]+" [0-9]+' $O/asked.txt | sort | uniq -c; kill $WEB; exit $BAD

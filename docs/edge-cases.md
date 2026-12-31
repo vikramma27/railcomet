@@ -216,6 +216,23 @@ Every situation in the product document has a designed state and a test. Tests e
 | No copy could be made for three days | Said on the backup page and in More | `driveWithTwoPhones` (phone) |
 | No connection, Drive full, signed out, Google does not know the app | Said in words. The older copy and the time it was made stay | `driveInTrouble` (phone) |
 
+## New versions of the app
+
+`updating` in the table is a test in which an older version really updates itself on GitHub's Android phones, versions 10 and 14 (`.github/update-check.sh`).
+
+| Situation | What Railcomet does | Test |
+| --- | --- | --- |
+| A new version is out | Says so once, fetches it on Wi-Fi and installs it over itself. Tickets, alarms and settings stay | `eachVersionIsAnnouncedOnce` (phone), `updating` |
+| The app is open, an alarm rings, a train is followed, or your own train is near or on its way | It waits. By hand it still works, after a word of warning | `neverWhileTheAppIsNeeded` (phone) |
+| Android does not let it install yet, or is older than 12 | One tap is asked for, with the reason | `fetchedByItselfAndWaiting` (phone), `updating` |
+| The line breaks, or the app is closed, during the download | It goes on from the same place | `aBrokenDownloadGoesOnAndAFalseOneIsRefused` (phone) |
+| The file is damaged, signed by a stranger, or another version than it says | Thrown away. Yours stays | `aChangedFileIsRefused`, `aBrokenDownloadGoesOnAndAFalseOneIsRefused` (phone), `updating` |
+| The description points somewhere else | Refused | `anythingElseIsRefused` (rules) |
+| The new version finds the saved data damaged | The encrypted copy from just before the update takes its place, and the owner is told. It is deleted after three days | `aDamagedStoreComesBackFromTheCopy` (phone) |
+| Something in the app is broken | "Install this version again" puts it in place once more; the data stays | `updating` |
+| Uninstalled, and installed again | With "Keep app data" everything is back | `updating` |
+| No internet, or GitHub is down | Said in words, tried again later | `withoutInternet` (phone) |
+
 ## Before a journey
 
 | Situation | What Railcomet does | Test |

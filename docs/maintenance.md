@@ -92,14 +92,19 @@ The key of Nearly There works here too. TomTom's free plan counts 20,000 ways a 
 ## Publishing a new version
 
 1. Change the code and push it. GitHub runs **Build and test**, which includes the tests on a phone.
-2. When it is green, open the **Actions** tab, choose **Release**, then **Run workflow**, and say in a sentence what changed.
-3. It signs the installer, opens it once on GitHub's test phone and puts it on the Releases page. The website's button finds the newest one by itself.
+2. When it is green, open the **Actions** tab, choose **Release**, then **Run workflow**, and say in a sentence what changed. The app shows these words as "What is new"; the second field is for Tamil.
+3. It signs the installer, opens it once on GitHub's test phone and puts it on the Releases page. The website's button finds the newest one by itself, and so does every phone with 1.0.10 or newer: `update.json`, beside the installer, tells the app about it. A push to `main` alone publishes nothing.
+4. A version cannot be taken back from phones that have it. If one is bad, publish a repaired one with the next number.
 
 Android accepts an update only if it has the same signature. The signing key is in GitHub's encrypted secrets, and your own copy is in `setup\signing-backup`. **Copy that folder to a USB stick.** If both are lost, nobody can update the app; you would have to uninstall it and start again from your backup file.
 
 ## Android's rule on unknown developers
 
 Google will ask that every Android app comes from a verified developer. It started in four countries on 30 September 2026 and is planned worldwide in 2027; no date for India was named by 27 December 2026. [Google's page](https://developer.android.com/developer-verification) offers a free account for hobbyists, for up to 50 devices, without an ID. When a phone starts to refuse updates for this reason, make that account and register the app's name, `io.github.vikramma27.railcomet`.
+
+## If this repository becomes private
+
+Phones fetch new versions from `github.com/vikramma27/railcomet/releases`, without a name or a pass. In a private repository that address is closed to them, and they would never hear of a new version again. So give the *code* another name (such as `railcomet-code`) before making it private, and keep a small public repository called `railcomet` with the page and the releases.
 
 ## Timetables
 

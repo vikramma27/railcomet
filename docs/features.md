@@ -81,6 +81,7 @@
 | Every permission from one button, and every refusal explained | `oneButtonAsksForEverything`, `refusalsAreExplained` (phone) |
 | English, Tamil, letters up to 200%, day and night, every page | `LookTest`: names for TalkBack, size of every button, words that do not fit (phone) |
 | Widget | `widgetShowsTheNextTrain` (phone) |
+| Updates itself from GitHub, with every step by hand if you like | `UpdateTest` (phone), and a real update from one version to the next on Android 10 and 14 (`.github/update-check.sh`) |
 | Backup file | `backupBringsEverythingBack` (phone) |
 | Copy in the owner's own Google Drive | `driveBringsEverythingBack`, `driveWithAPasswordOfYourOwn`, `driveInTrouble` (phone, against a pretend Drive). Never tried with a real Google account |
 | Every source says how it is, and why one is resting | `nothingLooksBrokenThatIsNot` (phone) |

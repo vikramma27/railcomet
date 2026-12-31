@@ -7,7 +7,7 @@ import java.time.Instant
 class ReleaseTest {
     private val hash = "ab".repeat(32)
     private fun file(code: String = "10", version: String = "1.0.10", apk: String = "railcomet-1.0.10.apk", size: String = "50000000", sum: String = hash) = """{"code":$code,"version":"$version","apk":"$apk","size":$size,"sha256":"$sum","minSdk":26,"at":"2027-01-04T11:30:00Z","notes":"**New.** See [the page](https://x.y).","later":"unknown"}"""
-    @Test fun aProperDescription() { val r = Releases.read(file())!!; assertEquals(10, r.code); assertEquals(48, r.mb); assertEquals("New. See the page.", r.words) }
+    @Test fun aProperDescription() { val r = Releases.read(file())!!; assertEquals(10, r.code); assertEquals(48, r.mb); assertEquals("New. See the page.", r.words); assertNotNull(Releases.read(file("90001", "1.0.90001", "railcomet-1.0.90001.apk"))) }
     @Test fun anythingElseIsRefused() {
         for (bad in listOf("", "<html>", "{}", file(apk = "../other.apk"), file(apk = "https://bad.example/railcomet-1.0.10.apk"), file(apk = "railcomet-1.0.11.apk"), file(version = "1.0.10/../../x", apk = "railcomet-1.0.10/../../x.apk"), file(sum = "abc"), file(size = "12"), file(size = "900000000000"), file(code = "0"), file(code = "\"x\""))) assertNull(bad, Releases.read(bad))
     }
