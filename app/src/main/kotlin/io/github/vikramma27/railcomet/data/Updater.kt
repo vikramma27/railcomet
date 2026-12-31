@@ -57,7 +57,7 @@ object Updater {
     val there get() = base.isNotEmpty()
     val state = MutableStateFlow(State(Step.IDLE))
     private val lock = Mutex(); private var job: Job? = null
-    private const val LOOK = 6; private const val TRIES = 2
+    private const val LOOK = 6; private const val TRIES = 2; private const val MOST = 12
     /** From Android 12 on an app may replace itself without a question, once its owner has allowed it to install apps at all. */
     fun allowed(c: Context) = c.packageManager.canRequestPackageInstalls()
     fun silent(c: Context) = Build.VERSION.SDK_INT >= 31 && allowed(c)
@@ -95,18 +95,19 @@ object Updater {
         val to = file(c, r); val part = File(to.path + ".part"); dir(c).listFiles()?.filter { it != to && it != part }?.forEach { it.delete() }
         if (here(c, r)) return@withContext examine(c, to, r)?.also { to.delete() }
         if (Notify.room(c) < (r.size - part.length()) + r.size + 40_000_000) return@withContext t("There is not enough free space. ${2 * r.mb + 40} MB are needed for a moment.", "போதிய இடம் இல்லை. சிறிது நேரத்திற்கு ${2 * r.mb + 40} MB தேவை.")
-        var bad = 0
+        var bad = 0; var asked = 0
         while (part.length() < r.size) {
             state.value = State(Step.LOADING, r, part.length()); val had = part.length()
             try {
                 val k = open("$base/download/v${r.version}/${r.apk}", had)
                 try {
                     val code = k.responseCode; if (code != 200 && code != 206) { if (code == 416) part.delete(); throw IOException("answer $code") }
-                    FileOutputStream(part, code == 206).use { o -> k.inputStream.use { i -> val b = ByteArray(65_536); var n = if (code == 206) had else 0L; var said = n; while (true) { coroutineContext.ensureActive(); val x = i.read(b); if (x < 0) break; n += x; if (n > r.size) throw IOException("too long"); o.write(b, 0, x); if (n - said > 400_000) { said = n; state.value = State(Step.LOADING, r, n) } }; o.fd.sync() } }
+                    FileOutputStream(part, code == 206).use { o -> k.inputStream.use { i -> val b = ByteArray(65_536); var n = if (code == 206) had else 0L; var said = n; while (true) { coroutineContext.ensureActive(); val x = i.read(b); if (x < 0) break; n += x; if (n > r.size) throw IOException("too long"); o.write(b, 0, x); if (n - said > 400_000) { said = n; state.value = State(Step.LOADING, r, n) } }; o.fd.sync(); if (n < r.size) throw IOException("too short") } }
                 } finally { k.disconnect() }
             } catch (e: IOException) {
                 if (e.message == "too long") { part.delete(); return@withContext broken() }; if (Repo.noRoom(e)) return@withContext Repo.trouble(e)
-                if (part.length() > had) bad = 0; if (++bad >= 4) return@withContext t("The download stopped. It goes on from the same place next time.", "பதிவிறக்கம் நின்றது. அடுத்த முறை அதே இடத்திலிருந்து தொடரும்."); delay(1500L * bad)
+                // What arrived counts as progress, but not for ever: a file that is shorter than it is said to be would be fetched again and again.
+                if (part.length() > had) bad = 0; if (++bad >= 4 || ++asked >= MOST) return@withContext t("The download stopped. It goes on from the same place next time.", "பதிவிறக்கம் நின்றது. அடுத்த முறை அதே இடத்திலிருந்து தொடரும்."); delay(1500L * bad)
             }
         }
         // A file that is wrong twice is not fetched a third time without a tap.
@@ -175,7 +176,8 @@ object Updater {
     /** Everything after one tap: look, fetch, install. [again] puts the version that is here in place once more. */
     fun go(c: Context, again: Boolean = false) { if (job?.isActive == true) return; job = Repo.scope.launch { try { lock.withLock {
         val r = if (again) { state.value = State(Step.LOOKING); try { describe("$base/download/v${BuildConfig.VERSION_NAME}/update.json")?.takeIf { it.code == BuildConfig.VERSION_CODE } } catch (e: IOException) { state.value = State(Step.FAILED, say = offline(e)); return@launch } ?: run { state.value = State(Step.FAILED, say = t("This version is not on GitHub any more.", "இந்தப் பதிப்பு இப்போது GitHub-இல் இல்லை.")); return@launch } }
-            else state.value.of?.takeIf { it.code > BuildConfig.VERSION_CODE } ?: Repo.memory.value.found ?: find(c).of ?: return@launch
+            // After a failure the description may be the reason, so it is read anew.
+            else if (state.value.step == Step.FAILED) find(c).of ?: return@launch else state.value.of?.takeIf { it.code > BuildConfig.VERSION_CODE } ?: Repo.memory.value.found ?: find(c).of ?: return@launch
         // Should the phone close the app during the download, this goes on with it.
         if (!again) plan(c, false, true); state.value = State(Step.LOADING, r, File(file(c, r).path + ".part").length()); load(c, r)?.let { state.value = State(Step.FAILED, r, say = it); if (!again) WorkManager.getInstance(c).cancelUniqueWork("update"); return@launch }; if (!again) WorkManager.getInstance(c).cancelUniqueWork("update")
         if (allowed(c) && RingService.ringing.value == null) install(c, r) else state.value = State(Step.READY, r) } } catch (e: CancellationException) { state.value = State(Step.IDLE); recall(c); throw e } } }

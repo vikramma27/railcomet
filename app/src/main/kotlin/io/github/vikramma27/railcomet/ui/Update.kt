@@ -68,7 +68,7 @@ import railcomet.core.*
     // Whoever dismisses Android's question by leaving never answers it. The button must come back.
     LaunchedEffect(s.step) { if (s.step == Step.INSTALLING) { delay(120_000); Updater.waited() } }
 }
-@Composable private fun Stopped(v: String, word: String, m: Modifier) = Column(m, horizontalAlignment = Alignment.CenterHorizontally) { Txt(v, size = 20f, w = 700, align = TextAlign.Center); Dim(word) }
+@Composable private fun Stopped(v: String, word: String, m: Modifier) = Column(m, horizontalAlignment = Alignment.CenterHorizontally) { Txt(v, size = 20f, w = 700, align = TextAlign.Center); Txt(word, size = 15f, c = LocalPal.current.dim, align = TextAlign.Center) }
 
 /** The way from the version that is here to the new one, as a line with a train on it. It moves as much as has really arrived. */
 @Composable private fun Journey(part: Float, wait: Boolean, two: Boolean, m: Modifier) { val p = LocalPal.current; val still = LocalStill.current

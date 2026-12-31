@@ -8,6 +8,8 @@ A personal Android app that warns its owner about train cancellations, delays, c
 - No accounts, analytics or advertising. Tickets, ID copies and the watchlist stay encrypted on the phone.
 - It thinks ahead of every ticket: the right station, when to leave, what to take, and what to do when the train is late, cancelled or missed.
 - Install it and open it. The app finds its server by itself; nobody sets anything up.
+- It updates itself from the releases here, from 1.0.10 on. Every file is checked, tickets and settings stay, and it never installs during a journey.
+- It shows how many free checks are left for each kind of question, and when they refill.
 - API keys live only as secrets on the owner's own server, never in this repository or the APK.
 - Everything runs on free plans with no billable account.
 

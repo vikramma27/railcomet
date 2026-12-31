@@ -21,7 +21,7 @@ class UpdateTest : Phone() {
 
     @Test fun nothingNew() { Fake.release = release(mine); open(); go(P.UPDATE); see("Railcomet is up to date", BuildConfig.VERSION_NAME, "Look again"); shot("update-none"); Fake.release = null; tap("Look again"); until("an answer") { Updater.state.value.step == Step.LATEST }; see("Railcomet is up to date") }
     @Test fun aNewVersionIsShown() {
-        Fake.release = release(); open(); go(P.MORE); find("1.0.99 is here"); tap("Updates"); until("the page") { Nav.page.p == P.UPDATE }; see("Railcomet 1.0.99 is here", "Update now, ${release().mb} MB", "Android wants to know once"); shot("update-new"); find("A made-up novelty. It does nothing."); find("Install them"); find("Install this version again"); shot("update-new-end")
+        Fake.release = release(); open(); go(P.MORE); find("1.0.99 is here"); find("About Railcomet"); tap("Updates"); until("the page") { Nav.page.p == P.UPDATE }; see("Railcomet 1.0.99 is here", "Update now, ${release().mb} MB", "Android wants to know once"); shot("update-new"); find("A made-up novelty. It does nothing."); find("Install them"); find("Install this version again"); shot("update-new-end")
     }
     @Test fun eachVersionIsAnnouncedOnce() {
         Fake.release = release(); wait { Updater.look(ctx) }; assertEquals("Railcomet 1.0.99 is here", title(Notify.UPDATE)); nm.cancel(Notify.UPDATE); val n = Fake.asked.count { it.endsWith("update.json") }
@@ -34,6 +34,8 @@ class UpdateTest : Phone() {
         Fake.release = release(); Fake.snap = own.length() / 2; open(); go(P.UPDATE); see("Railcomet 1.0.99 is here"); tap("Update now, ${release().mb} MB"); until("the end of it", 120) { Updater.state.value.step == Step.FAILED }; see("This file is not a genuine Railcomet"); shot("update-false")
         assertEquals("${Fake.ranges}", 2, Fake.ranges.size); assertEquals(0L, Fake.ranges[0]); assertTrue("it starts again from ${Fake.ranges[1]}", Fake.ranges[1] in 1..own.length() / 2 + 65_536); assertTrue("thrown away: ${dir.list()?.toList()}", dir.listFiles().orEmpty().isEmpty())
     }
+    /** A file that ends too early must not be fetched for ever: that would eat up somebody's mobile data. */
+    @Test fun aShortFileIsGivenUp() { val f = File(ctx.cacheDir, "short.apk").apply { writeBytes(ByteArray(300_000)) }; Fake.installer = f; Fake.release = release(); try { open(); go(P.UPDATE); see("Railcomet 1.0.99 is here"); tap("Update now, ${release().mb} MB"); until("it gives up", 60) { Updater.state.value.step == Step.FAILED }; see("The download stopped"); val n = Fake.ranges.size; assertTrue("$n times", n in 2..12); Thread.sleep(3000); assertEquals("and it stays so", n, Fake.ranges.size) } finally { f.delete() } }
     @Test fun aChangedFileIsRefused() { val r = release(sum = "ab".repeat(32)); assertEquals("The file did not arrive whole, so it was thrown away. Try again.", Updater.examine(ctx, own, r)); assertNull("this very version is genuine", Updater.examine(ctx, own, release(mine, BuildConfig.VERSION_NAME))) }
     @Test fun withoutInternet() { Updater.base = "http://127.0.0.1:1/releases"; open(); go(P.UPDATE); see("Could not look for a new version", "GitHub could not be reached", "Look again"); shot("update-offline") }
     /** Fetched in the background. This phone has not allowed the installation, so one tap is asked for, once. */

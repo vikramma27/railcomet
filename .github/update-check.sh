@@ -23,7 +23,7 @@ adb shell cmd notification allow_listener x/x >/dev/null 2>&1; adb logcat -c
 
 echo "--- a false installer"; cp $W/download/v1.0.90000/update.json $W/latest/download/; fresh; born=$(adb shell dumpsys package $P | grep -m1 firstInstallTime | tr -d '\r'); page update; seen "Railcomet is up to date"; pic 1-none
 offer web/false; tap "Look again"; seen "Railcomet 1.0.90001 is here"; tap "Update now, [0-9]+ MB"; seen "not a genuine Railcomet" 60; pic 2-false; [ "$(version)" = 90000 ] || bad "a false installer got in"
-echo "--- by hand"; offer real; tap "Look again" || { page more; page update; }; sleep 2; seen "Update now"; tap "Update now, [0-9]+ MB"; seen "ready to install" 60; pic 3-ready; tap "Allow and install"; sleep 4; pic 4-settings
+echo "--- by hand"; offer real; seen "Update now"; tap "Update now, [0-9]+ MB"; seen "ready to install" 60; pic 3-ready; tap "Allow and install"; sleep 4; pic 4-settings
 tap "Allow from this source" || tap "Allow from this source.*" || bad "the switch of the phone was not found"; sleep 2; adb shell input keyevent BACK; sleep 3
 # Android 10 shows its own question. From Android 12 on there is none.
 if [ "$API" -lt 31 ]; then for i in $(seq 1 20); do pic 5-question; tap "(INSTALL|Install|UPDATE|Update)" && break; sleep 2; done; fi
@@ -42,4 +42,4 @@ else for i in $(seq 1 10); do J=$(adb shell dumpsys jobscheduler | grep -oE "JOB
 kept by-itself
 
 echo "--- uninstalled with the data kept, and installed again"; adb shell cmd package uninstall -k $P || adb shell pm uninstall -k $P; put "$NEW/railcomet-1.0.90001.apk"; sleep 3; kept reinstalled
-adb logcat -d > $O/logcat.txt; grep -E "FATAL EXCEPTION" -A 12 $O/logcat.txt | grep -B2 -A12 "$P" && BAD=1; grep -E " Railcomet" $O/logcat.txt | cut -c1-220 | sort -u -k6 | head -40; grep -oE '"GET [^"]+" [0-9]+' $O/asked.txt | sort | uniq -c; kill $WEB; exit $BAD
+adb logcat -d > $O/logcat.txt; grep -E "FATAL EXCEPTION" -A 12 $O/logcat.txt | grep -B2 -A12 "$P" && BAD=1; grep -E " Railcomet" $O/logcat.txt | cut -c1-220 | sort -u -k6 | head -40; grep -oE '"GET [^"]+" [0-9]+' $O/asked.txt | sort | uniq -c; n=$(grep -c "GET .*\.apk" $O/asked.txt); [ "$n" -le 12 ] || { echo "PROBLEM: the installer was fetched $n times"; BAD=1; }; kill $WEB; exit $BAD

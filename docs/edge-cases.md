@@ -226,6 +226,7 @@ Every situation in the product document has a designed state and a test. Tests e
 | The app is open, an alarm rings, a train is followed, or your own train is near or on its way | It waits. By hand it still works, after a word of warning | `neverWhileTheAppIsNeeded` (phone) |
 | Android does not let it install yet, or is older than 12 | One tap is asked for, with the reason | `fetchedByItselfAndWaiting` (phone), `updating` |
 | The line breaks, or the app is closed, during the download | It goes on from the same place | `aBrokenDownloadGoesOnAndAFalseOneIsRefused` (phone) |
+| The file is shorter than it is said to be | Given up after a few tries, so it never eats up mobile data | `aShortFileIsGivenUp` (phone), `updating` |
 | The file is damaged, signed by a stranger, or another version than it says | Thrown away. Yours stays | `aChangedFileIsRefused`, `aBrokenDownloadGoesOnAndAFalseOneIsRefused` (phone), `updating` |
 | The description points somewhere else | Refused | `anythingElseIsRefused` (rules) |
 | The new version finds the saved data damaged | The encrypted copy from just before the update takes its place, and the owner is told. It is deleted after three days | `aDamagedStoreComesBackFromTheCopy` (phone) |
