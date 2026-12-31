@@ -75,6 +75,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import railcomet.core.*
@@ -139,8 +140,9 @@ private fun whole(r: Room, edge: Float, px: Float): Float { val k = r.parts.firs
     val page = Nav.page; var shown by remember { mutableStateOf(page) }; val holder = rememberSaveableStateHolder(); val D = LocalDensity.current; var focus by remember { mutableStateOf<String?>(null) }; val scope = rememberCoroutineScope(); val panel = remember { Panel(scope) }; val f = feel()
     val fade = remember { Animatable(1f) }; val dip = remember { Animatable(0f) }; val slide = remember { Animatable(0f) }; var fresh by remember { mutableStateOf(false) }; val lasts = remember { HashMap<P, Float>() }; val here = remember { arrayOfNulls<Room>(1) }
     val held = androidx.compose.ui.platform.LocalFocusManager.current; val view = androidx.compose.ui.platform.LocalView.current
-    // A keyboard that is still opening ignores being closed, so it is asked again, unless someone has tapped a new field by then.
-    LaunchedEffect(shown) { if (shown.p != P.SEARCH) { held.clearFocus(true); val m = view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java); for (wait in listOf(0L, 300L, 700L, 1500L, 2000L)) { delay(wait); if (!m.isAcceptingText) m.hideSoftInputFromWindow(view.windowToken, 0) } } }
+    // A keyboard that is still opening ignores being closed, and on a slow phone it may open long after its page has gone. So it is closed whenever it is there without a field to write in.
+    val ime = WindowInsets.ime
+    LaunchedEffect(shown) { if (shown.p != P.SEARCH) { held.clearFocus(true); val m = view.context.getSystemService(android.view.inputmethod.InputMethodManager::class.java); fun close() { if (!m.isAcceptingText) m.hideSoftInputFromWindow(view.windowToken, 0) }; launch { for (wait in listOf(0L, 300L, 700L, 1500L, 2000L)) { delay(wait); close() } }; snapshotFlow { ime.getBottom(D) > 0 }.collectLatest { up -> while (up) { close(); delay(400) } } } }
     // From one page to the next. The old page fades, the new one lays itself out, and only then the panel moves, once. It dips a little between depths and while the camera flies through the clouds, so that what it says stays readable.
     LaunchedEffect(page) {
         stage?.zoom(0f); if (shown == page || still) { val new = shown != page; shown = page; fresh = false; fade.snapTo(1f); dip.snapTo(0f); slide.snapTo(0f); if (new) { panel.held = false; withFrameNanos { }; panel.held = false }; return@LaunchedEffect }

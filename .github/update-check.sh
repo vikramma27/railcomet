@@ -2,6 +2,9 @@
 # The older version updates itself to the newer one on GitHub's Android phone: first a false installer, then the real one by hand, then by itself. The ticket must be there every time.
 set -u
 P=io.github.vikramma27.railcomet; O=update-out; W=web/releases; mkdir -p $O "$W/latest/download"; BAD=0; API=$(adb shell getprop ro.build.version.sdk | tr -d '\r'); OLD=$W/download/v1.0.90000/railcomet-1.0.90000.apk; NEW=$W/download/v1.0.90001
+# Now and then this Android starts without its memory setting and gives every app 16 MB, which no real phone does. Then Android itself is started once more with the right one.
+h=$(adb shell getprop dalvik.vm.heapsize | tr -d '\r'); echo "memory for an app: ${h:-not set}"
+case "$h" in ""|?m|??m) adb root; adb wait-for-device; adb shell "setprop dalvik.vm.heapsize 512m; setprop dalvik.vm.heapgrowthlimit 192m; setprop sys.boot_completed 0; stop; start"; for i in $(seq 1 90); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done; sleep 15; adb unroot; sleep 3; adb wait-for-device; adb shell input keyevent 82; echo "memory for an app: $(adb shell getprop dalvik.vm.heapsize)";; esac
 mv $NEW real; mkdir $NEW; (cd web && exec python3 -m http.server 8099 --bind 127.0.0.1) > $O/asked.txt 2>&1 & WEB=$!
 adb reverse tcp:8099 tcp:8099; adb shell settings put global hide_error_dialogs 1
 # Three-dimensional pictures that move bring this phone down to one picture a second. How they look is tested elsewhere.
@@ -18,7 +21,9 @@ page() { adb shell am start -W -n $P/.MainActivity --es go "$1" >/dev/null; }
 put() { for i in $(seq 1 10); do adb install -g "$1" && return 0; sleep 6; done; echo "PROBLEM: the phone takes no app"; exit 1; }
 fresh() { adb uninstall $P >/dev/null 2>&1; put $OLD; adb shell am start -W -n $P/.MainActivity >/dev/null; seen "Not now" 40; for i in 1 2 3 4 5; do tap "Not now"; sleep 3; words | grep -q "Not now" || break; done
   adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'PNR:4512345678,TRN:12635,DOJ:05-01-27,2S,MS-MDU,DP:13:20,A KUMAR+0,D4 42,Fare:220'" -n $P/.MainActivity >/dev/null; seen "This ticket is locked"; }
-kept() { page tickets; seen "Your tickets are locked" 40 && echo "the ticket is still there ($1)"; words | grep -q "Not now" && bad "it greets its owner like a new app ($1)"; pic "kept-$1"; }
+# Right after an installation Android works through the new app. An owner opens it some moments later.
+calm() { for i in $(seq 1 20); do adb shell cat /proc/loadavg | awk '{exit !($1<6)}' && break; sleep 3; done; }
+kept() { calm; page tickets; seen "Your tickets are locked" 40 && echo "the ticket is still there ($1)"; words | grep -q "Not now" && bad "it greets its owner like a new app ($1)"; pic "kept-$1"; }
 say() { adb shell dumpsys notification --noredact | tr -d '\r' | grep -E "android.title=" | sort -u; }
 offer() { rm -rf "$NEW"; cp -r "$1" "$NEW"; cp "$1/update.json" "$W/latest/download/update.json"; }
 adb shell cmd notification allow_listener x/x >/dev/null 2>&1; adb logcat -c
@@ -44,4 +49,4 @@ else for i in $(seq 1 10); do J=$(adb shell dumpsys jobscheduler | grep -oE "JOB
 kept by-itself
 
 echo "--- uninstalled with the data kept, and installed again"; adb shell cmd package uninstall -k $P || adb shell pm uninstall -k $P; put "$NEW/railcomet-1.0.90001.apk"; sleep 3; kept reinstalled
-adb logcat -d > $O/logcat.txt; grep -E "FATAL EXCEPTION" -A 12 $O/logcat.txt | grep -B2 -A12 "$P" && BAD=1; grep -E " Railcomet" $O/logcat.txt | cut -c1-220 | sort -u -k6 | head -40; grep -oE '"GET [^"]+" [0-9]+' $O/asked.txt | sort | uniq -c; n=$(grep -c "GET .*\.apk" $O/asked.txt); [ "$n" -le 12 ] || { echo "PROBLEM: the installer was fetched $n times"; BAD=1; }; kill $WEB; exit $BAD
+adb logcat -d > $O/logcat.txt; grep -E "FATAL EXCEPTION" -A 12 $O/logcat.txt | grep -B2 -A12 "$P" && BAD=1; grep -E " Railcomet" $O/logcat.txt | cut -c1-220 | sort -u -k6 | head -40; grep -oE '"GET [^"]+" [0-9]+' $O/asked.txt | sort | uniq -c; n=$(grep -c "GET .*\.apk" $O/asked.txt); [ "$n" -le 12 ] || { echo "PROBLEM: the installer was fetched $n times"; BAD=1; }; n=$(grep -c "ANR in $P" $O/logcat.txt); [ "$n" = 0 ] || { echo "PROBLEM: it stood still $n times"; BAD=1; }; kill $WEB; exit $BAD

@@ -224,12 +224,14 @@ internal class MapScene(private val ctx: Context, net: Network) {
     @android.annotation.SuppressLint("HalfFloat")
     private fun textures() {
         if (mapGen != Ctx.gen) {
-            glGenTextures(2, maps, 0); val b = ctx.assets.open("scene/map.bin").use { it.readBytes() }; var o = 0; val small = ShortArray(256) { Half.toHalf(it / 255f) }
-            for ((i, n) in intArrayOf(1024, 512).withIndex()) {
-                val q = n * n; val out = ByteBuffer.allocateDirect(q * 8).order(ByteOrder.nativeOrder()); val s = out.asShortBuffer(); val row = ShortArray(n * 4); val h = o; val l = o + q * 2; val t = l + q; val f = t + q
-                for (j in 0 until n) { for (k in 0 until n) { val a = j * n + k; val v = (b[h + a * 2].toInt() and 255) or ((b[h + a * 2 + 1].toInt() and 255) shl 8); row[k * 4] = if (v == 0) 0 else Half.toHalf(v / 32768f); row[k * 4 + 1] = small[b[l + a].toInt() and 255]; row[k * 4 + 2] = small[b[t + a].toInt() and 255]; row[k * 4 + 3] = small[b[f + a].toInt() and 255] }; s.put(row) }
-                o += q * 5; glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, maps[i]); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, n, n, 0, GL_RGBA, GL_HALF_FLOAT, out); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
-            }
+            glGenTextures(2, maps, 0); val file = java.io.DataInputStream(ctx.assets.open("scene/map.bin")); val small = ShortArray(256) { Half.toHalf(it / 255f) }
+            // One map after the other, and each handed over in strips, so that a phone with little memory can hold it too.
+            file.use { for ((i, n) in intArrayOf(1024, 512).withIndex()) {
+                val q = n * n; val b = ByteArray(q * 5).also { file.readFully(it) }; val strip = 64; val out = ByteBuffer.allocateDirect(n * strip * 8).order(ByteOrder.nativeOrder()); val s = out.asShortBuffer(); val row = ShortArray(n * 4); val h = 0; val l = q * 2; val t = l + q; val f = t + q
+                glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, maps[i]); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, n, n, 0, GL_RGBA, GL_HALF_FLOAT, null)
+                for (j in 0 until n) { for (k in 0 until n) { val a = j * n + k; val v = (b[h + a * 2].toInt() and 255) or ((b[h + a * 2 + 1].toInt() and 255) shl 8); row[k * 4] = if (v == 0) 0 else Half.toHalf(v / 32768f); row[k * 4 + 1] = small[b[l + a].toInt() and 255]; row[k * 4 + 2] = small[b[t + a].toInt() and 255]; row[k * 4 + 3] = small[b[f + a].toInt() and 255] }; s.put(row); if ((j + 1) % strip == 0) { s.clear(); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, j + 1 - strip, n, strip, GL_RGBA, GL_HALF_FLOAT, out) } }
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+            } }
             mapGen = Ctx.gen
         }
         for (i in 0..1) { glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, maps[i]) }

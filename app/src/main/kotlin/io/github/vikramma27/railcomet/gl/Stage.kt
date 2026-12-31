@@ -104,6 +104,8 @@ class Stage(ctx: Context, net: Network, font: Typeface, private val still: Boole
     @SuppressLint("ViewConstructor")
     private inner class Surface(c: Context) : GLSurfaceView(c), GLSurfaceView.Renderer {
         var live = false; private var last = 0L; private var pw = 1; private var ph = 1; private var slow = 0; private var saver = false; private var asked = 0L
+        /** Android holds the whole app until the first picture is there. So an empty one goes first, and the map, which takes longest right after an update, is made ready behind it. */
+        @Volatile private var warm = false
         init {
             setEGLContextClientVersion(3); setEGLConfigChooser { egl, d -> pick(egl, d) }; preserveEGLContextOnPause = true; setRenderer(this); renderMode = RENDERMODE_WHEN_DIRTY
         }
@@ -116,11 +118,11 @@ class Stage(ctx: Context, net: Network, font: Typeface, private val still: Boole
         override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) { super.onSizeChanged(w, h, ow, oh); resize(w, h) }
         private fun resize(w: Int, h: Int) { if (w == 0 || h == 0) return; val s = min(1f, 2.6f * scale / density); holder.setFixedSize(max(2, (w * s).toInt()), max(2, (h * s).toInt())) }
         override fun onSurfaceCreated(gl: GL10?, c: EGLConfig?) {
-            Ctx.gen++; val name = glGetString(GL_RENDERER) ?: ""; Log.i("Railcomet", "graphics: $name"); if (Regex("(?i)swiftshader|llvmpipe|software").containsMatchIn(name)) { scale = .45f; post { resize(width, height) } }
+            Ctx.gen++; warm = false; val name = glGetString(GL_RENDERER) ?: ""; Log.i("Railcomet", "graphics: $name"); if (Regex("(?i)swiftshader|llvmpipe|software").containsMatchIn(name)) { scale = .45f; post { resize(width, height) } }; postDelayed({ warm = true; requestRender() }, if (scale < .5f) 250 else 0)
         }
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { pw = w; ph = h; map.W = this@Stage.width / density; map.H = this@Stage.height / density; map.dpr = w / max(1f, map.W); glViewport(0, 0, w, h) }
         override fun onDrawFrame(gl: GL10?) {
-            if (failed != null) { glClearColor(.03f, .05f, .09f, 1f); glClear(GL_COLOR_BUFFER_BIT); return }
+            if (failed != null || !warm) { glClearColor(.03f, .05f, .09f, 1f); glClear(GL_COLOR_BUFFER_BIT); return }
             try {
                 val now = System.nanoTime(); val real = if (last == 0L) .016f else (now - last) / 1e9f; last = now
                 while (true) (jobs.poll() ?: break)()
