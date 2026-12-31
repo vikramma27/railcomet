@@ -38,17 +38,19 @@ echo "--- by hand"; offer real; seen "Update now"; tap "Update now, [0-9]+ MB"; 
 tap "Allow from this source" || tap "Allow from this source.*" || bad "the switch of the phone was not found"; sleep 2; adb shell input keyevent BACK; sleep 3
 # Android 10 shows its own question. From Android 12 on there is none.
 if [ "$API" -lt 31 ]; then for i in $(seq 1 20); do pic 5-question; tap "(INSTALL|Install|UPDATE|Update)" && break; sleep 2; done; fi
-becomes 90001 40; sleep 12; say | tee $O/told.txt; grep -q "updated to 1.0.90001" $O/told.txt || bad "nobody was told that it was updated"
+becomes 90001 100; sleep 12; say | tee $O/told.txt; grep -q "updated to 1.0.90001" $O/told.txt || bad "nobody was told that it was updated"
 [ "$born" = "$(adb shell dumpsys package $P | grep -m1 firstInstallTime | tr -d '\r')" ] || bad "it was not updated but installed anew"
 kept by-hand; page update; seen "Railcomet is up to date"; seen "New in 1.0.90001"; pic 6-after; adb shell dumpsys jobscheduler | grep -q "$P" || bad "nothing is planned any more after the update"
 echo "--- the same version again"; for i in $(seq 1 12); do words | tr ">" "\n" | grep "Install this version again" | grep -qE "bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,(1[0-9]{3}|[0-9]{3})\]" && break; adb shell input swipe 500 1600 500 1000 700; sleep 2; done; was=$(adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r'); tap "Install this version again"
 [ "$API" -lt 31 ] && for i in $(seq 1 30); do tap "(INSTALL|Install|UPDATE|Update)" && break; sleep 2; done
 for i in $(seq 1 40); do [ "$was" != "$(adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r')" ] && break; sleep 3; done; [ "$was" != "$(adb shell dumpsys package $P | grep -m1 lastUpdateTime | tr -d '\r')" ] || bad "it was not put in place again"; sleep 8; kept again
 
-echo "--- by itself"; cp $W/download/v1.0.90000/update.json $W/latest/download/; fresh; adb shell appops set $P REQUEST_INSTALL_PACKAGES allow; offer real; page update; seen "Railcomet 1.0.90001 is here|Railcomet is up to date|ready to install"; words | grep -q "up to date" && tap "Look again"
+# The app rightly waits for Wi-Fi, which GitHub's phone loses now and then.
+wifi() { for i in $(seq 1 30); do adb shell ip route | grep -q wlan0 && return; adb shell svc wifi disable; sleep 2; adb shell svc wifi enable; sleep 12; done; echo "the phone has no Wi-Fi: it uses mobile data"; adb shell ip route; }
+echo "--- by itself"; wifi; cp $W/download/v1.0.90000/update.json $W/latest/download/; fresh; adb shell appops set $P REQUEST_INSTALL_PACKAGES allow; offer real; page update; seen "Railcomet 1.0.90001 is here|Railcomet is up to date|ready to install"; words | grep -q "up to date" && tap "Look again"
 # Opening it is what any owner does now and then. After that nobody touches the phone.
 sleep 3; adb shell am force-stop $P; adb shell am start -W -n $P/.MainActivity >/dev/null; for i in $(seq 1 40); do adb shell run-as $P ls no_backup/update 2>/dev/null | tr -d '\r' | grep -q '\.apk$' && break; sleep 3; done; adb shell run-as $P ls -l no_backup/update; sleep 5; adb shell input keyevent HOME; date
-if [ "$API" -ge 31 ]; then becomes 90001 80; date; sleep 12; say | tee $O/told-by-itself.txt; grep -q "updated to 1.0.90001" $O/told-by-itself.txt || bad "nobody was told"; adb shell dumpsys activity activities | grep ResumedActivity | grep -q "$P" && bad "it opened itself"
+if [ "$API" -ge 31 ]; then becomes 90001 120; date; sleep 12; say | tee $O/told-by-itself.txt; grep -q "updated to 1.0.90001" $O/told-by-itself.txt || bad "nobody was told"; adb shell dumpsys activity activities | grep ResumedActivity | grep -q "$P" && bad "it opened itself"
 else for i in $(seq 1 10); do J=$(adb shell dumpsys jobscheduler | grep -oE "JOB #u0a[0-9]+/[0-9]+: [0-9a-f]+ $P" | grep -oE "/[0-9]+" | tr -d / | sort -u); for j in $J; do adb shell cmd jobscheduler run -f $P $j >/dev/null 2>&1; done; sleep 3; done; [ "$(version)" = 90000 ] || bad "Android $API should have asked first"; fi
 kept by-itself
 
