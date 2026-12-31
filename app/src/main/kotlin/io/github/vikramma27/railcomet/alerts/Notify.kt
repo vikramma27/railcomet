@@ -27,8 +27,8 @@ import java.time.Instant
 
 /** Every notification the app shows, and every reason one might not get through. */
 object Notify {
-    const val URGENT = "urgent"; const val LATE = "late"; /** Special trains have a sound and a look of their own. */ const val NEWS = "special"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"; const val AHEAD = "ahead"; const val GO = "go"; const val FULL = "full"
-    private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13; const val STILL = 15; const val REFILL = 16; private const val NOTED = 18
+    const val URGENT = "urgent"; const val LATE = "late"; /** Special trains have a sound and a look of their own. */ const val NEWS = "special"; const val TRIP = "trip"; const val ALARM = "alarm"; const val CARE = "care"; const val HUSH = "hush"; const val AHEAD = "ahead"; const val GO = "go"; const val FULL = "full"; const val VERSION = "version"
+    private const val GROUP = "alerts"; const val SUMMARY = 7; const val TEST = 8; const val HEALTH = 9; const val TRIP_ID = 11; const val ALARM_ID = 12; const val START_ID = 13; const val STILL = 15; const val REFILL = 16; const val UPDATE = 17; private const val BACK = 19; private const val NOTED = 18
     /** The same rhythm as wheels over the joints of a track. */
     private val WHEELS = longArrayOf(0, 70, 60, 70, 260, 70, 60, 70, 260, 70, 60, 240)
 
@@ -44,6 +44,7 @@ object Notify {
             NotificationChannel(AHEAD, t("Reminders before a journey", "பயணத்துக்கு முன் நினைவூட்டல்கள்"), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(HUSH, t("Quiet hours", "அமைதி நேரம்"), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(FULL, t("Free checks are full again", "இலவசச் சோதனைகள் மீண்டும் நிரம்பின"), NotificationManager.IMPORTANCE_LOW),
+            NotificationChannel(VERSION, t("New versions of Railcomet", "Railcomet புதிய பதிப்புகள்"), NotificationManager.IMPORTANCE_DEFAULT),
             NotificationChannel(TRIP, t("Journey in progress", "நடப்புப் பயணம்"), NotificationManager.IMPORTANCE_LOW),
             NotificationChannel(ALARM, t("Wake-up alarm", "எழுப்பும் அலாரம்"), NotificationManager.IMPORTANCE_HIGH).apply { setBypassDnd(true); setSound(null, none); lockscreenVisibility = Notification.VISIBILITY_PUBLIC },
             NotificationChannel(CARE, t("App needs attention", "கவனம் தேவை"), NotificationManager.IMPORTANCE_DEFAULT)))
@@ -98,6 +99,12 @@ object Notify {
     /** The server has been silent for long, or is back. Whoever relies on alerts must know that none can come; nobody has to be woken for it. */
     fun pulse(c: Context, say: Watchman.Say, p: Pulse) { if (say == Watchman.Say.NOTHING) return; val down = say == Watchman.Say.DOWN; val (title, text) = if (down) Watchman.title() to Watchman.words(p) else Watchman.back()
         post(c, STILL, base(c, if (down && !Ahead.asleep(Repo.now(), Repo.settings.value.quiet)) CARE else HUSH).setContentTitle(title).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "checks")).setAutoCancel(!down).setTimeoutAfter(if (down) 0 else 6 * 3_600_000L).build()) }
+    /** A new version is there, or is already here and waits for one tap. */
+    fun update(c: Context, r: Release, ready: Boolean): Boolean { val text = if (ready) t("Tap to install it. Your tickets and settings stay.", "நிறுவத் தட்டவும். உங்கள் டிக்கெட்டுகளும் அமைப்புகளும் அப்படியே இருக்கும்.") else t("Tap to see what is new and to install it, ${r.mb} MB.", "புதியதைப் பார்த்து நிறுவத் தட்டவும், ${r.mb} MB."); return post(c, UPDATE, base(c, VERSION).setSilent(Ahead.asleep(Repo.now(), Repo.settings.value.quiet)).setContentTitle(t("Railcomet ${r.version} is here", "Railcomet ${r.version} வந்துள்ளது")).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "update")).setAutoCancel(true).build()) }
+    /** It has been put in place. Without a sound, because that often happens at night. */
+    fun updated(c: Context, again: Boolean): Boolean { val v = io.github.vikramma27.railcomet.BuildConfig.VERSION_NAME; val text = t("Your tickets, alarms and settings are all here. Tap to open.", "உங்கள் டிக்கெட்டுகள், அலாரங்கள், அமைப்புகள் எல்லாம் உள்ளன. திறக்கத் தட்டவும்."); return post(c, UPDATE, base(c, VERSION).setSilent(true).setContentTitle(if (again) t("Railcomet $v was installed again", "Railcomet $v மீண்டும் நிறுவப்பட்டது") else t("Railcomet was updated to $v", "Railcomet $v-க்குப் புதுப்பிக்கப்பட்டது")).setContentText(text).setContentIntent(open(c, "update")).setAutoCancel(true).build()) }
+    /** The saved data was damaged, and the copy made before the last update took its place. */
+    fun restored(c: Context, at: Instant): Boolean { val text = t("Railcomet went back to the copy it made before its last update, on ${day(at.ist().toLocalDate())}. What you added after that is missing.", "கடைசிப் புதுப்பிப்புக்கு முன் ${day(at.ist().toLocalDate())} அன்று எடுத்த நகலுக்கு Railcomet திரும்பியது. அதன் பின் சேர்த்தவை இல்லை."); return post(c, BACK, base(c, CARE).setContentTitle(t("Saved data was damaged", "சேமித்த தரவு சேதமடைந்தது")).setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "tickets")).setAutoCancel(true).build()) }
     /** Once a month, without a sound: what can be used freely again. */
     fun refilled(c: Context, l: List<Free>, next: Instant?): Boolean { val text = l.mapNotNull { f -> io.github.vikramma27.railcomet.ui.freeName(f.id)?.let { t("$it: ${io.github.vikramma27.railcomet.ui.count(f.left)} left", "$it: ${io.github.vikramma27.railcomet.ui.count(f.left)} மீதம்") } }.joinToString("\n") + (next?.let { "\n" + t("Next refill on ${day(it.ist().toLocalDate())}", "அடுத்து நிரம்புவது ${day(it.ist().toLocalDate())}") } ?: "")
         return post(c, REFILL, base(c, FULL).setContentTitle(t("Free checks are full again", "இலவசச் சோதனைகள் மீண்டும் நிரம்பின")).setContentText(text.substringBefore("\n")).setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open(c, "free")).setAutoCancel(true).build()) }

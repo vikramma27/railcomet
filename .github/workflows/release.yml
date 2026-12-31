@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       notes: { description: What changed, in one or two sentences, required: false, default: '' }
+      notes_ta: { description: The same in Tamil. The app shows it to those who use it in Tamil, required: false, default: '' }
 permissions: { contents: write, actions: read }
 concurrency: { group: release }
 jobs:
@@ -40,6 +41,9 @@ jobs:
           "$T/aapt2" dump badging "out/railcomet-$V.apk" | grep -q "versionName='$V'" || { echo "The installer does not call itself $V"; exit 1; }
           for f in out/*.apk; do rm -rf x; mkdir x; unzip -q "$f" -d x; bash .github/nothing-private.sh x || { echo "Something private is in $f"; exit 1; }; done
           (cd out && sha256sum *.apk > checksums.txt); ls -l out
+      - name: Describe it for the app
+        env: { NOTES: '${{ inputs.notes }}', NOTES_TA: '${{ inputs.notes_ta }}' }
+        run: bash .github/describe.sh "out/railcomet-$VERSION.apk" "$VERSION" out/update.json && cat out/update.json
       - uses: actions/upload-artifact@v7.0.2
         with: { name: signed, path: out/, retention-days: 7 }
       - name: Try the signed app on GitHub's Android phone
@@ -64,4 +68,9 @@ jobs:
         run: |
           V=$VERSION
           { echo "${NOTES:-A new version of Railcomet.}"; echo; echo "- **railcomet-$V.apk** is the app. Android 8 or newer."; echo "- It is a single app now. If you had installed the separate add-on, uninstall it."; echo; echo "How to install: https://github.com/vikramma27/railcomet/blob/main/docs/setup.md"; echo; echo "Unofficial. Not made by or connected with Indian Railways or IRCTC."; } > notes.md
-          gh release create "v$V" out/*.apk out/checksums.txt --title "Railcomet $V" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          gh release create "v$V" out/*.apk out/checksums.txt out/update.json --title "Railcomet $V" --notes-file notes.md --target "$GITHUB_SHA" --latest
+      - name: Can the app find it
+        run: |
+          # The way every phone takes: no name, no pass, only the address.
+          for i in 1 2 3 4 5 6; do [ "$(curl -sfL https://github.com/$GITHUB_REPOSITORY/releases/latest/download/update.json | jq -r .version)" = "$VERSION" ] && ok=1 && break; sleep 10; done; [ "${ok:-0}" = 1 ] || { echo "The app would not find $VERSION"; exit 1; }
+          curl -sfL "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/railcomet-$VERSION.apk" | sha256sum | grep -q "$(jq -r .sha256 out/update.json)" || { echo "The published file is not the described one"; exit 1; }

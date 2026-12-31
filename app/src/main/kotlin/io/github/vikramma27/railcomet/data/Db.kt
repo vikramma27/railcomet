@@ -9,6 +9,7 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.withTransaction
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
@@ -45,7 +46,7 @@ abstract class Db : RoomDatabase() {
                 when (val r = Vault.look(ctx, "db")) {
                     is Vault.Look.Here -> key = r.key
                     Vault.Look.Busy -> gone = 0
-                    Vault.Look.Gone -> if (++gone >= 8) { gone = 0; lost = true; Log.w("Railcomet", "the key of the saved data is gone"); ctx.deleteDatabase(file); Vault.wipe(ctx); Vault.forget(ctx, "db"); Vault.forget(ctx, "files") }
+                    Vault.Look.Gone -> if (++gone >= 8) { gone = 0; lost = true; Log.w("Railcomet", "the key of the saved data is gone"); ctx.deleteDatabase(file); drop(ctx, file); Vault.wipe(ctx); Vault.forget(ctx, "db"); Vault.forget(ctx, "files") }
                 }
                 if (key == null) { if (++tries == 4) slow(); delay(minOf(300L * tries, 5_000L)) }
             }
@@ -53,8 +54,21 @@ abstract class Db : RoomDatabase() {
             // A damaged file would stop the app at every start. It is put aside, not deleted, and the app begins again.
             val bad = runCatching { db.items().count("set") }.exceptionOrNull() ?: return db
             if (generateSequence<Throwable>(bad) { it.cause }.take(6).none { x -> (x.javaClass.simpleName + " " + x.message).let { "NotADatabase" in it || "Corrupt" in it || "not a database" in it || "malformed" in it } }) throw bad
-            lost = true; runCatching { db.close() }; val f = ctx.getDatabasePath(file); f.renameTo(java.io.File(f.path + ".damaged")); ctx.deleteDatabase(file); return make(ctx, file, if (direct(ctx, file)) raw(k) else k)
+            runCatching { db.close() }; val f = ctx.getDatabasePath(file); f.renameTo(java.io.File(f.path + ".damaged")); ctx.deleteDatabase(file)
+            // Right after an update there is a copy from just before it. It is a few days old at most, and far better than nothing.
+            val copy = java.io.File(f.path + BEFORE)
+            if (copy.exists()) { val at = copy.lastModified(); copy.renameTo(f); java.io.File(copy.path + "-wal").renameTo(java.io.File(f.path + "-wal")); val old = make(ctx, file, if (direct(ctx, file)) raw(k) else k); if (runCatching { old.items().count("set") }.isSuccess) { back = java.time.Instant.ofEpochMilli(at); return old }; runCatching { old.close() }; ctx.deleteDatabase(file) }
+            lost = true; return make(ctx, file, if (direct(ctx, file)) raw(k) else k)
         }
+        /** Set when the saved data was damaged and the copy made before an update took its place: when that copy was made. */
+        @Volatile var back: java.time.Instant? = null
+        internal const val BEFORE = ".before"; private const val DAYS = 3
+        /** Copies the saved data as it is, still encrypted. Nothing is written while the two files are read, so they belong together. */
+        suspend fun keep(ctx: Context, db: Db, file: String = FILE) { val f = ctx.getDatabasePath(file); val to = java.io.File(f.path + BEFORE); drop(ctx, file)
+            try { db.withTransaction { db.items().count("set"); f.copyTo(to, true); java.io.File(f.path + "-wal").takeIf { it.exists() }?.copyTo(java.io.File(to.path + "-wal"), true) } } catch (e: Exception) { drop(ctx, file); throw e } }
+        private fun drop(ctx: Context, file: String) { val p = ctx.getDatabasePath(file).path + BEFORE; java.io.File(p).delete(); java.io.File("$p-wal").delete() }
+        /** The copy goes after a few days: what the owner deletes must really be gone. */
+        fun forget(ctx: Context, file: String = FILE, now: Long = System.currentTimeMillis()) { val f = java.io.File(ctx.getDatabasePath(file).path + BEFORE); if (f.exists() && kotlin.math.abs(now - f.lastModified()) > DAYS * 86_400_000L) drop(ctx, file) }
         /** The key is 32 random bytes, so new storage takes it as it is. As a password it is stretched again for each of several connections while everything else waits, which a slow phone feels at every start.
          *  Storage made by versions up to 1.0.3 goes on being opened with a password. Which way a file was made is noted before it is made, so it never has to be guessed. */
         private fun direct(ctx: Context, file: String): Boolean { val p = ctx.getSharedPreferences("storage", Context.MODE_PRIVATE); if (!ctx.getDatabasePath(file).exists() && !p.getBoolean(file, false)) p.edit().putBoolean(file, true).commit(); return p.getBoolean(file, false) }

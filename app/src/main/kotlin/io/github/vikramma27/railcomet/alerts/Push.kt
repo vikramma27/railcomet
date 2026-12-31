@@ -22,6 +22,7 @@ import io.github.vikramma27.railcomet.data.Cloud
 import io.github.vikramma27.railcomet.data.No
 import io.github.vikramma27.railcomet.data.Ok
 import io.github.vikramma27.railcomet.data.Repo
+import io.github.vikramma27.railcomet.data.Updater
 import io.github.vikramma27.railcomet.trip.Auto
 import io.github.vikramma27.railcomet.trip.Journeys
 import io.github.vikramma27.railcomet.trip.Planner
@@ -85,7 +86,7 @@ class PushService : FirebaseMessagingService() {
 class Work(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
         Repo.ready.await(); Repo.beat(); runCatching { io.github.vikramma27.railcomet.ui.Unused.remind(applicationContext) }; runCatching { Auto.inbox(applicationContext) }; runCatching { Specials.look(applicationContext) }; if (!Repo.online.value) { Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; whenBack(applicationContext, 0); return Result.success() }
-        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fetchLocal() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; runCatching { Cloud.daily() }; health(applicationContext); return Result.success()
+        runCatching { Repo.fetchTimetable() }; runCatching { Repo.fetchLocal() }; runCatching { Repo.fillBooks() }; if (Auto.posts(applicationContext)) PostListener.back(applicationContext); if ((Repo.sync("work") as? No)?.offline == true) whenBack(applicationContext, 2); runCatching { Repo.fetchNews() }; runCatching { Repo.checkWatched() }; if (Repo.reachable) runCatching { Push.register(applicationContext) }; Journeys.rearm(applicationContext); runCatching { Planner.look(applicationContext) }; runCatching { Cloud.daily() }; health(applicationContext); runCatching { Updater.look(applicationContext) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }; return Result.success()
     }
     companion object { fun schedule(c: Context) { WorkManager.getInstance(c).enqueueUniquePeriodicWork("look", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<Work>(15, TimeUnit.MINUTES).build()) }
         /** Tells the owner once a day at most when a source needs their help. */
@@ -111,6 +112,6 @@ class MuteReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action !in setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED")) return
-        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Specials.look(c, i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED); Planner.look(c); Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
+        (c.applicationContext as io.github.vikramma27.railcomet.App).begin(); val done = goAsync(); Repo.scope.launch { try { Repo.ready.await(); if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED) Updater.landed(c, true); Work.schedule(c); Journeys.rearm(c, i.action == Intent.ACTION_BOOT_COMPLETED); val job = Repo.scope.launch { Specials.look(c, i.action == Intent.ACTION_BOOT_COMPLETED || i.action == Intent.ACTION_MY_PACKAGE_REPLACED); Planner.look(c); Repo.sync("boot") }; withTimeoutOrNull(8_000) { job.join() } } finally { done.finish() } }
     }
 }

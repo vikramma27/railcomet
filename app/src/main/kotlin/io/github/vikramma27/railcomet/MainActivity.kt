@@ -69,7 +69,7 @@ class MainActivity : FragmentActivity() {
         took = saved?.getBoolean("took") == true; lifecycleScope.launch { Repo.ready.await(); holdForTests?.await(); build(); if (!took) { took = true; handle(intent) } }
         lifecycleScope.launch { RingService.ringing.collect { r -> val on = r != null; if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(on); setTurnScreenOn(on) } else @Suppress("DEPRECATION") { val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON; if (on) window.addFlags(f) else window.clearFlags(f) }; if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } }
         lifecycleScope.launch { repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { ui.now = Repo.now(); delay(15_000) } } }
-        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable(); Repo.fetchLocal(); Repo.tidy() } } else Stuck() }
+        setContent { val rdy by androidx.compose.runtime.produceState(Repo.ready.isCompleted) { Repo.ready.await(); value = true }; if (rdy) { Shell(ui, stage, dir); LaunchedEffect(Unit) { launch { Planner.look(this@MainActivity) }; post(); Repo.sync(); Repo.fetchTimetable(); Repo.fetchLocal(); Repo.tidy(); io.github.vikramma27.railcomet.data.Updater.look(this@MainActivity.applicationContext, 1) } } else Stuck() }
     }
     private fun build() {
         val font = ResourcesCompat.getFont(this, if (Lang.tamil) R.font.anek_tamil else R.font.anek_latin)!!
@@ -78,6 +78,7 @@ class MainActivity : FragmentActivity() {
     }
     override fun onResume() { super.onResume(); stage?.resume(); lifecycleScope.launch { Unused.opened() }; if (::ui.isInitialized) ui.resumed(); if (Planner.unsaid && Notify.may(this)) lifecycleScope.launch { Planner.look(this@MainActivity) }; if (Specials.unsaid && Notify.may(this)) lifecycleScope.launch { Specials.look(this@MainActivity) }; if (away != null && left) lifecycleScope.launch { delay(400); if (lifecycle.currentState == Lifecycle.State.RESUMED) next() } }
     override fun onPause() { stage?.pause(); ui.paused(); if (away != null) left = true; super.onPause() }
+    override fun onStop() { super.onStop(); if (Repo.ready.isCompleted && !isChangingConfigurations) io.github.vikramma27.railcomet.data.Updater.left(applicationContext) }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); lifecycleScope.launch { Repo.ready.await(); handle(i) } }
 
     internal suspend fun handle(i: Intent) {

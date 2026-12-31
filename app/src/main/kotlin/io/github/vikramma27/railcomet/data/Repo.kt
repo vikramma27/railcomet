@@ -41,6 +41,7 @@ import java.util.UUID
 
 @Serializable data class Settings(
     /** Say so when the free checks of the month are full again. */ val refill: Boolean = true,
+    /** Look for new versions of the app, put them in place, and fetch them on Wi-Fi only: all by itself. */ val updates: Boolean = true, val updateAuto: Boolean = true, val updateWifi: Boolean = true,
     val tamil: Boolean = false, val theme: String = "auto", val calm: Boolean = false, val quiet: Quiet = Quiet(), val delayMin: Int = 10, val news: Boolean = true, val welcomed: Boolean = false, /** The page where some phones let an app start by itself was opened. Android cannot say whether it was switched on. */ val autostart: Boolean = false,
     val alarmKm: Double = 30.0, val alarmMin: Int = 25, val towers: Boolean = true, val server: String? = null, val token: String? = null, val phone: String = UUID.randomUUID().toString(),
     /** Reminders before a journey, and how many minutes before the train its owner wants to be at the station. */ val ahead: Boolean = true, val early: Int = 30, /** The way they like to go there. */ val by: By? = null, /** Where they usually set off. */ val home: Spotted? = null,
@@ -50,6 +51,7 @@ import java.util.UUID
 )
 /** What the app remembers about its own work. */
 @Serializable data class Memory(
+    /** New versions: when GitHub was last asked, what was found, what is being put in place and how often that was tried, the version that ran last, what is new in it, and what the owner was told. */ val lookedAt: String? = null, val found: Release? = null, val installing: Int? = null, val tries: Int = 0, val ran: Int? = null, val news: Release? = null, val saidNew: String? = null,
     /** The refill each kind of free check waits for. */ val refills: Map<String, String> = emptyMap(),
     val cursor: String? = null, /** The day the owner was last told that a source needs them. */ val care: String? = null, val contact: String? = null, val push: String? = null, val pushToken: String? = null, val registered: String? = null, val testAt: String? = null, val skew: Long? = null,
     val autoDay: String? = null, val autoUsed: Int = 0, /** The free services really had nothing left for looks that the app takes by itself. */ val dry: Boolean = false, /** The posts that were here already were looked through for pictures. */ val pictured: Boolean = false, /** What this phone listens to for news, when it is not sent messages of its own. */ val topic: String? = null, val newsAt: String? = null, val say: String? = null, val firebase: FirebaseConfig? = null, val fresh: Boolean = true,
@@ -151,7 +153,7 @@ object Repo {
             watch("watch", Watch.serializer(), watches); watch("alert", Alert.serializer(), alerts); watch("ticket", Ticket.serializer(), tickets); watch("paper", Paper.serializer(), papers); watch("trip", Trip.serializer(), trips); watch("recent", Recent.serializer(), recents); watch("news", NewsItem.serializer(), news)
             renew("watch", Watch.serializer(), watches); renew("alert", Alert.serializer(), alerts); renew("ticket", Ticket.serializer(), tickets); renew("trip", Trip.serializer(), trips)
             for ((_, _, c) in runs()) if (c != null) read("board", c, Kept.serializer(Board.serializer()))?.let { boards.value = boards.value + (c to it) }
-            if (Db.lost) { remember { it.copy(lost = true) }; io.github.vikramma27.railcomet.alerts.Notify.lost(a) }
+            if (Db.lost) { remember { it.copy(lost = true) }; io.github.vikramma27.railcomet.alerts.Notify.lost(a) }; Db.back?.let { io.github.vikramma27.railcomet.alerts.Notify.restored(a, it) }
             link(a); ready.complete(Unit); Push.start(a)
         }
     }

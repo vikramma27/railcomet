@@ -20,6 +20,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The app connects to this by itself. Test builds have no address, so no test reaches the real server.
         buildConfigField("String", "SERVER", "\"https://railcomet.wagtongue.workers.dev\"")
+        // New versions of the app itself. Test builds look nowhere, except in the test of updating, which names a server of its own.
+        buildConfigField("String", "UPDATES", "\"https://github.com/vikramma27/railcomet/releases\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     signingConfigs {
@@ -31,7 +33,7 @@ android {
         }
     }
     buildTypes {
-        debug { buildConfigField("String", "SERVER", "\"\"") }
+        debug { buildConfigField("String", "SERVER", "\"\""); buildConfigField("String", "UPDATES", "\"${providers.environmentVariable("UPDATES").orElse("").get()}\"") }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

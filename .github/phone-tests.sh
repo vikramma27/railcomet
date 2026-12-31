@@ -34,6 +34,7 @@ case "${PART:-look}" in
   use*) run use $P.UseTest ;;
   plan*) run plan $P.PlanTest ;;
   bring) run bring $P.BringTest ;;
+  update) run update $P.UpdateTest ;;
   city*) run city $P.CityTest ;;
   trip)
     # One test needs real SMS. It writes each one to the log, and this sends it to the phone the way a network would.
